@@ -17,7 +17,7 @@ Needs Node 22+ and pnpm (the version is pinned in `package.json`).
 ```sh
 pnpm install
 pnpm exec playwright install chromium   # once, for e2e tests
-pnpm dev                                # http://localhost:3000
+pnpm dev                                # http://localhost:3000 (worktrees get their own port)
 ```
 
 | Command                       | What it does                                                               |
@@ -25,7 +25,7 @@ pnpm dev                                # http://localhost:3000
 | `pnpm check`                  | Lint + format check, typecheck and unit tests. Run it before every commit. |
 | `pnpm lint` / `pnpm lint:fix` | Biome lint and format check / apply fixes.                                 |
 | `pnpm typecheck`              | `tsc --noEmit` in strict mode.                                             |
-| `pnpm test`                   | Vitest unit tests (`src/**/*.test.ts(x)`).                                 |
+| `pnpm test`                   | Vitest unit tests (`src/**/*.test.ts(x)`, `scripts/**/*.test.ts`).         |
 | `pnpm test:e2e`               | Builds the app and runs the Playwright tests in `e2e/` against it.         |
 | `pnpm build`                  | Production build into `dist/`.                                             |
 

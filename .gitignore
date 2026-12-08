@@ -7,6 +7,9 @@ dist/
 .tanstack/
 coverage/
 
+# Local PGlite databases (one per worktree)
+.pglite/
+
 # Tests
 playwright-report/
 test-results/
