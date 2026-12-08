@@ -21,8 +21,8 @@ export function projectDir(event) {
  * `.cmd` shims or shells are involved. Returns null when the package
  * isn't installed (fresh clone before `pnpm install`).
  */
-export function runPackageBin(root, binPath, args) {
-	const script = path.join(root, "node_modules", binPath);
+export function runPackageBin(root, entryInNodeModules, args) {
+	const script = path.join(root, "node_modules", entryInNodeModules);
 	if (!existsSync(script)) return null;
 	return spawnSync(process.execPath, [script, ...args], {
 		cwd: root,

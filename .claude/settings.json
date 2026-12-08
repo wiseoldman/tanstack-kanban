@@ -31,7 +31,8 @@
 			"Bash(rm --recursive --force *)",
 			"Bash(rm --force --recursive *)",
 			"Bash(gh pr merge *)",
-			"Bash(gh api *pulls/*/merge*)"
+			"Bash(gh api *pulls/*/merge*)",
+			"Bash(gh api graphql *mergePullRequest*)"
 		]
 	},
 	"hooks": {

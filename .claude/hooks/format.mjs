@@ -10,7 +10,11 @@ if (!filePath) process.exit(0);
 const root = projectDir(event);
 const relative = path.relative(root, path.resolve(root, filePath));
 // Only files inside the repo; Biome's own config decides what it ignores.
-if (relative.startsWith("..") || path.isAbsolute(relative)) process.exit(0);
+const outside =
+	relative === ".." ||
+	relative.startsWith(`..${path.sep}`) ||
+	path.isAbsolute(relative);
+if (outside) process.exit(0);
 
 const biomeCheck = () =>
 	runPackageBin(root, "@biomejs/biome/bin/biome", [
