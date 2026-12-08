@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 export interface WorktreeEnv {
@@ -8,10 +9,18 @@ export interface WorktreeEnv {
 	pgliteDir: string;
 }
 
-const DEV_PORT = 3000;
-const E2E_PORT = 4173;
+const DEFAULT_DEV_PORT = 3000;
+const DEFAULT_E2E_PORT = 4173;
 /** Slots 1..999 keep dev ports (3001-3999) below e2e ports (4174-5172). */
 const SLOTS = 999;
+
+/** Ports and database folder for this checkout, read by the Vite and Playwright configs. */
+export function worktreeEnv(): WorktreeEnv {
+	return loadWorktreeEnv(
+		fileURLToPath(new URL("..", import.meta.url)),
+		process.env,
+	);
+}
 
 /**
  * Ports and database folder for the checkout at `root`.
@@ -28,12 +37,12 @@ export function loadWorktreeEnv(
 	root = resolve(root);
 	const env = {
 		...readEnvFile(join(root, ".env.local")),
-		...defined(processEnv),
+		...nonEmpty(processEnv),
 	};
 	const slot = isLinkedWorktree(root) ? 1 + (hash(root) % SLOTS) : 0;
 	return {
-		port: parsePort("PORT", env.PORT) ?? DEV_PORT + slot,
-		e2ePort: parsePort("E2E_PORT", env.E2E_PORT) ?? E2E_PORT + slot,
+		port: parsePort("PORT", env.PORT) ?? DEFAULT_DEV_PORT + slot,
+		e2ePort: parsePort("E2E_PORT", env.E2E_PORT) ?? DEFAULT_E2E_PORT + slot,
 		pgliteDir: resolve(root, env.PGLITE_DIR || ".pglite"),
 	};
 }
@@ -47,7 +56,8 @@ function readEnvFile(path: string): Record<string, string | undefined> {
 	}
 }
 
-function defined(
+/** Drops unset and empty values, so `PORT=` counts as unset. */
+function nonEmpty(
 	env: Record<string, string | undefined>,
 ): Record<string, string> {
 	return Object.fromEntries(

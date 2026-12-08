@@ -6,7 +6,7 @@ A kanban board with login, built with TanStack Start (React, TanStack Router, Vi
 
 | Command                       | What it does                                                        |
 | ----------------------------- | ------------------------------------------------------------------- |
-| `pnpm check`                  | Biome lint + format check, typecheck, unit tests. Run before commit. |
+| `pnpm check`                  | Biome lint, format check, typecheck, unit tests. Run before commits. |
 | `pnpm lint:fix`               | Apply Biome fixes and formatting.                                   |
 | `pnpm typecheck`              | `tsc --noEmit`, strict.                                             |
 | `pnpm test`                   | Vitest unit tests. One file: `pnpm vitest run <path>`.              |

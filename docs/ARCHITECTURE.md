@@ -45,7 +45,7 @@ Today only the first step exists: `/` renders `NoBoards` with no data. Server fu
 
 ## Auth flow (not built yet)
 
-Planned: Better Auth, with sessions stored in the same Postgres database. A route guard in `src/features/auth/` runs in the root route's `beforeLoad`, sends signed-out users to the sign-in page, and puts the user on the router context so loaders and server functions can scope Boards to their owner. Nothing in the app checks for a user today.
+Proposed, not decided yet (no ADR): Better Auth, with sessions stored in the same Postgres database. A route guard in `src/features/auth/` runs in the root route's `beforeLoad`, sends signed-out users to the sign-in page, and puts the user on the router context so loaders and server functions can scope Boards to their owner. Nothing in the app checks for a user today.
 
 ## Local environments and worktrees
 
