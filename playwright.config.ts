@@ -1,6 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 4173;
+import { loadWorktreeEnv } from "./scripts/worktree-env";
+
+// Each worktree serves e2e on its own port: see scripts/worktree-env.ts.
+const { e2ePort: port } = loadWorktreeEnv(
+	fileURLToPath(new URL(".", import.meta.url)),
+	process.env,
+);
 const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({

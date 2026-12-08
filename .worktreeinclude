@@ -1,0 +1,4 @@
+# Gitignored files that `claude --worktree` copies into every new worktree.
+# Ports and the database folder are per worktree even with a shared
+# .env.local: see scripts/worktree-env.ts.
+.env.local
