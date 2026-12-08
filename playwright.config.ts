@@ -4,7 +4,16 @@ import { worktreeEnv } from "./scripts/worktree-env.ts";
 
 // Each worktree serves e2e on its own port: see scripts/worktree-env.ts.
 const { e2ePort: port } = worktreeEnv();
-const baseURL = `http://localhost:${port}`;
+const localURL = `http://localhost:${port}`;
+
+// Set PLAYWRIGHT_BASE_URL to run the specs against a deployed app (e.g. the
+// test environment) instead of building and serving one locally.
+const deployedURL = process.env.PLAYWRIGHT_BASE_URL || undefined;
+const baseURL = deployedURL ?? localURL;
+
+// Vercel deployment protection lets CI through with this secret. The header
+// goes on every request, so assets and server functions pass too.
+const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
 
 export default defineConfig({
 	testDir: "./e2e",
@@ -14,6 +23,9 @@ export default defineConfig({
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL,
+		extraHTTPHeaders: bypassSecret
+			? { "x-vercel-protection-bypass": bypassSecret }
+			: undefined,
 		trace: "on-first-retry",
 	},
 	projects: [
@@ -29,11 +41,14 @@ export default defineConfig({
 			},
 		},
 	],
-	// e2e runs against the production build, not the dev server.
-	webServer: {
-		command: `pnpm build && pnpm preview --port ${port} --strictPort`,
-		url: baseURL,
-		reuseExistingServer: !process.env.CI,
-		timeout: 120_000,
-	},
+	// e2e runs against the production build, not the dev server. A deployed
+	// app is already served, so nothing is started for it.
+	webServer: deployedURL
+		? undefined
+		: {
+				command: `pnpm build && pnpm preview --port ${port} --strictPort`,
+				url: localURL,
+				reuseExistingServer: !process.env.CI,
+				timeout: 120_000,
+			},
 });
