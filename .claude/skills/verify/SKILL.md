@@ -17,13 +17,13 @@ Run `pnpm check`. On failure, stop here: steps 2–3 are skipped, go to step 4's
 node .claude/skills/verify/server.ts start
 ```
 
-It migrates this worktree's own database (`.pglite-verify/`), builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port) and go to step 4.
+It migrates its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it), builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port) and go to step 4.
 
 ## 3. Browser check
 
 Drive the URL with the `playwright` MCP tools (`mcp__playwright__*`). If they are missing, the server is not approved in this session: fail this step and tell the human to approve `playwright` in `/mcp`. If the browser won't launch because it isn't installed, call `browser_install` once and retry.
 
-**Pages**: `/`, plus every page the diff touches. Find them from `git diff --name-only main...HEAD` plus uncommitted changes: each changed `src/routes/` file is its page; for a changed `src/features/` file, find the routes that render it. Where the change is a UI flow (a form, a button, a drag), follow that flow the way a user would, and check its result is on the page.
+**Pages**: `/`, plus every page the diff touches. Find them from `git diff --name-only origin/main...HEAD` (after `git fetch origin main`) plus `git status --short`: each changed `src/routes/` file is its page; for a changed `src/features/` file, find the routes that render it. Where the change is a UI flow (a form, a button, a drag), follow that flow the way a user would, and check its result is on the page.
 
 For **each page**, in order:
 
@@ -31,7 +31,7 @@ For **each page**, in order:
 2. `browser_snapshot`: the page **renders** when the snapshot shows the content you expect, not an empty root, an error boundary or a 404.
 3. `browser_console_messages` with `level: "error"`: any entry fails the page.
 4. `browser_network_requests`: any response with status ≥ 400, or a failed request, fails the page.
-5. `browser_take_screenshot` with `fullPage: true` and `filename: ".verify/<page>.png"` (`index` for `/`, else the path with `/` → `-`).
+5. `browser_take_screenshot` with `fullPage: true` and `filename: ".verify/<page>.png"`: `<page>` is `index` for `/`, else the path without its leading `/` and with each other `/` → `-` (`/boards/42` → `boards-42`). Report the path the tool says it saved to.
 
 Every listed page gets all five checks, even after one fails. Then `browser_close`.
 

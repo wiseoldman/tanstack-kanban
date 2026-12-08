@@ -4,7 +4,7 @@
 //
 // stdout is the MCP protocol stream: pnpm runs silent so nothing else lands
 // on it.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const PLAYWRIGHT_MCP = "@playwright/mcp@0.0.86";
@@ -30,9 +30,12 @@ if (process.env.PLAYWRIGHT_CHROMIUM_PATH) {
 	args.push("--executable-path", quoteForShell(process.env.PLAYWRIGHT_CHROMIUM_PATH));
 }
 
-/** On Windows the args pass through cmd.exe, which splits on spaces. */
+/**
+ * On Windows the args pass through cmd.exe, which splits on spaces and reads
+ * `&`, `^` and the like. Quoted, a path is taken whole (paths can't hold `"`).
+ */
 function quoteForShell(arg: string): string {
-	return isWindows && /\s/.test(arg) ? `"${arg}"` : arg;
+	return isWindows ? `"${arg}"` : arg;
 }
 
 const child = spawn("pnpm", args, {
@@ -42,6 +45,16 @@ const child = spawn("pnpm", args, {
 	windowsHide: true,
 });
 child.on("exit", (code) => process.exit(code ?? 1));
+// On Windows `child` is cmd.exe: killing only it would leave pnpm, the MCP
+// server and the browser running, so take down the whole tree.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-	process.on(signal, () => child.kill(signal));
+	process.on(signal, () => {
+		if (isWindows && child.pid !== undefined) {
+			spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+				stdio: "ignore",
+			});
+		} else {
+			child.kill(signal);
+		}
+	});
 }

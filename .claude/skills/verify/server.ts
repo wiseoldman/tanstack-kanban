@@ -13,8 +13,10 @@ import {
 	openSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
+import { uptime } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,8 +74,16 @@ function stop(): void {
 		return;
 	}
 	const pid = Number(readFileSync(pidFile, "utf8"));
-	killTree(pid);
+	// A pid file from before the last boot names a pid the OS may have handed
+	// to an unrelated process since: drop it rather than kill that process.
+	const bootedAt = Date.now() - uptime() * 1000;
+	const stale = statSync(pidFile).mtimeMs < bootedAt;
 	rmSync(pidFile);
+	if (stale) {
+		console.log(`Dropped a pid file from before the last boot (pid ${pid}).`);
+		return;
+	}
+	killTree(pid);
 	console.log(`Stopped verify server (pid ${pid}).`);
 }
 
