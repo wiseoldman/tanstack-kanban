@@ -1,0 +1,198 @@
+name: Release
+
+# Publishing a vX.Y.Z GitHub Release ships that commit's build, the one
+# deploy-test.yml built and smoke-tested on test, to production (the `kanban`
+# Vercel project) after approval in the `production` environment. Nothing is
+# rebuilt (ADR 0003). Runbook, rollback included: docs/release.md.
+on:
+  release:
+    types: [published]
+  # For rollback past the 30 days in which a run can be re-run: releases an
+  # existing tag again. It is gated exactly like a published release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to ship to production, e.g. v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # No environment, so no secrets: everything here reads GitHub with the
+    # workflow's own token. A failure here ends the run before anyone is
+    # asked to approve.
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    outputs:
+      tag: ${{ steps.commit.outputs.tag }}
+      sha: ${{ steps.commit.outputs.sha }}
+      build_run_id: ${{ steps.build.outputs.run_id }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Resolve the tag to a commit on main
+        id: commit
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags look like vX.Y.Z, got '$TAG'."
+            exit 1
+          fi
+          if ! sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha); then
+            echo "::error::Tag $TAG does not exist."
+            exit 1
+          fi
+          # main contains the commit when main is ahead of it or is it.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            echo "::error::$TAG points at $sha, which is not on main. Only main commits are released."
+            exit 1
+          fi
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          echo "Releasing $TAG ($sha)."
+
+      # deploy-test.yml's `test-smoke` job is the commit's smoke record. Only
+      # its latest run counts, so a failed re-run revokes an earlier pass.
+      - name: Require a green smoke run on test
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          read -r status conclusion < <(gh api \
+            "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=test-smoke&filter=latest" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] // {} | "\(.status // "none") \(.conclusion // "none")"')
+          if [ "$status" = none ]; then
+            echo "::error::$SHA has no test-smoke run. Only commits deployed to test and smoke-tested there can be released."
+            exit 1
+          fi
+          if [ "$status" != completed ] || [ "$conclusion" != success ]; then
+            echo "::error::The latest test-smoke run for $SHA is $status/$conclusion, not completed/success. Release a commit whose smoke run passed."
+            exit 1
+          fi
+          echo "test-smoke passed for $SHA."
+
+      # deploy-test.yml stores each commit's build as build-<sha> for 90 days.
+      - name: Find the stored build
+        id: build
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          # SHA is a 40-character hex id from the API, so it is safe in jq.
+          artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-$SHA&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\")]")
+          run_id=$(jq -r '[.[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id // empty' <<<"$artifacts")
+          if [ -z "$run_id" ]; then
+            if [ "$(jq length <<<"$artifacts")" -gt 0 ]; then
+              echo "::error::The build for $SHA (build-$SHA) has expired: builds are kept for 90 days. Release a newer main commit instead; see docs/release.md."
+            else
+              echo "::error::No stored build for $SHA (build-$SHA). It may be older than the 90-day retention, or was never built. Release a newer main commit instead; see docs/release.md."
+            fi
+            exit 1
+          fi
+          echo "run_id=$run_id" >>"$GITHUB_OUTPUT"
+          echo "Using build-$SHA from run $run_id."
+
+  deploy:
+    # The only job that sees production secrets. It waits here for approval
+    # in the `production` environment.
+    name: deploy
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To download the build from deploy-test.yml's run.
+      actions: read
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    # One production deploy at a time, never cancelled once running. A newer
+    # release waiting here replaces an older one still waiting for approval.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
+      SHA: ${{ needs.verify.outputs.sha }}
+      # Pinned to match deploy-test.yml, so test and production deploy alike.
+      VERCEL_CLI: vercel@68.9.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # After approval and before the deploy, so a failed migration means no
+      # deploy (ADR 0003). Replaced by the real migration step in #17.
+      - name: Migrate production database
+        run: echo "No migrations yet."
+
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: build-${{ needs.verify.outputs.sha }}
+          path: .vercel/output/
+          run-id: ${{ needs.verify.outputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      # Deploys the stored output as kanban's production deployment, building
+      # nothing. The CLI's last stdout line is the new deployment's own URL.
+      - name: Deploy to production
+        id: deploy
+        shell: bash
+        run: |
+          url=$(pnpm --silent dlx "$VERCEL_CLI" deploy --prebuilt --prod --archive=tgz --yes --token "$VERCEL_TOKEN" \
+            --meta githubCommitSha="$SHA" --meta releaseTag="$TAG" | tail -n 1)
+          if [[ ! "$url" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::Vercel did not print a deployment URL, got: $url"
+            exit 1
+          fi
+          echo "url=$url" >>"$GITHUB_OUTPUT"
+          echo "Released $TAG ($SHA) to $url" >>"$GITHUB_STEP_SUMMARY"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      # Proves production serves the build that was tested: the page's
+      # build-sha meta tag is the commit the build was made from.
+      - name: Check production serves this build
+        shell: bash
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          headers=()
+          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            headers=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
+          fi
+          status=$(curl -sS --retry 5 --retry-all-errors --retry-delay 3 -o page.html -w '%{http_code}' "${headers[@]}" "$URL")
+          if [ "$status" = 401 ] || [ "$status" = 403 ]; then
+            echo "::error::$URL is behind Vercel deployment protection ($status). Add kanban's VERCEL_AUTOMATION_BYPASS_SECRET to the production environment."
+            exit 1
+          fi
+          if [ "$status" != 200 ]; then
+            echo "::error::$URL returned $status."
+            exit 1
+          fi
+          served=$(grep -o '<meta name="build-sha" content="[^"]*"' page.html | sed 's/.*content="//; s/"$//' || true)
+          if [ "$served" != "$SHA" ]; then
+            echo "::error::Production serves build '${served:-none}', expected $SHA."
+            exit 1
+          fi
+          echo "Production serves build $SHA." >>"$GITHUB_STEP_SUMMARY"

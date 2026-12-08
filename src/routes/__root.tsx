@@ -5,12 +5,22 @@ import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 
+// The commit this build was made from, inlined by vite.config.ts. It is the
+// same in every environment the build is deployed to, so it is not
+// environment config (ADR 0003). The release checks it to prove production
+// serves the build that was tested.
+declare const __BUILD_SHA__: string | undefined;
+
 export const Route = createRootRoute({
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
 			{ title: "TanStack Kanban" },
+			{
+				name: "build-sha",
+				content: typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev",
+			},
 		],
 		links: [
 			{ rel: "stylesheet", href: appCss },
