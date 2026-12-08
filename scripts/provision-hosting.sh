@@ -308,6 +308,10 @@ run_wizard() {
 
 TOTAL_STAGES=12
 cd "$(dirname "$0")/.."
+# Never stop silently: say where it stopped and that a re-run resumes.
+set -E
+trap 'rc=$?; printf "\n"; warn "stopped at line $LINENO of $0 (status $rc). Re-run to resume."' ERR
+trap 'printf "\n"; warn "cancelled with Ctrl-C. Re-run to resume. To copy, right-click or Ctrl+Shift+C."; exit 130' INT
 [[ "$ENV_FILE" == ".env" ]] && ENV_FILE=".env.hosting"   # gitignored by .env.*
 
 banner "Provision Neon, Vercel and GitHub for hosting (issue #12)"
