@@ -57,7 +57,7 @@ Hosted environments come from deploys, not branches (ADR 0002). All three run on
 | test        | `kanban-staging` (production target) | `test`           | Each commit on `main`. Built once; the same build later goes to production.                               |
 | production  | `kanban`                             | `production`     | Publishing a `vX.Y.Z` GitHub Release, after approval in the `production` GitHub Environment and a green smoke run on test. |
 
-Neon branches form a chain: `production` (root) → `test` (seeded, never reset from its parent) → `preview/pr-<n>`. Production data never leaves production. Migrations run in CI before each deploy, never at app start. Config is read from `process.env` at request time, so one build serves any environment. Both projects use their default `*.vercel.app` domains.
+Neon branches form a chain: `production` (root) → `test` (branched once while production was empty, seeded, never reset from its parent) → `preview/pr-<n>`. Production data never leaves production. Both projects use their default `*.vercel.app` domains. Migrations, rollback and request-time config: see ADR 0003.
 
 ## Local environments and worktrees
 
