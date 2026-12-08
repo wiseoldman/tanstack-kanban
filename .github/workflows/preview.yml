@@ -1,0 +1,239 @@
+name: Preview
+
+# A PR gets a preview deployment, with its own Neon branch, only while it
+# carries the `preview` label (ADR 0003). Neon Free allows 10 branches, so
+# previews are opt-in and their branches are deleted as soon as they are not
+# needed. This workflow is not a required status check: `check` in ci.yml
+# alone governs merging, so a failed preview never blocks a PR.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+
+permissions:
+  contents: read
+
+env:
+  NEON_API: https://console.neon.tech/api/v2
+  NEON_BRANCH: preview/pr-${{ github.event.pull_request.number }}
+  NEON_PARENT_BRANCH: test
+  # Hidden marker that finds this workflow's comment so later runs update it.
+  COMMENT_MARKER: "<!-- preview-deploy -->"
+
+jobs:
+  deploy:
+    name: preview deploy
+    # Runs when the PR has the label and its code changed, or when the label
+    # was just added. Other labels coming and going do not redeploy. PRs from
+    # forks get no secrets, so they never deploy.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        (github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+        (
+          contains(fromJSON('["opened", "reopened", "synchronize"]'), github.event.action) &&
+          contains(github.event.pull_request.labels.*.name, 'preview')
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    # Deploys and cleanups of one PR run one at a time, in order. None is
+    # cancelled, so a cleanup always finishes. The group is per job rather
+    # than per workflow, so runs whose jobs are skipped (an unlabelled PR)
+    # never displace a queued cleanup.
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Emits Vercel Build Output in .vercel/output. Nothing environment-
+      # specific goes into the build; DATABASE_URL is given at runtime.
+      - name: Build
+        run: pnpm build
+
+      - name: Create or reuse the Neon branch
+        id: neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          # neon METHOD PATH [JSON]: calls the Neon API, prints the response
+          # body and fails on an error status. Retries while the project is
+          # locked by another running operation (423).
+          neon() {
+            local attempt status
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              status=$(curl -sS -o response.json -w '%{http_code}' \
+                -X "$1" "$NEON_API/projects/$NEON_PROJECT_ID$2" \
+                -H "Authorization: Bearer $NEON_API_KEY" \
+                -H 'Accept: application/json' \
+                -H 'Content-Type: application/json' \
+                ${3:+--data "$3"})
+              if [ "$status" != 423 ]; then break; fi
+              sleep 3
+            done
+            if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+              echo "Neon API $1 $2 returned $status: $(jq -r '.message // .' response.json)" >&2
+              return 1
+            fi
+            cat response.json
+          }
+
+          # Each push moves the expiry to 7 days from now, so an active
+          # preview keeps its database and an abandoned one goes away.
+          expires_at=$(date -u -d '+7 days' +%Y-%m-%dT%H:%M:%SZ)
+
+          branches=$(neon GET /branches)
+          branch_id=$(jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
+
+          if [ -n "$branch_id" ]; then
+            echo "Reusing Neon branch $NEON_BRANCH ($branch_id)."
+            neon PATCH "/branches/$branch_id" \
+              "$(jq -n --arg e "$expires_at" '{branch: {expires_at: $e}}')" >/dev/null
+          else
+            parent_id=$(jq -r --arg name "$NEON_PARENT_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
+            if [ -z "$parent_id" ]; then
+              echo "::error::Neon branch '$NEON_PARENT_BRANCH' not found; previews branch from it."
+              exit 1
+            fi
+            body=$(jq -n --arg name "$NEON_BRANCH" --arg parent "$parent_id" --arg e "$expires_at" \
+              '{branch: {name: $name, parent_id: $parent, expires_at: $e}, endpoints: [{type: "read_write"}]}')
+            if ! created=$(neon POST /branches "$body" 2>create-error.txt); then
+              cat create-error.txt >&2
+              if grep -qi 'limit' create-error.txt; then
+                echo "::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches)."
+              else
+                echo "::error::Could not create Neon branch $NEON_BRANCH."
+              fi
+              exit 1
+            fi
+            branch_id=$(jq -r '.branch.id' <<<"$created")
+            echo "Created Neon branch $NEON_BRANCH ($branch_id) from $NEON_PARENT_BRANCH."
+          fi
+
+          # The pooled connection string, as the app uses at runtime.
+          database=$(neon GET "/branches/$branch_id/databases" | jq -c '.databases[0]')
+          uri=$(neon GET "/connection_uri?branch_id=$branch_id&database_name=$(jq -r .name <<<"$database")&role_name=$(jq -r .owner_name <<<"$database")&pooled=true" | jq -r .uri)
+          echo "::add-mask::$uri"
+          echo "database_url=$uri" >>"$GITHUB_OUTPUT"
+
+      # Replaced by the real migration step in #17.
+      - name: Migrate the Neon branch
+        run: echo "No migrations yet."
+
+      - name: Deploy to kanban-staging (preview)
+        id: deploy
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.database_url }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          # No --prod: this is a preview deployment, behind Vercel's
+          # deployment protection. DATABASE_URL is set for this deployment's
+          # runtime only, so the preview target's own env stays untouched.
+          url=$(pnpm dlx vercel@68 deploy --prebuilt --token="$VERCEL_TOKEN" \
+            --env DATABASE_URL="$DATABASE_URL" \
+            --meta githubPr=${{ github.event.pull_request.number }} \
+            --meta githubCommitSha=${{ github.event.pull_request.head.sha }})
+          echo "Deployed $url"
+          echo "url=$url" >>"$GITHUB_OUTPUT"
+
+      - name: Check the preview responds
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null \
+            -H "x-vercel-protection-bypass: $BYPASS" "$URL"
+
+      - name: Comment the preview URL on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ steps.deploy.outputs.url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          body="$COMMENT_MARKER
+          **Preview:** $URL
+
+          Commit \`${SHA:0:7}\`, Neon branch \`$NEON_BRANCH\` (expires 7 days after the last deploy). The preview is behind Vercel deployment protection, so sign in to Vercel to open it. Remove the \`preview\` label to delete its database."
+          comment_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id" | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+
+  cleanup:
+    name: preview cleanup
+    # Runs when the label is removed, or when a PR that has it closes.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        (github.event.action == 'unlabeled' && github.event.label.name == 'preview') ||
+        (github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Delete the Neon branch
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          auth=(-H "Authorization: Bearer $NEON_API_KEY" -H 'Accept: application/json')
+          branch_id=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$NEON_PROJECT_ID/branches" \
+            | jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id')
+          if [ -z "$branch_id" ]; then
+            echo "No Neon branch $NEON_BRANCH (never created, or already expired)."
+            exit 0
+          fi
+          # Retries while the project is locked by another operation (423).
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            status=$(curl -sS -o response.json -w '%{http_code}' -X DELETE "${auth[@]}" \
+              "$NEON_API/projects/$NEON_PROJECT_ID/branches/$branch_id")
+            if [ "$status" != 423 ]; then break; fi
+            sleep 3
+          done
+          if [ "$status" -ge 400 ] && [ "$status" != 404 ]; then
+            echo "::error::Could not delete Neon branch $NEON_BRANCH ($status): $(jq -r '.message // .' response.json)"
+            exit 1
+          fi
+          echo "Deleted Neon branch $NEON_BRANCH ($branch_id)."
+
+      - name: Mark the preview comment as removed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          body="$COMMENT_MARKER
+          **Preview removed.** Its Neon branch \`$NEON_BRANCH\` was deleted. Add the \`preview\` label to deploy a new one."
+          comment_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id" | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
+          fi
