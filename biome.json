@@ -11,7 +11,8 @@
 			"**",
 			"!src/routeTree.gen.ts",
 			"!.claude/skills",
-			"!skills-lock.json"
+			"!skills-lock.json",
+			"!**/*.md"
 		]
 	},
 	"formatter": {

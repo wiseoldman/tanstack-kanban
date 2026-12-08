@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { EmptyBoard } from "#/features/board/EmptyBoard";
+import { NoBoards } from "#/features/board/NoBoards";
 
-export const Route = createFileRoute("/")({ component: EmptyBoard });
+export const Route = createFileRoute("/")({ component: NoBoards });

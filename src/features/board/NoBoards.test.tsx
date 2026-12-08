@@ -1,11 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { EmptyBoard } from "./EmptyBoard";
+import { NoBoards } from "./NoBoards";
 
-describe("EmptyBoard", () => {
+describe("NoBoards", () => {
 	it("names the app and says there are no boards yet", () => {
-		render(<EmptyBoard />);
+		render(<NoBoards />);
 
 		expect(
 			screen.getByRole("heading", { level: 1, name: "TanStack Kanban" }),

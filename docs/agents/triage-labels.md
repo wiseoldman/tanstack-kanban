@@ -18,9 +18,9 @@ Edit the "Label in our tracker" column to match whatever vocabulary you actually
 
 These sit alongside the triage roles. They are not triage states, so `/triage` leaves them alone.
 
-| Label            | Meaning                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Label            | Meaning                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
 | `in-progress`    | Claimed: an agent or human is working on it. Add it (and assign yourself) before you start, remove it when the PR merges or the claim is dropped. |
-| `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time.                       |
+| `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. |
 
 A ticket is claimable when it is `ready-for-agent` (or `ready-for-human`), not `in-progress`, and has no open blockers.

@@ -1,4 +1,4 @@
-export function EmptyBoard() {
+export function NoBoards() {
 	return (
 		<main className="mx-auto max-w-3xl px-4 py-16">
 			<h1 className="font-bold text-4xl tracking-tight">TanStack Kanban</h1>
