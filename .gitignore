@@ -9,7 +9,7 @@ dist/
 coverage/
 
 # Local PGlite databases (one per worktree)
-.pglite/
+.pglite*/
 
 # Tests
 playwright-report/

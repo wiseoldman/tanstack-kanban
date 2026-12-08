@@ -14,6 +14,7 @@ npx skills@latest add mattpocock/skills -a claude-code --copy
 - `/grill-me` or `/grill-with-docs`: get interviewed about a plan until it's sharp (the second also updates `GLOSSARY.md` and ADRs).
 - `/to-spec`, then `/to-tickets`: turn a plan into a spec issue, then into tracer-bullet issues with blocking links.
 - `/triage`: move issues through the triage labels.
+- `/claim`: take a ticket before starting it. Refuses on Scope overlap with `in-progress` issues or open PRs (local skill, see below).
 - `/implement` or `/tdd`: build a ticket test-first.
 - `/code-review`: review a diff against the standards and the originating issue.
 - `/pr`: shape a PR description.
@@ -22,6 +23,12 @@ npx skills@latest add mattpocock/skills -a claude-code --copy
 - `/teach`: learn a concept step by step. It writes lessons into the folder you run it from, so run it from a separate learning folder outside this repo (for example `~/projects/tanstack-learning`), not from the repo root.
 
 Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`, `dependabot.md`), not in the skills. Edit those files rather than the skills when the setup changes.
+
+## Local skills
+
+Not from upstream, so `npx skills update` leaves them alone:
+
+- `claim`: wraps `scripts/claim.ts`, which checks labels, blockers, `touches-schema` and Scope overlap before assigning the issue and adding `in-progress`. `--force` (overlaps only) is for the human owner.
 
 ## Local changes to upstream skills
 

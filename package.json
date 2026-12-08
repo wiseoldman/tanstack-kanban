@@ -6,7 +6,7 @@
 		"#/*": "./src/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
+		"dev": "pnpm db:migrate && vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
 		"lint": "biome check",
@@ -15,15 +15,20 @@
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"test:e2e": "playwright test",
-		"check": "pnpm lint && pnpm typecheck && pnpm test"
+		"test:e2e": "pnpm db:migrate && playwright test",
+		"check": "pnpm lint && pnpm typecheck && pnpm test",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate": "node scripts/db-migrate.ts"
 	},
 	"dependencies": {
+		"@electric-sql/pglite": "^0.6.1",
+		"@neondatabase/serverless": "^1.2.2",
 		"@tailwindcss/vite": "^4.1.18",
 		"@tanstack/react-devtools": "0.10.15",
 		"@tanstack/react-router": "1.171.0",
 		"@tanstack/react-router-devtools": "1.167.5",
 		"@tanstack/react-start": "1.170.1",
+		"drizzle-orm": "0.45.4",
 		"nitro": "3.0.261103-rc",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
@@ -41,6 +46,7 @@
 		"@types/react": "^19.2.0",
 		"@types/react-dom": "^19.2.0",
 		"@vitejs/plugin-react": "^6.0.1",
+		"drizzle-kit": "0.31.11",
 		"jsdom": "^31.0.1",
 		"typescript": "^7.0.2",
 		"vite": "^8.0.0",

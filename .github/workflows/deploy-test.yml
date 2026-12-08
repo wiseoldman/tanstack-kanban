@@ -1,0 +1,153 @@
+name: Deploy to test
+
+# Every commit on main is built once, deployed to the test environment
+# (kanban-staging's production target) and smoke-tested there (ADR 0003).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Deploys to test run one at a time, in the order they were pushed, and are
+# never cancelled: `queue: max` keeps every waiting run (up to 100) instead of
+# replacing the pending one.
+concurrency:
+  group: deploy-test
+  queue: max
+
+env:
+  # Pinned so a deploy never picks up a new CLI unannounced.
+  VERCEL_CLI: vercel@68.9.0
+
+jobs:
+  build:
+    # No environment and no secrets: the build holds no environment config,
+    # so the release (#16) can ship this same output to production.
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      # The release workflow finds a commit's build by this name.
+      - name: Store build output
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ github.sha }}
+          path: .vercel/output/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: test
+      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Migrations run before the deploy, never at app start (ADR 0003), and a
+      # failed migration means no deploy. DATABASE_URL is test's direct
+      # (unpooled) Neon string. #17 adds seeding on top.
+      - name: Migrate test database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: build-${{ github.sha }}
+          path: .vercel/output/
+
+      # Deploys the prebuilt output as kanban-staging's production deployment,
+      # building nothing. The CLI's last stdout line is the new deployment's
+      # own URL; anything else there (e.g. pnpm progress) must not reach it.
+      - name: Deploy to test
+        id: deploy
+        shell: bash
+        run: |
+          url=$(pnpm --silent dlx "$VERCEL_CLI" deploy --prebuilt --prod --archive=tgz --yes --token "$VERCEL_TOKEN" | tail -n 1)
+          if [[ ! "$url" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::Vercel did not print a deployment URL, got: $url"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed ${GITHUB_SHA} to $url" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+  smoke:
+    # This job's result on a commit is its smoke record: the release (#16)
+    # refuses a SHA unless its latest `test-smoke` check run succeeded, e.g.
+    #   gh api "repos/{owner}/{repo}/commits/<sha>/check-runs?check_name=test-smoke"
+    name: test-smoke
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # For the deployment protection bypass secret.
+    environment: test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Runs against the deployment's own URL, so it tests exactly this build
+      # even if a later deploy has since taken the test domain.
+      - name: Smoke test
+        id: smoke
+        run: pnpm exec playwright test --grep @smoke
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ needs.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+      - name: Upload Playwright report
+        if: failure() && steps.smoke.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-report-${{ github.sha }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

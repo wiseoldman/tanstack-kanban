@@ -42,7 +42,7 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 ## Working rules
 
 - One task = one GitHub issue = one short-lived branch (ideally in its own worktree) = one PR into `main`.
-- Claim before you start: assign yourself and add `in-progress`, and stay inside the issue's Scope. Don't start on an issue that is already `in-progress`.
+- Claim before you start with `/claim <issue>` (it assigns you and adds `in-progress`), and stay inside the issue's Scope. If it refuses, don't start that issue: pick another. Never pass `--force` unless the human asks for it.
 - Agents open and review PRs. Only a human merges.
 - Write every PR body with the `/pr` skill (Summary, Evidence, Merge Danger).
 - Research write-ups (from `/research`) go in `docs/research/<topic>.md`.
