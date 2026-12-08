@@ -1,0 +1,27 @@
+# Dependabot version updates. How its PRs are reviewed and merged:
+# docs/agents/dependabot.md.
+#
+# Minor and patch updates are grouped into one PR per ecosystem. Major updates
+# match no group, so each one comes as its own PR and is reviewed alone.
+version: 2
+updates:
+  # pnpm: Dependabot reads pnpm-lock.yaml through the npm ecosystem.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
