@@ -33,8 +33,16 @@ const READY_TIMEOUT_MS = 60_000;
 // .pglite/ open) doesn't block it. A PGLITE_DIR from the shell still wins.
 const env = { ...process.env, PGLITE_DIR: process.env.PGLITE_DIR || ".pglite-verify" };
 
+/**
+ * `pnpm` is a .cmd shim on Windows, which only a shell can launch. Node wants
+ * one command string there (DEP0190), not args: these are plain words.
+ */
+function pnpmCommand(args: string[]): [string, string[]] {
+	return isWindows ? [["pnpm", ...args].join(" "), []] : ["pnpm", args];
+}
+
 function pnpm(args: string[]): void {
-	const result = spawnSync("pnpm", args, {
+	const result = spawnSync(...pnpmCommand(args), {
 		cwd: root,
 		env,
 		stdio: "inherit",
@@ -115,7 +123,7 @@ async function start(): Promise<void> {
 	// vite.config.ts serves preview on e2ePort with strictPort, so a clash
 	// fails loudly instead of silently moving to another port.
 	const log = openSync(logFile, "w");
-	const child = spawn("pnpm", ["preview"], {
+	const child = spawn(...pnpmCommand(["preview"]), {
 		cwd: root,
 		env,
 		detached: true,

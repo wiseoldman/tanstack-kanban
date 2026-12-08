@@ -21,7 +21,7 @@ It migrates its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a
 
 ## 3. Browser check
 
-Drive the URL with the `playwright` MCP tools (`mcp__playwright__*`). If they are missing, the server is not approved in this session: fail this step and tell the human to approve `playwright` in `/mcp`. If the browser won't launch because it isn't installed, call `browser_install` once and retry.
+Drive the URL with the `playwright` MCP tools (`mcp__playwright__*`). If they are missing, the server is not approved in this session: fail this step and tell the human to approve `playwright` in `/mcp`. If the browser won't launch, fail this step: it drives the installed Chrome, so tell the human to install Chrome or set `PLAYWRIGHT_CHROMIUM_PATH` and restart the session.
 
 **Pages**: `/`, plus every page the diff touches. Find them from `git diff --name-only origin/main...HEAD` (after `git fetch origin main`) plus `git status --short`: each changed `src/routes/` file is its page; for a changed `src/features/` file, find the routes that render it. Where the change is a UI flow (a form, a button, a drag), follow that flow the way a user would, and check its result is on the page.
 

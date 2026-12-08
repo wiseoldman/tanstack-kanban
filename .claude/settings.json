@@ -26,8 +26,8 @@
 			"mcp__playwright__browser_handle_dialog",
 			"mcp__playwright__browser_resize",
 			"mcp__playwright__browser_tabs",
-			"mcp__playwright__browser_close",
-			"mcp__playwright__browser_install"
+			"mcp__playwright__browser_drag",
+			"mcp__playwright__browser_close"
 		],
 		"deny": [
 			"Read(.env)",

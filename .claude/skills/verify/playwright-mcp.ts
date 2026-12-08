@@ -38,7 +38,9 @@ function quoteForShell(arg: string): string {
 	return isWindows ? `"${arg}"` : arg;
 }
 
-const child = spawn("pnpm", args, {
+// Through a shell Node wants one command string (DEP0190); args are quoted
+// above where they need it.
+const child = spawn(isWindows ? ["pnpm", ...args].join(" ") : "pnpm", isWindows ? [] : args, {
 	cwd: root,
 	stdio: "inherit",
 	shell: isWindows,
