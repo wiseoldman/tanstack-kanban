@@ -1,6 +1,6 @@
 # Trunk-based development, only a human merges
 
-All work lands on `main` through short-lived branches and squash-merged PRs; there is no `dev` or `qa` branch. Environments come from deploys, not branches: each PR gets a preview, `main` auto-deploys to test, and a release with required approval goes to live. Agents may open and review PRs, but a ruleset on `main` requires an approving review, and only the repo owner merges (with admin bypass, since agent PRs are authored with the owner's token).
+All work lands on `main` through short-lived branches and squash-merged PRs; there is no `dev` or `qa` branch. Environments come from deploys, not branches: a labelled PR gets a preview, each `main` commit deploys to test, and a versioned release with required approval goes to production (see ADR 0003). Agents may open and review PRs, but a ruleset on `main` requires an approving review, and only the repo owner merges (with admin bypass, since agent PRs are authored with the owner's token).
 
 ## Considered Options
 
