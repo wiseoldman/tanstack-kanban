@@ -260,11 +260,13 @@ env_secret() {
 # connection_uris BRANCH VAR: fill VAR (direct, for migrations in CI) and
 # VAR_POOLED (for the app at runtime) from the Neon API.
 connection_uris() {
-  local name="$1" var="$2" bid db role q
+  local name="$1" var="$2" bid dbs db role q
   bid=$(neon GET "/projects/$NEON_PROJECT_ID/branches" | jget "(j.branches.find(b => b.name === '$name') || {}).id")
   [[ -n "$bid" ]] || die "Neon branch '$name' not found; re-run to create it"
-  read -r db role < <(neon GET "/projects/$NEON_PROJECT_ID/branches/$bid/databases" \
-    | jget "j.databases[0].name + ' ' + j.databases[0].owner_name")
+  dbs=$(neon GET "/projects/$NEON_PROJECT_ID/branches/$bid/databases")
+  db=$(jget 'j.databases[0].name' <<<"$dbs")
+  role=$(jget 'j.databases[0].owner_name' <<<"$dbs")
+  [[ -n "$db" && -n "$role" ]] || die "Neon branch '$name' has no database yet; wait a minute and re-run"
   q="branch_id=$bid&database_name=$db&role_name=$role"
   printf -v "$var" '%s' "$(neon GET "/projects/$NEON_PROJECT_ID/connection_uri?$q" | jget 'j.uri')"
   printf -v "${var}_POOLED" '%s' "$(neon GET "/projects/$NEON_PROJECT_ID/connection_uri?$q&pooled=true" | jget 'j.uri')"
