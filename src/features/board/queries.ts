@@ -7,7 +7,10 @@ import { type Board, board, type NewBoard } from "./schema.ts";
 
 /** Every Board, oldest first. */
 export function listBoards(db: Db): Promise<Board[]> {
-	return db.select().from(board).orderBy(asc(board.createdAt), asc(board.id));
+	return db
+		.select()
+		.from(board)
+		.orderBy(asc(board.createdAt), asc(board.createdSeq));
 }
 
 export async function createBoard(
