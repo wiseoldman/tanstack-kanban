@@ -24,3 +24,6 @@ test-results/
 # OS and editor
 .DS_Store
 *.log
+
+# Vite timestamp files
+*.timestamp-*.mjs
