@@ -16,6 +16,6 @@ test("home page serves Boards from the database @smoke", async ({ page }) => {
 	// the database answered: the "no Boards" page, or a list once test is
 	// seeded (#17).
 	await expect(
-		page.getByText("No boards yet.").or(page.getByRole("list")),
+		page.getByText("No boards yet.").or(page.getByRole("list")).first(),
 	).toBeVisible();
 });

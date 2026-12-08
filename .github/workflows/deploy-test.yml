@@ -90,11 +90,17 @@ jobs:
           path: .vercel/output/
 
       # Deploys the prebuilt output as kanban-staging's production deployment,
-      # building nothing. stdout is the new deployment's own URL.
+      # building nothing. The CLI's last stdout line is the new deployment's
+      # own URL; anything else there (e.g. pnpm progress) must not reach it.
       - name: Deploy to test
         id: deploy
+        shell: bash
         run: |
-          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --prod --archive=tgz --yes --token "$VERCEL_TOKEN")
+          url=$(pnpm --silent dlx "$VERCEL_CLI" deploy --prebuilt --prod --archive=tgz --yes --token "$VERCEL_TOKEN" | tail -n 1)
+          if [[ ! "$url" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::Vercel did not print a deployment URL, got: $url"
+            exit 1
+          fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed ${GITHUB_SHA} to $url" >> "$GITHUB_STEP_SUMMARY"
         env:
