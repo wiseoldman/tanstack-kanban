@@ -26,6 +26,7 @@ Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labe
 ## Local changes to upstream skills
 
 - `handoff`: saves to `.claude/handoffs/<branch>.md` (gitignored) instead of the OS temp folder, and points durable state at the GitHub issue.
+- `implement`: ends by pushing the branch and opening a PR whose body is written with `/pr`.
 
 ## Updating
 

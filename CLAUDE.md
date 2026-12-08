@@ -7,6 +7,7 @@ A kanban board with login, built with TanStack Start. The app is not scaffolded 
 - One task = one GitHub issue = one short-lived branch (ideally in its own worktree) = one PR into `main`.
 - Claim before you start: assign yourself and add `in-progress`, and stay inside the issue's Scope. Don't start on an issue that is already `in-progress`.
 - Agents open and review PRs. Only a human merges.
+- Write every PR body with the `/pr` skill (Summary, Evidence, Merge Danger).
 - Research write-ups (from `/research`) go in `docs/research/<topic>.md`.
 - Handing off mid-task: run `/handoff`. It writes `.claude/handoffs/<branch>.md` (gitignored). Read that file first when picking a branch back up.
 
