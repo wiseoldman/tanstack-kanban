@@ -1,7 +1,7 @@
 import { NoBoards } from "./NoBoards";
 import type { Board } from "./schema";
 
-/** The home page: every Board by name, or the "no Boards" page when there are none. */
+/** Every Board by name, or the "no Boards" page when there are none. */
 export function BoardList({
 	boards,
 }: {

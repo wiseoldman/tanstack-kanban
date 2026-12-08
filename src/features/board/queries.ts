@@ -1,5 +1,7 @@
 import { asc } from "drizzle-orm";
 
+// Relative `.ts` imports so Node can load this file directly, e.g. from the
+// seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { type Board, board, type NewBoard } from "./schema.ts";
 
