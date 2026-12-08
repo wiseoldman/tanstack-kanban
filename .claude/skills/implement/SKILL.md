@@ -15,3 +15,5 @@ Run typechecking regularly, single test files regularly, and the full test suite
 Once done, commit your work to the current branch.
 
 Then call the Skill tool with "code-review" to review the work. Commit any fixes on top.
+
+Then push the branch and open a PR into `main`. Call the Skill tool with "pr" to write the PR body, and link the ticket in it.
