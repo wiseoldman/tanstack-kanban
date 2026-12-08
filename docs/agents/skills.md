@@ -1,0 +1,36 @@
+# Agent skills
+
+The skills in `.claude/skills/` are committed, editable copies of the stable `engineering` and `productivity` skills from [mattpocock/skills](https://github.com/mattpocock/skills), installed with:
+
+```bash
+npx skills@latest add mattpocock/skills -a claude-code --copy
+```
+
+`skills-lock.json` records the upstream commit and hash of each skill.
+
+## Where to start
+
+- `/ask-matt`: not sure which skill fits? It routes you.
+- `/grill-me` or `/grill-with-docs`: get interviewed about a plan until it's sharp (the second also updates `GLOSSARY.md` and ADRs).
+- `/to-spec`, then `/to-tickets`: turn a plan into a spec issue, then into tracer-bullet issues with blocking links.
+- `/triage`: move issues through the triage labels.
+- `/implement` or `/tdd`: build a ticket test-first.
+- `/code-review`: review a diff against the standards and the originating issue.
+- `/pr`: shape a PR description.
+- `/research`: investigate a question and save a cited write-up to `docs/research/`.
+- `/handoff`: save the session's state for the next agent.
+- `/teach`: learn a concept step by step. It writes lessons into the folder you run it from, so run it from a separate learning folder outside this repo (for example `~/projects/tanstack-learning`), not from the repo root.
+
+Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`), not in the skills. Edit those files rather than the skills when the setup changes.
+
+## Local changes to upstream skills
+
+- `handoff`: saves to `.claude/handoffs/<branch>.md` (gitignored) instead of the OS temp folder, and points durable state at the GitHub issue.
+
+## Updating
+
+```bash
+npx skills@latest update -p
+```
+
+An update overwrites local changes. After updating, run `git diff .claude/skills` and re-apply the changes listed above before committing.
