@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pinned to match deploy-test.yml, so test and production deploy alike.
+  VERCEL_CLI: vercel@68.9.0
+
 jobs:
   verify:
     # No environment, so no secrets: everything here reads GitHub with the
@@ -47,7 +51,14 @@ jobs:
             echo "::error::Release tags look like vX.Y.Z, got '$TAG'."
             exit 1
           fi
-          if ! sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha); then
+          # A run started by hand uses the workflow file of the branch it was
+          # started from, so only main's copy may release.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start the release workflow from main, not $GITHUB_REF."
+            exit 1
+          fi
+          # refs/tags/ so a branch with the same name is never picked instead.
+          if ! sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha); then
             echo "::error::Tag $TAG does not exist."
             exit 1
           fi
@@ -62,14 +73,18 @@ jobs:
           echo "Releasing $TAG ($sha)."
 
       # deploy-test.yml's `test-smoke` job is the commit's smoke record. Only
-      # its latest run counts, so a failed re-run revokes an earlier pass.
+      # the most recently finished one counts, so a failed re-run revokes an
+      # earlier pass. Its run is the one whose stored build gets released.
       - name: Require a green smoke run on test
+        id: smoke
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          read -r status conclusion < <(gh api \
-            "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=test-smoke&filter=latest" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] // {} | "\(.status // "none") \(.conclusion // "none")"')
+          # Separate from read, so a failed lookup fails the step instead of
+          # reading as "no smoke run".
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=test-smoke&per_page=100" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last // {} | "\(.status // "none") \(.conclusion // "none") \(.details_url // "")"')
+          read -r status conclusion details_url <<<"$latest"
           if [ "$status" = none ]; then
             echo "::error::$SHA has no test-smoke run. Only commits deployed to test and smoke-tested there can be released."
             exit 1
@@ -78,28 +93,36 @@ jobs:
             echo "::error::The latest test-smoke run for $SHA is $status/$conclusion, not completed/success. Release a commit whose smoke run passed."
             exit 1
           fi
-          echo "test-smoke passed for $SHA."
+          # details_url is .../actions/runs/<run id>/job/<job id>.
+          if [[ ! "$details_url" =~ /actions/runs/([0-9]+)/ ]]; then
+            echo "::error::Could not find the workflow run of $SHA's test-smoke check ($details_url)."
+            exit 1
+          fi
+          echo "run_id=${BASH_REMATCH[1]}" >>"$GITHUB_OUTPUT"
+          echo "test-smoke passed for $SHA in run ${BASH_REMATCH[1]}."
 
-      # deploy-test.yml stores each commit's build as build-<sha> for 90 days.
+      # The smoke run's own workflow run stored the build it tested as
+      # build-<sha>, kept for 90 days.
       - name: Find the stored build
         id: build
         env:
           SHA: ${{ steps.commit.outputs.sha }}
+          RUN_ID: ${{ steps.smoke.outputs.run_id }}
         run: |
-          # SHA is a 40-character hex id from the API, so it is safe in jq.
-          artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-$SHA&per_page=100" \
-            --jq "[.artifacts[] | select(.workflow_run.head_sha == \"$SHA\")]")
-          run_id=$(jq -r '[.[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id // empty' <<<"$artifacts")
-          if [ -z "$run_id" ]; then
-            if [ "$(jq length <<<"$artifacts")" -gt 0 ]; then
-              echo "::error::The build for $SHA (build-$SHA) has expired: builds are kept for 90 days. Release a newer main commit instead; see docs/release.md."
-            else
-              echo "::error::No stored build for $SHA (build-$SHA). It may be older than the 90-day retention, or was never built. Release a newer main commit instead; see docs/release.md."
-            fi
+          # SHA and RUN_ID come from the API (hex and digits), so they are
+          # safe inside the jq program.
+          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-$SHA&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.id == $RUN_ID)] | if length == 0 then \"none\" else .[0].expired end")
+          if [ "$artifact" = none ]; then
+            echo "::error::No stored build for $SHA (build-$SHA from run $RUN_ID). It may be older than the 90-day retention, or was never built. Release a newer main commit instead; see docs/release.md."
             exit 1
           fi
-          echo "run_id=$run_id" >>"$GITHUB_OUTPUT"
-          echo "Using build-$SHA from run $run_id."
+          if [ "$artifact" = true ]; then
+            echo "::error::The build for $SHA (build-$SHA from run $RUN_ID) has expired: builds are kept for 90 days. Release a newer main commit instead; see docs/release.md."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >>"$GITHUB_OUTPUT"
+          echo "Using build-$SHA from run $RUN_ID."
 
   deploy:
     # The only job that sees production secrets. It waits here for approval
@@ -114,17 +137,17 @@ jobs:
       actions: read
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.url }}
-    # One production deploy at a time, never cancelled once running. A newer
-    # release waiting here replaces an older one still waiting for approval.
+      url: ${{ steps.live.outputs.url }}
+    # One production deploy at a time, in the order the releases came, and
+    # none is cancelled: `queue: max` keeps every waiting release instead of
+    # replacing the pending one, so a release (or rollback) is never dropped
+    # silently. Reject the stale ones at the approval prompt.
     concurrency:
       group: deploy-production
-      cancel-in-progress: false
+      queue: max
     env:
       TAG: ${{ needs.verify.outputs.tag }}
       SHA: ${{ needs.verify.outputs.sha }}
-      # Pinned to match deploy-test.yml, so test and production deploy alike.
-      VERCEL_CLI: vercel@68.9.0
     steps:
       - uses: actions/checkout@v7
         with:
@@ -169,30 +192,42 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
-      # Proves production serves the build that was tested: the page's
-      # build-sha meta tag is the commit the build was made from.
+      # Proves production serves the build that was tested: the page at the
+      # production domain names the commit its build was made from. It
+      # checks the domain, not the deployment's own URL, because only the
+      # domain is public under Standard Protection, and because after a
+      # `vercel rollback` a new production deploy does not take the domain.
       - name: Check production serves this build
+        id: live
         shell: bash
         env:
-          URL: ${{ steps.deploy.outputs.url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          headers=()
-          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
-            headers=(-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET")
-          fi
-          status=$(curl -sS --retry 5 --retry-all-errors --retry-delay 3 -o page.html -w '%{http_code}' "${headers[@]}" "$URL")
-          if [ "$status" = 401 ] || [ "$status" = 403 ]; then
-            echo "::error::$URL is behind Vercel deployment protection ($status). Add kanban's VERCEL_AUTOMATION_BYPASS_SECRET to the production environment."
+          # A team-owned project needs its team named; a personal one must not.
+          team=""
+          if [[ "$VERCEL_ORG_ID" == team_* ]]; then team="?teamId=$VERCEL_ORG_ID"; fi
+          # The production domain: the project's own domain that neither
+          # redirects nor follows a Git branch, e.g. the default *.vercel.app.
+          domain=$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains$team" |
+            jq -r '[.domains[] | select(.redirect == null and .gitBranch == null)][0].name // empty')
+          if [ -z "$domain" ]; then
+            echo "::error::Found no production domain on the kanban Vercel project."
             exit 1
           fi
-          if [ "$status" != 200 ]; then
-            echo "::error::$URL returned $status."
-            exit 1
-          fi
-          served=$(grep -o '<meta name="build-sha" content="[^"]*"' page.html | sed 's/.*content="//; s/"$//' || true)
+          url="https://$domain"
+          echo "url=$url" >>"$GITHUB_OUTPUT"
+          # The domain can take a few seconds to move to the new deployment.
+          served=""
+          for attempt in $(seq 1 12); do
+            served=$(curl -fsS "$url/" | grep -o '<meta name="build-sha" content="[^"]*"' | sed 's/.*content="//; s/"$//' || true)
+            if [ "$served" = "$SHA" ]; then break; fi
+            sleep 5
+          done
           if [ "$served" != "$SHA" ]; then
-            echo "::error::Production serves build '${served:-none}', expected $SHA."
+            echo "::error::$url serves build '${served:-unknown}', expected $SHA. If production was rolled back with vercel rollback, the domain stays on the old deployment: undo the rollback, see docs/release.md."
             exit 1
           fi
-          echo "Production serves build $SHA." >>"$GITHUB_STEP_SUMMARY"
+          echo "$url serves build $SHA." >>"$GITHUB_STEP_SUMMARY"

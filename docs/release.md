@@ -15,11 +15,11 @@ Production is the `kanban` Vercel project. It only ever runs a build that was al
 3. The **Release** workflow starts. Its `verify` job has no secrets and fails at once, before anyone is asked to approve, if:
    - the tag is not `vX.Y.Z`, or points at a commit that is not on `main`;
    - the commit's latest `test-smoke` check run is missing or not green;
-   - the commit's stored build (`build-<sha>`) has expired or was never made.
-4. The `deploy` job waits for approval in the `production` GitHub Environment. Approve it from the run page, or with `gh run view <run-id> --web`.
-5. After approval it runs the migrate step ("No migrations yet." until #17), then deploys `build-<sha>` to `kanban` as production. Last, it fetches the new deployment and fails unless the page names that same commit.
+   - the build that smoke run tested (`build-<sha>`, stored by the same run) has expired or was never made.
+4. The `deploy` job waits for approval in the `production` GitHub Environment. Approve it from the run page, or with `gh run view <run-id> --web`. Releases reach this point one at a time, in order, and none is dropped: when several wait, reject the stale ones.
+5. After approval it runs the migrate step ("No migrations yet." until #17), then deploys `build-<sha>` to `kanban` as production. Last, it fetches the production domain and fails unless the page names that same commit.
 
-Only the `deploy` job runs in the `production` environment, so only it sees production secrets.
+Only the `deploy` job runs in the `production` environment, so only it sees production secrets. A release run's ref is its tag and a hand-started run's ref is `main`, so if the `production` environment ever gets deployment branch rules, they must allow both `v*` tags and `main`.
 
 ## Check which build is live
 
@@ -29,7 +29,7 @@ Every page carries the commit its build came from:
 curl -s https://<kanban-domain>/ | grep -o '<meta name="build-sha" content="[^"]*"'
 ```
 
-Run the same against test's domain: when test and production print the same SHA, they run the same build. Local builds say `dev`.
+Run the same against test's domain: when test and production print the same SHA, they run the same build. Local builds say `dev`. PR previews show the PR's merge commit, which is on neither the branch nor `main`.
 
 ## Roll back
 
@@ -41,7 +41,7 @@ Migrations follow expand/contract (ADR 0003), so the previous build keeps workin
 pnpm dlx vercel@68.9.0 rollback --token "$VERCEL_TOKEN" --scope <team>   # run in a folder linked to kanban
 ```
 
-You can also use **Instant Rollback** on the `kanban` project's Deployments page. After a rollback, Vercel stops assigning the production domain to new production deployments. A later release then deploys without going live, so undo the rollback (`vercel promote <deployment-url>`, or **Undo Rollback** in the dashboard) once the fix is out.
+You can also use **Instant Rollback** on the `kanban` project's Deployments page. After a rollback, Vercel stops assigning the production domain to new production deployments. A later release then deploys but does not go live, and its final check fails saying so. Undo the rollback once the fix is released: run `vercel promote <deployment-url>` with that release's deployment URL (in its run summary), or use **Undo Rollback** in the dashboard.
 
 **Through the workflow: re-release the previous tag.** This goes through the same checks and approval as any release:
 
