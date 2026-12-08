@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { loadWorktreeEnv } from "./worktree-env.ts";
@@ -62,15 +62,10 @@ describe("loadWorktreeEnv", () => {
 		const root = mainCheckout();
 		writeFileSync(join(root, ".env.local"), "PORT=3100\nE2E_PORT=4300\n");
 
-		const env = loadWorktreeEnv(root, { PORT: "3200", PGLITE_DIR: "/tmp/db" });
+		const dbDir = join(tmpdir(), "kanban-db");
+		const env = loadWorktreeEnv(root, { PORT: "3200", PGLITE_DIR: dbDir });
 
-		// An absolute path stays put: `resolve` gives its platform form
-		// (`C:\tmp\db` on Windows).
-		expect(env).toEqual({
-			port: 3200,
-			e2ePort: 4300,
-			pgliteDir: resolve("/tmp/db"),
-		});
+		expect(env).toEqual({ port: 3200, e2ePort: 4300, pgliteDir: dbDir });
 	});
 
 	test("a port that is not a number is rejected with the variable's name", () => {
