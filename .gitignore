@@ -8,12 +8,14 @@ dist/
 .tanstack/
 coverage/
 
-# Local PGlite databases (one per worktree)
+# Local PGlite databases (one per worktree; /verify uses .pglite-verify/)
 .pglite*/
 
 # Tests
 playwright-report/
 test-results/
+# /verify: server pid and log, screenshots
+.verify/
 
 # Environment and secrets
 .env
