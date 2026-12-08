@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+coverage/
+
+# Tests
+playwright-report/
+test-results/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Claude Code: local settings, worktrees, session handoffs
+.claude/settings.local.json
+.claude/worktrees/
+.claude/handoffs/
+
+# OS and editor
+.DS_Store
+*.log
