@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+const FAVICON_PATH = "/favicon.svg";
+
 test("home page loads", async ({ page }) => {
 	await page.goto("/");
 
@@ -7,4 +9,40 @@ test("home page loads", async ({ page }) => {
 	await expect(
 		page.getByRole("heading", { level: 1, name: "TanStack Kanban" }),
 	).toBeVisible();
+});
+
+test("home page logs no console errors or failed requests", async ({
+	page,
+}) => {
+	const failures: string[] = [];
+	page.on("response", (response) => {
+		if (response.status() >= 400) {
+			failures.push(`${response.status()} @ ${response.url()}`);
+		}
+	});
+	page.on("console", (message) => {
+		if (message.type() === "error") {
+			failures.push(`${message.text()} @ ${message.location().url}`);
+		}
+	});
+	page.on("pageerror", (error) => failures.push(error.message));
+
+	await page.goto("/");
+	await page.waitForLoadState("networkidle");
+
+	expect(failures).toEqual([]);
+});
+
+// Headless Chromium never requests /favicon.ico on its own, so the test above
+// cannot see a missing icon. This one checks the icon is linked and served.
+test("favicon is linked and served", async ({ page, request }) => {
+	await page.goto("/");
+
+	await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+		"href",
+		FAVICON_PATH,
+	);
+	const response = await request.get(FAVICON_PATH);
+	expect(response.status()).toBe(200);
+	expect(response.headers()["content-type"]).toContain("image/svg+xml");
 });
