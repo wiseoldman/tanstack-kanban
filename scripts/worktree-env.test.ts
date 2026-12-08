@@ -62,9 +62,10 @@ describe("loadWorktreeEnv", () => {
 		const root = mainCheckout();
 		writeFileSync(join(root, ".env.local"), "PORT=3100\nE2E_PORT=4300\n");
 
-		const env = loadWorktreeEnv(root, { PORT: "3200", PGLITE_DIR: "/tmp/db" });
+		const dbDir = join(tmpdir(), "kanban-db");
+		const env = loadWorktreeEnv(root, { PORT: "3200", PGLITE_DIR: dbDir });
 
-		expect(env).toEqual({ port: 3200, e2ePort: 4300, pgliteDir: "/tmp/db" });
+		expect(env).toEqual({ port: 3200, e2ePort: 4300, pgliteDir: dbDir });
 	});
 
 	test("a port that is not a number is rejected with the variable's name", () => {
