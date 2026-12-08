@@ -5,7 +5,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-import { loadWorktreeEnv } from "./scripts/worktree-env";
+import { loadWorktreeEnv } from "./scripts/worktree-env.ts";
 
 // Per-worktree ports: see scripts/worktree-env.ts.
 const { port, e2ePort } = loadWorktreeEnv(

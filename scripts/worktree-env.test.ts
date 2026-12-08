@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
-import { loadWorktreeEnv } from "./worktree-env";
+import { loadWorktreeEnv } from "./worktree-env.ts";
 
 function mainCheckout(): string {
 	const root = mkdtempSync(join(tmpdir(), "kanban-main-"));
