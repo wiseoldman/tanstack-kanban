@@ -41,7 +41,9 @@ sequenceDiagram
     Feature->>Route: invalidate, loader re-runs
 ```
 
-Today only the first step exists: `/` renders `NoBoards` with no data. Server functions and the database arrive with the first schema ticket. Per ADR 0001, Postgres runs on Neon in hosted environments and as PGlite locally and in tests, with one PGlite folder per worktree (`PGLITE_DIR`, default `.pglite/`).
+`/` follows the first half of this today: its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which reads the `board` table through `listBoards` and returns the Boards; with none, the page shows "No boards yet." Mutations come with later tickets.
+
+Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` migrate first. Hosted environments never migrate on boot: the deploy workflows will run `pnpm db:migrate` before each deploy (#17). On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
 
 ## Auth flow (not built yet)
 
