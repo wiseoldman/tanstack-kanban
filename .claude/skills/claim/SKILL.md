@@ -1,6 +1,6 @@
 ---
 name: claim
-description: "Take a GitHub issue before working on it. Use when starting any ticket, or when the user says /claim, claim, take or pick up an issue."
+description: "Take a GitHub issue before working on it. Use before starting work on any ticket."
 argument-hint: "<issue number> [--force]"
 ---
 
@@ -12,10 +12,10 @@ argument-hint: "<issue number> [--force]"
 node scripts/claim.ts <issue>
 ```
 
-The script reads GitHub with `gh api` and decides. Don't re-check its rules by hand, and don't assign or label the issue yourself.
+The script reads GitHub with `gh api`, decides, and does the assigning and labelling. Its verdict is final.
 
 - **Exit 0, `CLAIMED`**: the issue is now assigned to the `gh` user and labelled `in-progress`. Report the claimed Scope it prints, and stay inside it for the rest of the task.
-- **Exit 1, `REFUSED`**: nothing was claimed. Report every reason it printed, unchanged, including each overlapping issue or PR and the shared paths. Then stop work on that issue. Don't start it anyway, don't edit its Scope to dodge the overlap, and don't retry with `--force`.
+- **Exit 1, `REFUSED`**: nothing was claimed. Report every reason it printed, unchanged, including each overlapping issue or PR and the shared paths. Then leave that issue as it is, Scope included, and move on to another ticket (see below).
 - **Exit 2**: bad arguments, or `gh` failed. Fix the call or report the error.
 
 `node scripts/claim.ts <issue> --check` reports the same verdict without claiming.
@@ -29,11 +29,11 @@ The script reads GitHub with `gh api` and decides. Don't re-check its rules by h
 - It has no `## Scope` section ("add a Scope section first"), or its Scope names no paths in backticks.
 - Its Scope overlaps the Scope of an `in-progress` issue, or the changed files of an open PR.
 
-Scope paths are the backticked tokens of the `## Scope` section that look like paths: files (`CLAUDE.md`), folders (`docs/adr/`) and globs (`e2e/**/*.spec.ts`). Sentences that start with "Not" list what is out of scope and are skipped. Name the narrowest folder that fits (`.claude/skills/claim/`, not `.claude/skills/`), or every ticket in that folder will overlap.
+Scope paths are the backticked tokens of the `## Scope` section that look like paths: files (`CLAUDE.md`), folders (`docs/adr/`) and globs (`e2e/**/*.spec.ts`). Sentences and list items that start with "Not" or "No" list what is out of scope and are skipped. Paths written without backticks are not seen. Name the narrowest folder that fits (`.claude/skills/claim/`, not `.claude/skills/`), or every ticket in that folder will overlap.
 
 ## After a refusal
 
-Suggest another ticket from the frontier: open `ready-for-agent` issues with no assignee and no open blockers.
+Suggest another ticket from the frontier: open `ready-for-agent` issues with no assignee and no open blockers. The query reads one page of 100; add `&page=2` and so on while pages come back full.
 
 ```bash
 gh api 'repos/{owner}/{repo}/issues?state=open&labels=ready-for-agent&per_page=100' \

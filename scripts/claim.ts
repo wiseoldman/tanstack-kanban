@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+const CLAIMABLE_LABELS = ["ready-for-agent", "ready-for-human"];
 const BACKTICKED = /`([^`\n]+)`/g;
 const EXCLUSION = /^\s*(?:[-*]\s+)?(?:not|no)\b/i;
 
@@ -91,10 +92,11 @@ function isGlob(path: string): boolean {
 	return GLOB_CHARS.test(path);
 }
 
-/** Whether `glob` matches `path`, or `path` is a folder that could hold a match. */
+/** Whether `glob` matches `path`, or `path` is a folder (with or without `/`) that could hold a match. */
 function globTouches(glob: string, path: string): boolean {
 	if (globToRegExp(glob).test(path)) return true;
-	return path.endsWith("/") && foldersMeet(globBase(glob), path);
+	if (path.endsWith("/")) return foldersMeet(globBase(glob), path);
+	return globBase(glob).startsWith(`${path}/`);
 }
 
 /** The folder part of a glob before its first wildcard: `src/` for `src/**`. */
@@ -266,18 +268,22 @@ function findConflicts(scope: string[], context: ClaimContext): Conflict[] {
 	return conflicts;
 }
 
-export function describeConflict(conflict: Conflict): string {
-	const what =
-		conflict.kind === "issue"
-			? `#${conflict.number} (${conflict.title}), which is \`in-progress\``
-			: `PR #${conflict.number} (${conflict.title}), which is open`;
-	const shared = conflict.overlaps
-		.map(({ mine, theirs }) => (mine === theirs ? mine : `${mine} ↔ ${theirs}`))
-		.join(", ");
-	return `Scope overlaps ${what}: ${shared}.`;
+function describeConflict(conflict: Conflict): string {
+	const state = conflict.kind === "issue" ? "is `in-progress`" : "is open";
+	return `Scope overlaps ${conflictRef(conflict)} (${conflict.title}), which ${state}: ${sharedPaths(conflict)}.`;
 }
 
-const CLAIMABLE_LABELS = ["ready-for-agent", "ready-for-human"];
+function conflictRef(conflict: Conflict): string {
+	return conflict.kind === "issue"
+		? `#${conflict.number}`
+		: `PR #${conflict.number}`;
+}
+
+function sharedPaths(conflict: Conflict): string {
+	return conflict.overlaps
+		.map(({ mine, theirs }) => (mine === theirs ? mine : `${mine} ↔ ${theirs}`))
+		.join(", ");
+}
 
 // --- Command line: reads GitHub through `gh api` (REST only) ---------------
 
@@ -347,18 +353,10 @@ function loadContext(number: number, force: boolean): ClaimContext {
 }
 
 function forcedComment(conflict: Conflict, claimed: number): string {
-	const shared = describeConflict(conflict).replace(
-		/^Scope overlaps [^:]+: /,
-		"",
-	);
-	const other =
-		conflict.kind === "issue"
-			? `#${conflict.number}`
-			: `PR #${conflict.number}`;
 	return [
-		`#${claimed} was claimed with \`/claim --force\` although its Scope overlaps ${other}.`,
+		`#${claimed} was claimed with \`/claim --force\` although its Scope overlaps ${conflictRef(conflict)}.`,
 		"",
-		`Shared: ${shared}`,
+		`Shared: ${sharedPaths(conflict)}`,
 		"",
 		"The owner chose to override the overlap; coordinate changes to these paths.",
 	].join("\n");

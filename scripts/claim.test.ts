@@ -109,6 +109,13 @@ describe("findOverlaps", () => {
 		expect(findOverlaps(["src/**/*.test.ts"], ["scripts/"])).toEqual([]);
 	});
 
+	test("a glob overlaps a folder named without its trailing slash", () => {
+		expect(findOverlaps([".github/**/*.yml"], [".github"])).toEqual([
+			{ mine: ".github/**/*.yml", theirs: ".github" },
+		]);
+		expect(findOverlaps(["src/*.tsx"], ["src/features/x.tsx"])).toEqual([]);
+	});
+
 	test("unrelated scopes don't overlap", () => {
 		expect(
 			findOverlaps(
@@ -181,12 +188,22 @@ describe("checkClaim", () => {
 		});
 	});
 
-	test("--force doesn't override the label, blocker or touches-schema rules", () => {
-		const verdict = checkClaim(
-			context({ issue: issue({ openBlockers: 1 }), force: true }),
+	test.each([
+		["missing label", { issue: issue({ labels: ["needs-triage"] }) }],
+		["open blocker", { issue: issue({ openBlockers: 1 }) }],
+		[
+			"second touches-schema",
+			{
+				issue: issue({ labels: ["ready-for-agent", "touches-schema"] }),
+				inProgress: [
+					issue({ number: 23, labels: ["in-progress", "touches-schema"] }),
+				],
+			},
+		],
+	])("--force doesn't override a %s", (_, overrides) => {
+		expect(checkClaim(context({ ...overrides, force: true })).claim).toBe(
+			false,
 		);
-
-		expect(verdict.claim).toBe(false);
 	});
 
 	const verify = issue({
@@ -240,7 +257,7 @@ describe("checkClaim", () => {
 		});
 	});
 
-	test("an in-progress issue isn't compared with itself or when it has no Scope", () => {
+	test("an in-progress issue without a Scope section can't conflict", () => {
 		const unscoped = issue({
 			number: 30,
 			labels: ["in-progress"],
