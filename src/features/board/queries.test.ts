@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openMemoryDb } from "#/db";
 
 import { createBoard, listBoards } from "./queries";
+import { board } from "./schema";
 
 describe("Board queries", () => {
 	let db: Db;
@@ -28,12 +29,15 @@ describe("Board queries", () => {
 	});
 
 	it("lists Boards oldest first", async () => {
-		await createBoard(db, { name: "First" });
-		await createBoard(db, { name: "Second" });
+		// One statement gives every row the same `created_at` (`now()` is the
+		// transaction's start time). Twenty rows make a lucky pass on a random
+		// tiebreak about 1 in 20!.
+		const names = Array.from({ length: 20 }, (_, i) => `Board ${i + 1}`);
+		await db.insert(board).values(names.map((name) => ({ name })));
 
-		expect((await listBoards(db)).map((board) => board.name)).toEqual([
-			"First",
-			"Second",
-		]);
+		const boards = await listBoards(db);
+
+		expect(new Set(boards.map((b) => b.createdAt.getTime())).size).toBe(1);
+		expect(boards.map((b) => b.name)).toEqual(names);
 	});
 });
