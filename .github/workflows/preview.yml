@@ -41,10 +41,12 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    # Deploys and cleanups of one PR run one at a time, in order. None is
-    # cancelled, so a cleanup always finishes. The group is per job rather
-    # than per workflow, so runs whose jobs are skipped (an unlabelled PR)
-    # never displace a queued cleanup.
+    # Deploys and cleanups of one PR run one at a time, and a running one is
+    # never cancelled. A newer queued job does replace an older queued one,
+    # so the latest event wins (a relabel replaces a queued cleanup, and its
+    # deploy reuses the branch). The group is per job rather than per
+    # workflow, so runs whose jobs are skipped (an unlabelled PR) never
+    # displace a queued cleanup.
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: false
@@ -88,7 +90,7 @@ jobs:
               sleep 3
             done
             if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
-              echo "Neon API $1 $2 returned $status: $(jq -r '.message // .' response.json)" >&2
+              echo "Neon API $1 $2 returned $status: $(jq -r '[.code, .message] | map(select(.)) | join(": ")' response.json 2>/dev/null)" >&2
               return 1
             fi
             cat response.json
@@ -115,7 +117,9 @@ jobs:
               '{branch: {name: $name, parent_id: $parent, expires_at: $e}, endpoints: [{type: "read_write"}]}')
             if ! created=$(neon POST /branches "$body" 2>create-error.txt); then
               cat create-error.txt >&2
-              if grep -qi 'limit' create-error.txt; then
+              # Neon words the cap as a branches limit; other quota errors
+              # (such as compute hours) get the generic message below.
+              if grep -Eqi 'branch(es)?[ _]*limit|limit.*branch' create-error.txt; then
                 echo "::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches)."
               else
                 echo "::error::Could not create Neon branch $NEON_BRANCH."
@@ -127,8 +131,10 @@ jobs:
           fi
 
           # The pooled connection string, as the app uses at runtime.
-          database=$(neon GET "/branches/$branch_id/databases" | jq -c '.databases[0]')
-          uri=$(neon GET "/connection_uri?branch_id=$branch_id&database_name=$(jq -r .name <<<"$database")&role_name=$(jq -r .owner_name <<<"$database")&pooled=true" | jq -r .uri)
+          # The project has one database, inherited from test.
+          query=$(neon GET "/branches/$branch_id/databases" | jq -r --arg b "$branch_id" \
+            '.databases[0] | "branch_id=\($b | @uri)&database_name=\(.name | @uri)&role_name=\(.owner_name | @uri)&pooled=true"')
+          uri=$(neon GET "/connection_uri?$query" | jq -r .uri)
           echo "::add-mask::$uri"
           echo "database_url=$uri" >>"$GITHUB_OUTPUT"
 
@@ -157,10 +163,10 @@ jobs:
       - name: Check the preview responds
         env:
           URL: ${{ steps.deploy.outputs.url }}
-          BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           curl -fsS --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null \
-            -H "x-vercel-protection-bypass: $BYPASS" "$URL"
+            -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" "$URL"
 
       - name: Comment the preview URL on the PR
         env:
@@ -174,7 +180,8 @@ jobs:
 
           Commit \`${SHA:0:7}\`, Neon branch \`$NEON_BRANCH\` (expires 7 days after the last deploy). The preview is behind Vercel deployment protection, so sign in to Vercel to open it. Remove the \`preview\` label to delete its database."
           comment_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id" | head -n 1)
+            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id")
+          comment_id=${comment_id%%$'\n'*}
           if [ -n "$comment_id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
           else
@@ -206,8 +213,10 @@ jobs:
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
         run: |
           auth=(-H "Authorization: Bearer $NEON_API_KEY" -H 'Accept: application/json')
-          branch_id=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$NEON_PROJECT_ID/branches" \
-            | jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id')
+          # Separate from jq so a failed lookup fails the step instead of
+          # reading as "no branch".
+          branches=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$NEON_PROJECT_ID/branches")
+          branch_id=$(jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
           if [ -z "$branch_id" ]; then
             echo "No Neon branch $NEON_BRANCH (never created, or already expired)."
             exit 0
@@ -219,8 +228,9 @@ jobs:
             if [ "$status" != 423 ]; then break; fi
             sleep 3
           done
-          if [ "$status" -ge 400 ] && [ "$status" != 404 ]; then
-            echo "::error::Could not delete Neon branch $NEON_BRANCH ($status): $(jq -r '.message // .' response.json)"
+          # 404: the branch expired between the lookup and the delete.
+          if { [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; } && [ "$status" != 404 ]; then
+            echo "::error::Could not delete Neon branch $NEON_BRANCH ($status): $(jq -r '.message // .' response.json 2>/dev/null)"
             exit 1
           fi
           echo "Deleted Neon branch $NEON_BRANCH ($branch_id)."
@@ -233,7 +243,8 @@ jobs:
           body="$COMMENT_MARKER
           **Preview removed.** Its Neon branch \`$NEON_BRANCH\` was deleted. Add the \`preview\` label to deploy a new one."
           comment_id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id" | head -n 1)
+            --jq ".[] | select(.body | startswith(\"$COMMENT_MARKER\")) | .id")
+          comment_id=${comment_id%%$'\n'*}
           if [ -n "$comment_id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
           fi
