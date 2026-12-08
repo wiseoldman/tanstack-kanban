@@ -30,8 +30,8 @@ For **each page**, in order:
 1. `browser_navigate` to it.
 2. `browser_snapshot`: the page **renders** when the snapshot shows the content you expect, not an empty root, an error boundary or a 404.
 3. `browser_console_messages` with `level: "error"`: any entry fails the page.
-4. `browser_network_requests`: any response with status ≥ 400, or a failed request, fails the page.
-5. `browser_take_screenshot` with `fullPage: true` and `filename: ".verify/<page>.png"`: `<page>` is `index` for `/`, else the path without its leading `/` and with each other `/` → `-` (`/boards/42` → `boards-42`). Report the path the tool says it saved to.
+4. `browser_network_requests` with `static: false` (failed static requests are still listed): any response with status ≥ 400, or a failed request, fails the page.
+5. `browser_take_screenshot` with `scale: "css"`, `fullPage: true` and `filename: ".verify/<page>.png"`: `<page>` is `index` for `/`, else the path without its leading `/` and with each other `/` → `-` (`/boards/42` → `boards-42`). Report the path the tool says it saved to.
 
 Every listed page gets all five checks, even after one fails. Then `browser_close`.
 
