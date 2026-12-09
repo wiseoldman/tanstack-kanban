@@ -107,22 +107,6 @@ test.describe("desktop sidebar collapse", () => {
 		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
 	});
 
-	test("clicking the sidebar rail toggles the sidebar", async ({ page }) => {
-		await page.goto("/");
-		await expect(collapseButton(page)).toBeVisible();
-		// The rail is a thin mouse-only strip on the sidebar's edge.
-		const rail = page.locator('[data-slot="sidebar-rail"]');
-
-		await expect(async () => {
-			await rail.click();
-			await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed", {
-				timeout: 1_000,
-			});
-		}).toPass();
-		await rail.click();
-		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
-	});
-
 	test("the collapsed state survives a reload and a new tab, and the server renders it", async ({
 		page,
 		context,

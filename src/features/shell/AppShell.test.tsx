@@ -145,6 +145,25 @@ describe("AppShell", () => {
 		expect(sidebar()).toHaveAttribute("data-state", "expanded");
 	});
 
+	it("collapsed, the header shows only the expand button: no wordmark and no icon", async () => {
+		stubViewport(1280);
+		await renderShellAt("/");
+		const wordmark = () =>
+			screen.queryByRole("link", { name: "TanStack Kanban" });
+		expect(wordmark()).toBeInTheDocument();
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Collapse sidebar" }),
+		);
+		expect(wordmark()).not.toBeInTheDocument();
+		expect(document.querySelector('[data-slot="sidebar"] img')).toBeNull();
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Expand sidebar" }),
+		);
+		expect(wordmark()).toBeInTheDocument();
+	});
+
 	it("collapsed, nav links keep their names, mark the current page and name themselves in a tooltip", async () => {
 		stubViewport(1280);
 		await renderShellAt("/templates");

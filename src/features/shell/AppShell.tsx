@@ -15,7 +15,7 @@ import { AppSidebar } from "./AppSidebar";
  * app's one toaster. `userMenu` fills the slot at the bottom of the sidebar.
  *
  * On desktop the page sits in a rounded frame and the sidebar collapses to
- * icons (its button, Ctrl/Cmd+B or its rail). `sidebarOpen` is the state to
+ * icons (its button or Ctrl/Cmd+B). `sidebarOpen` is the state to
  * start in, read from the cookie the sidebar writes on every toggle, so the
  * server renders it as it was left. Phones get a Sheet instead.
  */

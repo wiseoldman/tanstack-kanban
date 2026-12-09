@@ -13,7 +13,6 @@ import {
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
-	SidebarRail,
 	useSidebar,
 } from "#/components/ui/sidebar";
 
@@ -25,7 +24,8 @@ import { navItems } from "./nav-items";
  */
 export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
-	const { setOpenMobile } = useSidebar();
+	const { setOpenMobile, state, isMobile } = useSidebar();
+	const collapsed = state === "collapsed" && !isMobile;
 
 	// The phone Sheet closes whenever the page changes, however that happened.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger, not a value read.
@@ -36,22 +36,16 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 	return (
 		<Sidebar variant="inset" collapsible="icon">
 			{/* Expanded, the wordmark and the collapse button share a row;
-			    collapsed, the app icon sits above the expand button. */}
-			<SidebarHeader className="flex-row items-center justify-between group-data-[collapsible=icon]:flex-col">
-				<Link
-					to="/"
-					aria-label="TanStack Kanban"
-					className="flex items-center rounded-md px-2 py-1 font-semibold text-lg group-data-[collapsible=icon]:p-0"
-				>
-					<span className="truncate group-data-[collapsible=icon]:hidden">
+			    collapsed, only the expand button is left. */}
+			<SidebarHeader className="flex-row items-center justify-between group-data-[collapsible=icon]:justify-center">
+				{!collapsed && (
+					<Link
+						to="/"
+						className="truncate rounded-md px-2 py-1 font-semibold text-lg"
+					>
 						TanStack Kanban
-					</span>
-					<img
-						src="/favicon.svg"
-						alt=""
-						className="hidden size-8 group-data-[collapsible=icon]:block"
-					/>
-				</Link>
+					</Link>
+				)}
 				<CollapseButton />
 			</SidebarHeader>
 			<SidebarContent>
@@ -84,7 +78,6 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 				</SidebarGroup>
 			</SidebarContent>
 			<SidebarFooter>{userMenu}</SidebarFooter>
-			<SidebarRail />
 		</Sidebar>
 	);
 }
