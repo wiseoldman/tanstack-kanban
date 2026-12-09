@@ -114,6 +114,13 @@ export function ColumnList({
 	const [dragged, setDragged] = useState<ReadonlyArray<CardView> | null>(null);
 	const shownCards = dragged ?? cards;
 	const [activeCard, setActiveCard] = useState<CardView | null>(null);
+	/**
+	 * Whether the last drag was a Card's. Only a Card has a drag overlay: with
+	 * one on the page, dnd-kit hides the dropped item while the overlay
+	 * animates into place, and a Column has no preview to show meanwhile.
+	 * It stays set after the drop, so a Card's drop animation can finish.
+	 */
+	const [cardDrag, setCardDrag] = useState(false);
 
 	const nameOf = (columnId: string | number) =>
 		columns.find((column) => column.id === columnId)?.name ?? "column";
@@ -191,6 +198,7 @@ export function ColumnList({
 	};
 
 	function onDragStart({ active }: DragStartEvent) {
+		setCardDrag(isCard(active));
 		if (!isCard(active)) return;
 		setDragged(cards);
 		setActiveCard(cardOf(active.id) ?? null);
@@ -277,9 +285,11 @@ export function ColumnList({
 					<li className="shrink-0 list-none">{children}</li>
 				</ol>
 			</SortableContext>
-			<DragOverlay>
-				{activeCard ? <CardPreview card={activeCard} /> : null}
-			</DragOverlay>
+			{cardDrag && (
+				<DragOverlay>
+					{activeCard ? <CardPreview card={activeCard} /> : null}
+				</DragOverlay>
+			)}
 		</DndContext>
 	);
 }
