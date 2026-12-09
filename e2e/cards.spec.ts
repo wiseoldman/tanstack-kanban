@@ -25,14 +25,17 @@ async function openNewBoard(page: Page, columns: string[]) {
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 
-	const input = page.getByRole("textbox", { name: "Column name" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), input);
+	const addColumn = page.getByRole("dialog", { name: "Add column" });
 	for (const name of columns) {
-		await input.fill(name);
-		await input.press("Enter");
+		await clickUntil(
+			page.getByRole("button", { name: "Add column" }),
+			addColumn,
+		);
+		await addColumn.getByLabel("Name").fill(name);
+		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
+		await expect(addColumn).toBeHidden();
 		await expect(column(page, name)).toBeVisible();
 	}
-	await input.press("Escape");
 }
 
 const column = (page: Page, name: string) =>

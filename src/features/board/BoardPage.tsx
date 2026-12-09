@@ -6,7 +6,7 @@ import { CardDialog } from "#/features/cards/CardDialog";
 import type { Card, CardChanges } from "#/features/cards/schema";
 import { useCardOrder } from "#/features/cards/use-card-order";
 
-import { AddColumn } from "./AddColumn";
+import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
 import { ColumnList } from "./ColumnList";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -42,9 +42,9 @@ export interface BoardActions {
 type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description">;
 
 /**
- * `/boards/<id>`: the Board's name, which renames on click, Delete board, and
- * its Columns side by side to add, rename, delete and drag into order, each
- * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
+ * `/boards/<id>`: a header with the Board's name, which renames on click, Add
+ * column and Delete board, and below it the Columns side by side to rename,
+ * delete and drag into order, each with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
  * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
  * isn't one of the Board's Cards is ignored.
  */
@@ -113,17 +113,20 @@ export function BoardPage({
 						onRename={actions.renameBoard}
 					/>
 				</h1>
-				<ConfirmDelete
-					title="Delete this board?"
-					description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
-					onConfirm={deleteBoard}
-					trigger={
-						<Button variant="outline">
-							<Trash2Icon aria-hidden="true" />
-							Delete board
-						</Button>
-					}
-				/>
+				<div className="flex shrink-0 items-center gap-2">
+					<AddColumnDialog onAdd={actions.addColumn} />
+					<ConfirmDelete
+						title="Delete this board?"
+						description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
+						onConfirm={deleteBoard}
+						trigger={
+							<Button variant="outline">
+								<Trash2Icon aria-hidden="true" />
+								Delete board
+							</Button>
+						}
+					/>
+				</div>
 			</header>
 			{order.columns.length === 0 && (
 				<p className="px-4 pb-4 text-muted-foreground md:px-8">
@@ -139,9 +142,7 @@ export function BoardPage({
 				onAddCard={actions.addCard}
 				onRename={actions.renameColumn}
 				onDelete={deleteColumn}
-			>
-				<AddColumn onAdd={actions.addColumn} />
-			</ColumnList>
+			/>
 			{openCard && (
 				<CardDialog
 					key={openCard.id}

@@ -35,15 +35,27 @@ async function openNewBoard(page: Page, name: string) {
 	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
+const addColumnDialog = (page: Page) =>
+	page.getByRole("dialog", { name: "Add column" });
+
+/** Opens the header's Add column dialog. */
+async function openAddColumn(page: Page) {
+	await clickUntil(
+		page.getByRole("button", { name: "Add column" }),
+		addColumnDialog(page),
+	);
+	return addColumnDialog(page);
+}
+
+/** Adds each Column through the Add column dialog, waiting for it to show. */
 async function addColumns(page: Page, names: string[]) {
-	const input = page.getByRole("textbox", { name: "Column name" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), input);
 	for (const name of names) {
-		await input.fill(name);
-		await input.press("Enter");
+		const dialog = await openAddColumn(page);
+		await dialog.getByLabel("Name").fill(name);
+		await dialog.getByRole("button", { name: "Add", exact: true }).click();
+		await expect(dialog).toBeHidden();
 		await expect(columnNames(page).last()).toHaveText(name);
 	}
-	await input.press("Escape");
 }
 
 /**
@@ -139,6 +151,87 @@ test("adds, renames and deletes Columns, and they stay after a reload", async ({
 
 	await page.reload();
 	await expect(columnNames(page)).toHaveText(["In progress", "Done"]);
+});
+
+test("Add column sits in the header and adds through a dialog that can be closed without adding", async ({
+	page,
+}) => {
+	await openNewBoard(page, "Garden");
+	// Add column sits immediately left of Delete board, level with the name.
+	const addBox = await page
+		.getByRole("button", { name: "Add column" })
+		.boundingBox();
+	const deleteBox = await page
+		.getByRole("button", { name: "Delete board" })
+		.boundingBox();
+	if (!addBox || !deleteBox) throw new Error("header buttons not on screen");
+	expect(addBox.x + addBox.width).toBeLessThanOrEqual(deleteBox.x);
+	expect(deleteBox.x - (addBox.x + addBox.width)).toBeLessThan(16);
+	expect(Math.abs(addBox.y - deleteBox.y)).toBeLessThan(2);
+	await expect(page.getByRole("button", { name: "Add column" })).toHaveCount(1);
+
+	// Cancel, Escape and a click outside each close it and add nothing.
+	const closers = [
+		(dialog: ReturnType<Page["getByRole"]>) =>
+			dialog.getByRole("button", { name: "Cancel" }).click(),
+		() => page.keyboard.press("Escape"),
+		() => page.mouse.click(5, 5),
+	];
+	for (const close of closers) {
+		const dialog = await openAddColumn(page);
+		await dialog.getByLabel("Name").fill("Never");
+		await close(dialog);
+		await expect(dialog).toBeHidden();
+	}
+	await expect(page.getByText("No columns yet.")).toBeVisible();
+
+	// A blank name can't be added.
+	const dialog = await openAddColumn(page);
+	const add = dialog.getByRole("button", { name: "Add", exact: true });
+	await expect(add).toBeDisabled();
+	await dialog.getByLabel("Name").fill("   ");
+	await expect(add).toBeDisabled();
+
+	// A failed save keeps the dialog open, says so and keeps the name.
+	await page.route("**/_serverFn/**", (route) =>
+		route.request().method() === "POST" ? route.abort() : route.continue(),
+	);
+	await dialog.getByLabel("Name").fill("To do");
+	await add.click();
+	await expect(dialog.getByRole("alert")).toHaveText(
+		"Couldn't add the column. Try again.",
+	);
+	await expect(dialog.getByLabel("Name")).toHaveValue("To do");
+
+	// Trying again once the save works adds it at the end and closes.
+	await page.unrouteAll();
+	await add.click();
+	await expect(dialog).toBeHidden();
+	await expect(columnNames(page)).toHaveText(["To do"]);
+	await addColumns(page, ["Done"]);
+	await page.reload();
+	await expect(columnNames(page)).toHaveText(["To do", "Done"]);
+});
+
+test("on a phone, a long Board name truncates and the header buttons stay on-screen", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "phone layout only");
+	const name = "W".repeat(40);
+	await openNewBoard(page, name);
+
+	const width = page.viewportSize()?.width ?? 0;
+	for (const label of ["Add column", "Delete board"]) {
+		const box = await page.getByRole("button", { name: label }).boundingBox();
+		if (!box) throw new Error(`${label} not on screen`);
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(width);
+	}
+	const pageOverflows = await page.evaluate(
+		() => document.documentElement.scrollWidth > window.innerWidth,
+	);
+	expect(pageOverflows).toBe(false);
 });
 
 test("reorders Columns by dragging with the mouse, and the order stays after a reload", async ({

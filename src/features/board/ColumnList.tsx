@@ -72,7 +72,6 @@ export function ColumnList({
 	onAddCard,
 	onRename,
 	onDelete,
-	children,
 }: {
 	columns: ReadonlyArray<ColumnView>;
 	/** The Board's Cards, Column by Column, in order. */
@@ -83,8 +82,6 @@ export function ColumnList({
 	onAddCard: (columnId: string, title: string) => Promise<void>;
 	onRename: (columnId: string, name: string) => Promise<void>;
 	onDelete: (columnId: string) => void;
-	/** After the last Column: Add column. */
-	children?: ReactNode;
 }) {
 	// A stable id, so the server and the browser render the same aria ids.
 	const id = useId();
@@ -282,7 +279,6 @@ export function ColumnList({
 							</div>
 						</ColumnPanel>
 					))}
-					<li className="shrink-0 list-none">{children}</li>
 				</ol>
 			</SortableContext>
 			{lastDragWasCard && (
