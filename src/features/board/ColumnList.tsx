@@ -84,7 +84,8 @@ export function ColumnList({
 	onMove: (columnId: string, toIndex: number) => void;
 	onMoveCard: (cardId: string, columnId: string, toIndex: number) => void;
 	onOpenCard: (cardId: string) => void;
-	onAddCard: (columnId: string, title: string) => Promise<void>;
+	/** Opens the New card dialog on this Column. */
+	onAddCard: (columnId: string) => void;
 	onRename: (columnId: string, name: string) => Promise<void>;
 	onDelete: (columnId: string) => void;
 }) {
@@ -280,7 +281,7 @@ export function ColumnList({
 								onOpen={onOpenCard}
 							/>
 							<div className="p-2">
-								<AddCard onAdd={(title) => onAddCard(column.id, title)} />
+								<AddCard onClick={() => onAddCard(column.id)} />
 							</div>
 						</ColumnPanel>
 					))}

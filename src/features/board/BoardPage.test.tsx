@@ -38,7 +38,7 @@ function actions(overrides: Partial<BoardActions> = {}): BoardActions {
 		updateCard: vi.fn(async () => {}),
 		moveCard: vi.fn(async () => {}),
 		deleteCard: vi.fn(async () => {}),
-		createLabel: vi.fn(async () => {}),
+		createLabel: vi.fn(async () => "new-label"),
 		updateLabel: vi.fn(async () => {}),
 		deleteLabel: vi.fn(async () => {}),
 		addCardLabel: vi.fn(async () => {}),
@@ -267,18 +267,29 @@ describe("BoardPage Cards", () => {
 		expect(cardTitles("Done")).toEqual(["Buy seeds"]);
 	});
 
-	it("adds Cards to the bottom of a Column, one after another", async () => {
+	it("Add card opens the New card dialog on its Column, which adds the Card", async () => {
 		const { actions, user } = renderPage();
 
 		const doing = screen.getByRole("listitem", { name: "Doing" });
 		await user.click(within(doing).getByRole("button", { name: "Add card" }));
-		const input = within(doing).getByRole("textbox", { name: "Card title" });
-		await user.type(input, " Weed {Enter}");
-		await user.type(input, "Water{Enter}");
+		const dialog = screen.getByRole("dialog", { name: "New card" });
+		expect(
+			within(dialog).getByRole("combobox", { name: "Column" }),
+		).toHaveValue("doing");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Title" }),
+			" Weed {Enter}",
+		);
 
-		expect(actions.addCard).toHaveBeenNthCalledWith(1, "doing", "Weed");
-		expect(actions.addCard).toHaveBeenNthCalledWith(2, "doing", "Water");
-		expect(input).toHaveValue("");
+		expect(actions.addCard).toHaveBeenCalledWith({
+			columnId: "doing",
+			title: "Weed",
+			description: "",
+			labelIds: [],
+		});
+		expect(
+			screen.queryByRole("dialog", { name: "New card" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("opens a Card when it is clicked", async () => {

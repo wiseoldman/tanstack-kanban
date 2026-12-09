@@ -1,0 +1,170 @@
+import { type FormEvent, useId, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "#/components/ui/button";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "#/components/ui/dialog";
+import { Input } from "#/components/ui/input";
+import { Label } from "#/components/ui/label";
+import { Textarea } from "#/components/ui/textarea";
+import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
+import { LabelPicker } from "#/features/labels/LabelPicker";
+
+import {
+	CARD_DESCRIPTION_MAX_LENGTH,
+	CARD_TITLE_MAX_LENGTH,
+} from "./card-text";
+import type { NewCard } from "./schema";
+
+/** What the New card dialog can do. */
+export interface NewCardDialogActions {
+	/** Creates the Card; rejects when nothing was saved. */
+	create: (card: NewCard) => Promise<void>;
+	/** Adds a Label to the Board, and resolves with its id. */
+	createLabel: (name: string) => Promise<string>;
+	/** Closes the dialog. */
+	close: () => void;
+}
+
+/**
+ * Add card's dialog: a new Card's title, description, Labels and Column,
+ * created together by Create card, or Enter in the title box, which then
+ * closes it. The title is required, and the Column starts on `columnId`.
+ * Picking Labels only changes the selection; creating one adds it to the
+ * Board at once. Cancel or Escape creates nothing; a failed save keeps
+ * everything as typed and shows a toast.
+ */
+export function NewCardDialog({
+	columnId,
+	columns,
+	labels = [],
+	actions,
+}: {
+	/** The Column whose Add card opened it. */
+	columnId: string;
+	/** The Board's Columns, in order. */
+	columns: ReadonlyArray<{ id: string; name: string }>;
+	/** The Board's Labels. */
+	labels?: ReadonlyArray<LabelView>;
+	actions: NewCardDialogActions;
+}) {
+	const [title, setTitle] = useState("");
+	const [description, setDescription] = useState("");
+	const [labelIds, setLabelIds] = useState<string[]>([]);
+	const [column, setColumn] = useState(columnId);
+	const [busy, setBusy] = useState(false);
+	const titleId = useId();
+	const descriptionId = useId();
+	const columnSelectId = useId();
+	const trimmed = title.trim();
+
+	async function submit(event: FormEvent) {
+		event.preventDefault();
+		if (!trimmed || busy) return;
+		setBusy(true);
+		try {
+			await actions.create({
+				columnId: column,
+				title: trimmed,
+				description,
+				labelIds,
+			});
+			actions.close();
+		} catch {
+			toast.error("Couldn't create the card. Try again.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		// Closing while the Card is being saved would hide a Card that still
+		// appears, so it waits for the save.
+		<Dialog open onOpenChange={(open) => open || busy || actions.close()}>
+			<DialogContent className="sm:max-w-lg">
+				<form onSubmit={submit} className="grid gap-4">
+					<DialogHeader>
+						<DialogTitle>New card</DialogTitle>
+						<DialogDescription>
+							It goes at the bottom of the column.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="grid gap-2">
+						<Label htmlFor={titleId}>Title</Label>
+						<Input
+							id={titleId}
+							value={title}
+							maxLength={CARD_TITLE_MAX_LENGTH}
+							autoComplete="off"
+							autoFocus
+							onChange={(event) => setTitle(event.target.value)}
+						/>
+					</div>
+					<div className="grid gap-2">
+						<Label htmlFor={descriptionId}>Description</Label>
+						<Textarea
+							id={descriptionId}
+							placeholder="Add a description…"
+							value={description}
+							maxLength={CARD_DESCRIPTION_MAX_LENGTH}
+							onChange={(event) => setDescription(event.target.value)}
+							className="min-h-24"
+						/>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						{/* Picking only changes the selection: nothing is saved until
+						    Create card. A new Label goes on the Board at once. */}
+						<LabelPicker
+							labels={labels}
+							carried={labelIds}
+							actions={{
+								add: async (id) => setLabelIds((ids) => [...ids, id]),
+								remove: async (id) =>
+									setLabelIds((ids) => ids.filter((other) => other !== id)),
+								create: async (name) => {
+									const id = await actions.createLabel(name);
+									setLabelIds((ids) => [...ids, id]);
+								},
+							}}
+						/>
+						<LabelChips labels={labels} ids={labelIds} />
+					</div>
+					<div className="grid gap-2">
+						<Label htmlFor={columnSelectId}>Column</Label>
+						<select
+							id={columnSelectId}
+							value={column}
+							onChange={(event) => setColumn(event.target.value)}
+							// A native select, styled like Input: on a phone it opens
+							// the system picker.
+							className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+						>
+							{columns.map((option) => (
+								<option key={option.id} value={option.id}>
+									{option.name}
+								</option>
+							))}
+						</select>
+					</div>
+					<DialogFooter>
+						<DialogClose asChild>
+							<Button type="button" variant="outline" disabled={busy}>
+								Cancel
+							</Button>
+						</DialogClose>
+						<Button type="submit" disabled={!trimmed || busy}>
+							Create card
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}

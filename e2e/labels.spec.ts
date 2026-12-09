@@ -32,14 +32,15 @@ async function openNewBoard(page: Page, titles: string[]) {
 	await expect(addColumn).toBeHidden();
 
 	const panel = page.getByRole("listitem", { name: "To do", exact: true });
-	await panel.getByRole("button", { name: "Add card" }).click();
-	const input = panel.getByRole("textbox", { name: "Card title" });
+	const newCard = page.getByRole("dialog", { name: "New card" });
 	for (const title of titles) {
-		await input.fill(title);
-		await input.press("Enter");
+		await clickUntil(panel.getByRole("button", { name: "Add card" }), newCard);
+		const titleBox = newCard.getByRole("textbox", { name: "Title" });
+		await titleBox.fill(title);
+		await titleBox.press("Enter");
+		await expect(newCard).toBeHidden();
 		await expect(cards(page).last()).toHaveText(title);
 	}
-	await input.press("Escape");
 }
 
 /** The Card buttons in To do, top to bottom. */

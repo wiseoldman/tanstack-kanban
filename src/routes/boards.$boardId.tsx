@@ -105,15 +105,17 @@ function BoardRoute() {
 		deleteColumn: (columnId) => saved(deleteColumnFn({ data: { columnId } })),
 		moveColumn: (columnId, toIndex) =>
 			saved(moveColumnFn({ data: { columnId, toIndex } })),
-		addCard: (columnId, title) =>
-			saved(addCardFn({ data: { columnId, title } })),
+		addCard: (card) => saved(addCardFn({ data: card })),
 		updateCard: (cardId, changes) =>
 			saved(updateCardFn({ data: { cardId, ...changes } })),
 		moveCard: (cardId, columnId, toIndex) =>
 			saved(moveCardFn({ data: { cardId, columnId, toIndex } })),
 		deleteCard: (cardId) => saved(deleteCardFn({ data: { cardId } })),
-		createLabel: (name, color, cardId) =>
-			saved(createLabelFn({ data: { boardId, name, color, cardId } })),
+		createLabel: async (name, color, cardId) => {
+			const created = createLabelFn({ data: { boardId, name, color, cardId } });
+			await saved(created);
+			return (await created).id;
+		},
 		updateLabel: (labelId, changes) =>
 			saved(updateLabelFn({ data: { labelId, ...changes } })),
 		deleteLabel: (labelId) => saved(deleteLabelFn({ data: { labelId } })),

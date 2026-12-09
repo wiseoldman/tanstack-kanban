@@ -39,3 +39,14 @@ export type Card = typeof card.$inferSelect;
 
 /** What an edit of a Card may change: its title, its description or both. */
 export type CardChanges = Partial<Pick<Card, "title" | "description">>;
+
+/**
+ * A Card to be added, from the New card dialog: its Column, title,
+ * description and the ids of its Labels, saved together or not at all.
+ */
+export interface NewCard {
+	columnId: string;
+	title: string;
+	description: string;
+	labelIds: string[];
+}
