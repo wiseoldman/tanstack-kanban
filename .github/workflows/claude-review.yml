@@ -1,0 +1,174 @@
+name: Claude review
+
+# Every non-draft PR gets an advisory review from Claude on the owner's
+# subscription (CLAUDE_CODE_OAUTH_TOKEN): inline comments on the lines plus
+# one summary comment. It reviews along the two axes of /code-review
+# (standards and spec); the instructions are in claude-review-prompt.md, next
+# to this file.
+#
+# Advisory only: it comments and never approves or requests changes, so the
+# main ruleset's approving review still has to come from a human (ADR 0002).
+# It is not a required status check. Separate from claude-mention.yml, which
+# answers @claude.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# Nothing by default; the job below asks for what it needs.
+permissions: {}
+
+jobs:
+  review:
+    name: review
+    # Skipped, so no runner starts and no secret is read:
+    # - draft PRs (marking one ready fires ready_for_review, which runs it);
+    # - PRs from forks, which get no secrets;
+    # - Dependabot, whose runs get no secrets either (docs/agents/dependabot.md).
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer push to the PR cancels the review still in progress. Inline
+    # comments are posted as they are written, so a cancelled run's comments
+    # stay, and the next run sees them as existing threads.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    # This is GitHub's own token. Only the steps before and after Claude use
+    # it: to read existing review threads, and to dismiss a review Claude
+    # must not have submitted. Claude posts with the Claude GitHub App's
+    # token, which the action asks for itself.
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The PR head, not the merge commit, so line numbers match the diff.
+          ref: ${{ github.event.pull_request.head.sha }}
+          # Keep GitHub's token out of .git/config, where Claude's shell
+          # could read it.
+          persist-credentials: false
+
+      # Claude's earlier threads on this PR, with every reply in them, so a
+      # re-review answers or resolves them instead of opening duplicates.
+      # Then the prompt: this run's facts, the threads, and the instructions.
+      - name: Build prompt
+        id: prompt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          threads=$(gh api graphql --paginate \
+            -F owner="${REPO%/*}" -F repo="${REPO#*/}" -F number="$PR" \
+            -f query='
+              query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+                repository(owner: $owner, name: $repo) {
+                  pullRequest(number: $number) {
+                    reviewThreads(first: 100, after: $endCursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        id isResolved isOutdated path line
+                        comments(first: 50) {
+                          nodes { databaseId author { login } body }
+                        }
+                      }
+                    }
+                  }
+                }
+              }' \
+            --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+              | select(.comments.nodes[0].author.login as $l
+                | $l == "claude" or $l == "claude[bot]")' \
+            | jq -s '.')
+
+          delimiter="PROMPT_$(openssl rand -hex 16)"
+          {
+            echo "prompt<<$delimiter"
+            echo "REPO: $REPO"
+            echo "PR NUMBER: $PR"
+            echo "HEAD SHA: $HEAD_SHA"
+            echo "BASE BRANCH: $BASE_REF"
+            echo
+            echo "YOUR EXISTING REVIEW THREADS ON THIS PR (JSON):"
+            echo "$threads"
+            echo
+            cat .github/workflows/claude-review-prompt.md
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: ${{ steps.prompt.outputs.prompt }}
+          # Re-review the commits @claude pushes to a PR (claude-mention.yml).
+          # Any other bot is turned away.
+          allowed_bots: claude[bot]
+          # Post each inline comment as it is made, so a cancelled run still
+          # leaves its comments behind.
+          classify_inline_comments: "false"
+          # Read-only tools, the inline comment tool, a summary comment, and
+          # replying to or resolving threads on this PR. The deny rules keep
+          # it from approving, requesting changes, merging or pushing; the
+          # last step below enforces the first two regardless.
+          claude_args: >-
+            --allowedTools
+            "mcp__github_inline_comment__create_inline_comment"
+            "Read"
+            "Grep"
+            "Glob"
+            "Bash(gh pr view *)"
+            "Bash(gh pr diff *)"
+            "Bash(gh pr comment ${{ github.event.pull_request.number }} *)"
+            "Bash(gh issue view *)"
+            "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments/*/replies *)"
+            "Bash(gh api graphql *resolveReviewThread*)"
+            "Bash(git log *)"
+            "Bash(git diff *)"
+            "Bash(git show *)"
+            --disallowedTools
+            "Edit"
+            "Write"
+            "Bash(gh pr review *)"
+            "Bash(gh pr merge *)"
+            "Bash(gh pr edit *)"
+            "Bash(git push *)"
+            "Bash(*APPROVE*)"
+            "Bash(*REQUEST_CHANGES*)"
+            "Bash(*addPullRequestReview*)"
+            "Bash(*submitPullRequestReview*)"
+            "Bash(*/reviews*)"
+            --append-system-prompt
+            "You are an advisory reviewer. Never approve, request changes, merge, push or edit files. Only comment."
+
+      # The guarantee behind "never approves": whatever happened above, even
+      # on failure or cancellation, a Claude review that approves or requests
+      # changes is dismissed and the run fails.
+      - name: Dismiss any approving or blocking Claude review
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ids=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate \
+            --jq '.[] | select((.user.login == "claude[bot]")
+              and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .id')
+          if [ -z "$ids" ]; then
+            echo "No approving or blocking Claude review."
+            exit 0
+          fi
+          for id in $ids; do
+            gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
+              -f event=DISMISS \
+              -f message="The Claude review is advisory only; a human approves." || true
+          done
+          echo "::error::Claude submitted an approving or blocking review ($ids). It was dismissed; check the run."
+          exit 1
