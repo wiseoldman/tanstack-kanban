@@ -5,10 +5,18 @@ import { signIn } from "./helpers/auth";
 // The board view (#112): rename and delete the Board, and add, rename,
 // delete and reorder its Columns. Each test signs in as its own new User.
 
+const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
+
 const columnNames = (page: Page) =>
-	page
-		.getByRole("list", { name: "Columns" })
-		.getByRole("heading", { level: 2 });
+	columnList(page).getByRole("heading", { level: 2 });
+
+/** Whether `element` is wider inside than it shows, so it scrolls sideways. */
+const scrollsSideways = (element: ReturnType<Page["getByRole"]>) =>
+	element.evaluate((el) => el.scrollWidth > el.clientWidth);
+
+/** Whether the whole page scrolls sideways. */
+const pageScrollsSideways = (page: Page) =>
+	page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 
 /**
  * Clicks `button` until `opened` shows: a click on the server-rendered page
@@ -228,10 +236,7 @@ test("on a phone, a long Board name truncates and the header buttons stay on-scr
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(width);
 	}
-	const pageOverflows = await page.evaluate(
-		() => document.documentElement.scrollWidth > window.innerWidth,
-	);
-	expect(pageOverflows).toBe(false);
+	expect(await pageScrollsSideways(page)).toBe(false);
 });
 
 test("reorders Columns by dragging with the mouse, and the order stays after a reload", async ({
@@ -405,17 +410,10 @@ test("on a phone, Columns scroll sideways", async ({ page, isMobile }) => {
 	await openNewBoard(page, "Garden");
 	await addColumns(page, ["To do", "Doing", "Done", "Shipped"]);
 
-	const list = page.getByRole("list", { name: "Columns" });
-	const { scrollWidth, clientWidth } = await list.evaluate((el) => ({
-		scrollWidth: el.scrollWidth,
-		clientWidth: el.clientWidth,
-	}));
-	expect(scrollWidth).toBeGreaterThan(clientWidth);
+	const list = columnList(page);
+	expect(await scrollsSideways(list)).toBe(true);
 	// The page itself doesn't scroll sideways: only the Columns do.
-	const pageOverflows = await page.evaluate(
-		() => document.documentElement.scrollWidth > window.innerWidth,
-	);
-	expect(pageOverflows).toBe(false);
+	expect(await pageScrollsSideways(page)).toBe(false);
 });
 
 test("on a desktop, only the Columns scroll sideways, right of the sidebar", async ({
@@ -423,29 +421,23 @@ test("on a desktop, only the Columns scroll sideways, right of the sidebar", asy
 	isMobile,
 }) => {
 	test.skip(isMobile, "desktop layout only");
-	await page.setViewportSize({ width: 1024, height: 720 });
+	const width = 1024;
+	await page.setViewportSize({ width, height: 720 });
 	await openNewBoard(page, "Garden");
 	await addColumns(page, ["To do", "Doing", "Review", "Done", "Shipped"]);
 
-	const list = page.getByRole("list", { name: "Columns" });
-	const { scrollWidth, clientWidth } = await list.evaluate((el) => ({
-		scrollWidth: el.scrollWidth,
-		clientWidth: el.clientWidth,
-	}));
-	expect(scrollWidth).toBeGreaterThan(clientWidth);
-	const pageOverflows = await page.evaluate(
-		() => document.documentElement.scrollWidth > window.innerWidth,
-	);
-	expect(pageOverflows).toBe(false);
+	const list = columnList(page);
+	expect(await scrollsSideways(list)).toBe(true);
+	expect(await pageScrollsSideways(page)).toBe(false);
 
 	// The list sits wholly beside the sidebar and ends inside the window.
-	const sidebar = await page
-		.locator("[data-slot=sidebar-container]")
+	const nav = await page
+		.getByRole("navigation", { name: "Main" })
 		.boundingBox();
 	const listBox = await list.boundingBox();
-	if (!sidebar || !listBox) throw new Error("sidebar or list not laid out");
-	expect(listBox.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
-	expect(listBox.x + listBox.width).toBeLessThanOrEqual(1024);
+	if (!nav || !listBox) throw new Error("sidebar or list not laid out");
+	expect(listBox.x).toBeGreaterThanOrEqual(nav.x + nav.width);
+	expect(listBox.x + listBox.width).toBeLessThanOrEqual(width);
 });
 
 test("renaming a Column, its name box's focus ring isn't clipped by the Columns list", async ({
@@ -458,26 +450,26 @@ test("renaming a Column, its name box's focus ring isn't clipped by the Columns 
 	const nameBox = page.getByRole("textbox", { name: "Column name" });
 	await expect(nameBox).toBeFocused();
 
-	// The ring is a box-shadow around the box; all of it must lie inside the
-	// list's visible area, which its sideways scrolling clips to.
-	const { box, visible, ring } = await nameBox.evaluate((el) => {
-		const list = el.closest("ol");
-		if (!list) throw new Error("no Columns list");
-		const spread = getComputedStyle(el)
-			.boxShadow.match(/(\d+(?:\.\d+)?)px/g)
-			?.map((px) => Number.parseFloat(px));
-		const r = el.getBoundingClientRect();
-		const l = list.getBoundingClientRect();
-		return {
-			box: { top: r.top, bottom: r.bottom },
-			visible: {
-				top: l.top + list.clientTop,
-				bottom: l.top + list.clientTop + list.clientHeight,
-			},
-			ring: Math.max(0, ...(spread ?? [])),
-		};
-	});
+	// The ring is a box-shadow's spread (its 4th length) around the box. All
+	// of it must lie inside the list's visible area, which its sideways
+	// scrolling clips to.
+	const ring = await nameBox.evaluate((el) =>
+		Math.max(
+			0,
+			...getComputedStyle(el)
+				.boxShadow.split(/,(?![^(]*\))/)
+				.map((shadow) =>
+					Number.parseFloat(shadow.match(/-?[\d.]+px/g)?.[3] ?? "0"),
+				),
+		),
+	);
 	expect(ring).toBeGreaterThan(0);
-	expect(box.top - ring).toBeGreaterThanOrEqual(visible.top);
-	expect(box.bottom + ring).toBeLessThanOrEqual(visible.bottom);
+	const visible = await columnList(page).evaluate((el) => {
+		const top = el.getBoundingClientRect().top + el.clientTop;
+		return { top, bottom: top + el.clientHeight };
+	});
+	const box = await nameBox.boundingBox();
+	if (!box) throw new Error("Column name box not laid out");
+	expect(box.y - ring).toBeGreaterThanOrEqual(visible.top);
+	expect(box.y + box.height + ring).toBeLessThanOrEqual(visible.bottom);
 });

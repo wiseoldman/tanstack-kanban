@@ -259,7 +259,7 @@ export function ColumnList({
 				strategy={horizontalListSortingStrategy}
 			>
 				{/* Scrolling sideways clips whatever sticks out above or below,
-				    so pt-1 leaves room for focus rings at the top. */}
+				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
 				<ol
 					aria-label="Columns"
 					className="flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-1 pb-4 md:px-8"
