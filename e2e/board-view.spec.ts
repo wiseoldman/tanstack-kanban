@@ -47,6 +47,26 @@ async function addColumns(page: Page, names: string[]) {
 }
 
 /**
+ * Holds every save half a second, so what the page shows while one is under
+ * way can be watched. `saved` resolves when the next save has answered.
+ */
+async function slowSaves(page: Page) {
+	await page.route("**/_serverFn/**", async (route) => {
+		if (route.request().method() === "POST") {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
+		await route.continue();
+	});
+	return {
+		saved: page.waitForResponse(
+			(response) =>
+				response.url().includes("/_serverFn/") &&
+				response.request().method() === "POST",
+		),
+	};
+}
+
+/**
  * Presses an arrow key during a keyboard drag, once the page has painted.
  * dnd-kit measures the Columns in the frames after a pick-up or a move, and
  * ignores an arrow that comes before: a person is never that quick.
@@ -202,12 +222,7 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 		(window as unknown as { orders: string[] }).orders = orders;
 	});
 	// A slow save, so anything shown while it is under way is seen.
-	await page.route("**/_serverFn/**", async (route) => {
-		if (route.request().method() === "POST") {
-			await new Promise((resolve) => setTimeout(resolve, 500));
-		}
-		await route.continue();
-	});
+	const { saved } = await slowSaves(page);
 
 	await page.getByRole("button", { name: "Move column To do" }).focus();
 	await page.keyboard.press("Space");
@@ -218,11 +233,6 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 	await expect(
 		page.getByText("Column To do is over position 2 of 3.", { exact: true }),
 	).toBeAttached();
-	const saved = page.waitForResponse(
-		(response) =>
-			response.url().includes("/_serverFn/") &&
-			response.request().method() === "POST",
-	);
 	await page.keyboard.press("Space");
 	await saved;
 	await page.waitForLoadState("networkidle");
@@ -232,6 +242,70 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 	);
 	expect(orders).toEqual(["To do,Doing,Done", "Doing,To do,Done"]);
 });
+
+for (const by of ["mouse", "keyboard"] as const) {
+	test(`a Column dragged by ${by} stays visible from pick-up until its move is saved`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(isMobile, "dragging is for tablets and up");
+		await openNewBoard(page, "Garden");
+		await addColumns(page, ["To do", "Doing", "Done"]);
+
+		// On every frame, note how see-through the moving Column is, or that it
+		// is gone from the page.
+		await page.evaluate(() => {
+			const seen: string[] = [];
+			const watch = () => {
+				const column = document.querySelector<HTMLElement>(
+					'[aria-label="Columns"] > li[aria-label="Done"]',
+				);
+				seen.push(column ? getComputedStyle(column).opacity : "removed");
+				requestAnimationFrame(watch);
+			};
+			watch();
+			(window as unknown as { seen: string[] }).seen = seen;
+		});
+		// A slow save, so the frames after the drop are all watched.
+		const { saved } = await slowSaves(page);
+
+		const handle = page.getByRole("button", { name: "Move column Done" });
+		if (by === "mouse") {
+			const target = page.getByRole("button", { name: "Move column To do" });
+			const from = await handle.boundingBox();
+			const to = await target.boundingBox();
+			if (!from || !to) throw new Error("handles not on screen");
+			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+				steps: 20,
+			});
+			await page.mouse.up();
+		} else {
+			const announced = (text: string) =>
+				expect(page.getByText(text, { exact: true })).toBeAttached();
+			await handle.focus();
+			await page.keyboard.press("Space");
+			await announced("Column Done is over position 3 of 3.");
+			await arrow(page, "ArrowLeft");
+			await announced("Column Done is over position 2 of 3.");
+			await arrow(page, "ArrowLeft");
+			await announced("Column Done is over position 1 of 3.");
+			await page.keyboard.press("Space");
+		}
+		await saved;
+		await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
+
+		const seen = await page.evaluate(
+			() => (window as unknown as { seen: string[] }).seen,
+		);
+		expect(seen.length).toBeGreaterThan(10);
+		const hidden = seen.filter(
+			(opacity) => opacity === "removed" || Number(opacity) === 0,
+		);
+		expect(hidden).toEqual([]);
+	});
+}
 
 test("on a phone, Columns scroll sideways", async ({ page, isMobile }) => {
 	test.skip(!isMobile, "phone layout only");
