@@ -1,6 +1,6 @@
 # @claude in issues and PRs
 
-Mention `@claude` in an issue, a PR comment, a PR review or a review comment, and Claude replies in that thread. It runs on the owner's Claude subscription through [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action), set up in `.github/workflows/claude-mention.yml`.
+Mention `@claude` in an issue, a PR comment, a PR review or a review comment, and Claude replies in that thread. It runs on the owner's Claude subscription through [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action), configured in `.github/workflows/claude-mention.yml`.
 
 ## What to ask
 
