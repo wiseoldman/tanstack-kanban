@@ -22,6 +22,8 @@ import {
 } from "./claim-github.ts";
 
 const CLAIMABLE_LABELS = ["ready-for-agent", "ready-for-human"];
+/** `--unattended`: `ready-for-human` needs a person, and nobody is watching. */
+const UNATTENDED_LABELS = ["ready-for-agent"];
 const BACKTICKED = /`([^`\n]+)`/g;
 const EXCLUSION = /^\s*(?:[-*]\s+)?(?:not|no)\b/i;
 
@@ -187,14 +189,11 @@ export function checkClaim(context: ClaimContext): ClaimVerdict {
 	const ref = `#${issue.number}`;
 
 	if (issue.state !== "open") reasons.push(`${ref} is closed.`);
-	if (context.unattended) {
-		if (!issue.labels.includes("ready-for-agent")) {
-			reasons.push(
-				`${ref} is not \`ready-for-agent\`, which an unattended claim needs.`,
-			);
-		}
-	} else if (!CLAIMABLE_LABELS.some((label) => issue.labels.includes(label))) {
-		reasons.push(`${ref} is not \`ready-for-agent\` or \`ready-for-human\`.`);
+	const accepted = context.unattended ? UNATTENDED_LABELS : CLAIMABLE_LABELS;
+	if (!accepted.some((label) => issue.labels.includes(label))) {
+		const names = accepted.map((label) => `\`${label}\``).join(" or ");
+		const why = context.unattended ? ", which an unattended claim needs" : "";
+		reasons.push(`${ref} is not ${names}${why}.`);
 	}
 	if (issue.labels.includes("in-progress")) {
 		reasons.push(`${ref} is already \`in-progress\`.`);

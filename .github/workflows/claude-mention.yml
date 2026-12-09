@@ -109,7 +109,7 @@ jobs:
             echo "Claude may not commit on #$ISSUE: its edit, commit and push tools are denied."
             cat >> "$GITHUB_OUTPUT" <<'EOF'
           deny=--disallowedTools Edit Write MultiEdit NotebookEdit "Bash(git add *)" "Bash(git rm *)" "Bash(git commit *)" "Bash(git push *)" "Bash(git *commit*)" "Bash(git *push*)" mcp__github_file_ops__commit_files mcp__github_file_ops__delete_files
-          prompt=This is an issue, not a pull request, and you may not edit files, commit or push on it: it is not ready-for-agent, or node scripts/claim.ts --check refuses it. Answer in a comment. If the comment asks for a code change, say that you cannot make it here and why, and that the issue needs to be ready-for-agent and pass the claim check, or the change asked for on a PR.
+          prompt=This is an issue, not a pull request, and you may not edit files, commit or push on it: node scripts/claim.ts --check --unattended refuses it (an issue must be ready-for-agent and claimable). Answer in a comment. If the comment asks for a code change, say that you cannot make it here and why, and that the issue needs to be ready-for-agent and pass the claim check, or the change asked for on a PR.
           EOF
           fi
 

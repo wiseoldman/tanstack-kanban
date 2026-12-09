@@ -92,8 +92,9 @@ function listed(issue: RestIssue): ListedIssue {
 
 /** The real GitHub, through `gh api` on the current repository. */
 export function ghGitHub(): ClaimGitHub {
-	const post = (path: string, field: string) =>
-		gh("-X", "POST", `${REPO}/${path}`, "-f", field);
+	const send = (method: "POST" | "DELETE", path: string, field: string) =>
+		gh("-X", method, `${REPO}/${path}`, "-f", field);
+	const post = (path: string, field: string) => send("POST", path, field);
 	return {
 		issue: (number) => listed(gh<RestIssue>(`${REPO}/issues/${number}`)),
 		inProgress: (page) =>
@@ -112,13 +113,7 @@ export function ghGitHub(): ClaimGitHub {
 		assign: (issue, login) =>
 			post(`issues/${issue}/assignees`, `assignees[]=${login}`),
 		unassign: (issue, login) =>
-			gh(
-				"-X",
-				"DELETE",
-				`${REPO}/issues/${issue}/assignees`,
-				"-f",
-				`assignees[]=${login}`,
-			),
+			send("DELETE", `issues/${issue}/assignees`, `assignees[]=${login}`),
 		addLabel: (issue, label) =>
 			post(`issues/${issue}/labels`, `labels[]=${label}`),
 		comment: (issue, body) => post(`issues/${issue}/comments`, `body=${body}`),
@@ -212,12 +207,26 @@ export class FakeGitHub implements ClaimGitHub {
 		if (this.repo.failing?.includes(write.kind)) {
 			throw new Error(`gh: ${write.kind} failed on issue ${write.issue}`);
 		}
-		const target = this.repo.issues.find((i) => i.number === write.issue);
-		if (target && write.kind === "assign") target.assignees.push(write.login);
-		if (target && write.kind === "unassign") {
-			target.assignees = target.assignees.filter((l) => l !== write.login);
+		const target = this.repo.issues.find(
+			(issue) => issue.number === write.issue,
+		);
+		switch (write.kind) {
+			case "assign":
+				target?.assignees.push(write.login);
+				break;
+			case "unassign":
+				if (target) {
+					target.assignees = target.assignees.filter(
+						(login) => login !== write.login,
+					);
+				}
+				break;
+			case "label":
+				target?.labels.push(write.label);
+				break;
+			case "comment":
+				break;
 		}
-		if (target && write.kind === "label") target.labels.push(write.label);
 		this.writes.push(write);
 	}
 }
