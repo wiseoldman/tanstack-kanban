@@ -1,0 +1,184 @@
+/**
+ * The GitHub that `/claim` reads and writes, with two adapters: `ghGitHub`
+ * calls `gh api` (REST only), and `FakeGitHub` keeps everything in memory for
+ * tests. List methods return one page of `PAGE_SIZE`; `claim.ts` walks them.
+ */
+import { execFileSync } from "node:child_process";
+
+import type { IssueSnapshot } from "./claim.ts";
+
+export const PAGE_SIZE = 100;
+
+/** An issue as the issues endpoint lists it, which includes pull requests. */
+export interface ListedIssue extends IssueSnapshot {
+	isPullRequest: boolean;
+}
+
+export interface PullSummary {
+	number: number;
+	title: string;
+}
+
+export interface ClaimGitHub {
+	issue(number: number): ListedIssue;
+	/** One page of open issues and PRs labelled `in-progress`. */
+	inProgress(page: number): ListedIssue[];
+	/** One page of open pull requests. */
+	openPulls(page: number): PullSummary[];
+	/** One page of the paths a pull request changes. */
+	pullFiles(pull: number, page: number): string[];
+	/** The login of the authenticated user. */
+	currentUser(): string;
+	assign(issue: number, login: string): void;
+	addLabel(issue: number, label: string): void;
+	comment(issue: number, body: string): void;
+}
+
+// --- gh adapter ------------------------------------------------------------
+
+const REPO = "repos/{owner}/{repo}";
+
+interface RestIssue {
+	number: number;
+	title: string;
+	state: "open" | "closed";
+	labels: { name: string }[];
+	assignees: { login: string }[];
+	body: string | null;
+	pull_request?: unknown;
+	issue_dependencies_summary?: { blocked_by: number };
+}
+
+function gh<T>(...args: string[]): T {
+	const out = execFileSync("gh", ["api", ...args], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "inherit"],
+		maxBuffer: 64 * 1024 * 1024,
+	});
+	return JSON.parse(out) as T;
+}
+
+function page(path: string, number: number): string {
+	const sep = path.includes("?") ? "&" : "?";
+	return `${path}${sep}per_page=${PAGE_SIZE}&page=${number}`;
+}
+
+function listed(issue: RestIssue): ListedIssue {
+	return {
+		number: issue.number,
+		title: issue.title,
+		state: issue.state,
+		labels: issue.labels.map((label) => label.name),
+		assignees: issue.assignees.map((assignee) => assignee.login),
+		openBlockers: issue.issue_dependencies_summary?.blocked_by ?? 0,
+		body: issue.body ?? "",
+		isPullRequest: issue.pull_request !== undefined,
+	};
+}
+
+/** The real GitHub, through `gh api` on the current repository. */
+export function ghGitHub(): ClaimGitHub {
+	const post = (path: string, field: string) =>
+		gh("-X", "POST", `${REPO}/${path}`, "-f", field);
+	return {
+		issue: (number) => listed(gh<RestIssue>(`${REPO}/issues/${number}`)),
+		inProgress: (number) =>
+			gh<RestIssue[]>(
+				page(`${REPO}/issues?state=open&labels=in-progress`, number),
+			).map(listed),
+		openPulls: (number) =>
+			gh<PullSummary[]>(page(`${REPO}/pulls?state=open`, number)).map(
+				({ number, title }) => ({ number, title }),
+			),
+		pullFiles: (pull, number) =>
+			gh<{ filename: string }[]>(
+				page(`${REPO}/pulls/${pull}/files`, number),
+			).map((file) => file.filename),
+		currentUser: () => gh<{ login: string }>("user").login,
+		assign: (issue, login) =>
+			post(`issues/${issue}/assignees`, `assignees[]=${login}`),
+		addLabel: (issue, label) =>
+			post(`issues/${issue}/labels`, `labels[]=${label}`),
+		comment: (issue, body) => post(`issues/${issue}/comments`, `body=${body}`),
+	};
+}
+
+// --- In-memory fake --------------------------------------------------------
+
+export type Write =
+	| { kind: "assign"; issue: number; login: string }
+	| { kind: "label"; issue: number; label: string }
+	| { kind: "comment"; issue: number; body: string };
+
+export interface FakePull extends PullSummary {
+	files: string[];
+}
+
+export interface FakeRepo {
+	issues: ListedIssue[];
+	pulls?: FakePull[];
+	/** The authenticated user; `octocat` when left out. */
+	login?: string;
+}
+
+/**
+ * A repository held in memory. Unknown issues fail like `gh` does on a 404,
+ * and every write is recorded, in order, in `writes`.
+ */
+export class FakeGitHub implements ClaimGitHub {
+	readonly writes: Write[] = [];
+	private readonly repo: FakeRepo;
+
+	constructor(repo: FakeRepo) {
+		this.repo = repo;
+	}
+
+	issue(number: number): ListedIssue {
+		const found = this.repo.issues.find((issue) => issue.number === number);
+		if (!found) throw new Error(`gh: Not Found (HTTP 404) for issue ${number}`);
+		return structuredClone(found);
+	}
+
+	inProgress(page: number): ListedIssue[] {
+		return onPage(
+			this.repo.issues.filter(
+				(issue) =>
+					issue.state === "open" && issue.labels.includes("in-progress"),
+			),
+			page,
+		).map((issue) => structuredClone(issue));
+	}
+
+	openPulls(page: number): PullSummary[] {
+		return onPage(this.repo.pulls ?? [], page).map(({ number, title }) => ({
+			number,
+			title,
+		}));
+	}
+
+	pullFiles(pull: number, page: number): string[] {
+		const found = this.repo.pulls?.find((p) => p.number === pull);
+		if (!found) throw new Error(`gh: Not Found (HTTP 404) for pull ${pull}`);
+		return onPage(found.files, page);
+	}
+
+	currentUser(): string {
+		return this.repo.login ?? "octocat";
+	}
+
+	assign(issue: number, login: string): void {
+		this.writes.push({ kind: "assign", issue, login });
+	}
+
+	addLabel(issue: number, label: string): void {
+		this.writes.push({ kind: "label", issue, label });
+	}
+
+	comment(issue: number, body: string): void {
+		this.writes.push({ kind: "comment", issue, body });
+	}
+}
+
+function onPage<T>(items: T[], page: number): T[] {
+	return items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+}
