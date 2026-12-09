@@ -1,0 +1,44 @@
+name: Issue closed
+
+# Closing an issue, by a merged PR or by hand, removes its `in-progress`
+# label, as docs/agents/triage-labels.md says it should. A closed issue is no
+# longer being worked on, so the label would only be a stale claim.
+#
+# The `issues` event fires for issues only; closing a PR is a `pull_request`
+# event and never starts this workflow. Like every `issues` event, it runs the
+# workflow file on the default branch, so a change here takes effect only once
+# it is merged to main.
+on:
+  issues:
+    types: [closed]
+
+# Nothing by default; the job below asks for what it needs.
+permissions: {}
+
+jobs:
+  clear-in-progress:
+    name: clear in-progress
+    # An issue without the label starts no runner at all.
+    if: contains(github.event.issue.labels.*.name, 'in-progress')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Remove the `in-progress` label. Nothing else.
+      issues: write
+    steps:
+      - name: Remove the in-progress label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        # A 404 means the label is already gone (someone removed it between
+        # the close and this run), which is the outcome we want, not a failure.
+        run: |
+          if out=$(gh api --method DELETE "repos/$GH_REPO/issues/$ISSUE/labels/in-progress" --silent 2>&1); then
+            echo "#$ISSUE is closed, so it is no longer in-progress."
+          elif echo "$out" | grep -q 'HTTP 404'; then
+            echo "#$ISSUE no longer has the in-progress label; nothing to do."
+          else
+            echo "$out" >&2
+            exit 1
+          fi
