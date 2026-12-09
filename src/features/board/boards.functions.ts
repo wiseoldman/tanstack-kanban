@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
 import { listCards } from "#/features/cards/queries";
+import { listCardLabels, listLabels } from "#/features/labels/queries";
 
 import {
 	addColumn,
@@ -27,9 +28,10 @@ export const getBoards = createServerFn({ method: "GET" })
 	.handler(async ({ context }) => listBoards(await getDb(), context.user.id));
 
 /**
- * One of the User's Boards with its Columns in order and its Cards (Column
- * by Column, in order), for the board view, or null when it is missing or
- * someone else's.
+ * One of the User's Boards with its Columns in order, its Cards (Column by
+ * Column, in order, each with the ids of the Labels it carries) and its
+ * Labels by name, for the board view, or null when it is missing or someone
+ * else's.
  */
 export const getBoard = createServerFn({ method: "GET" })
 	.middleware([requireUser])
@@ -40,11 +42,25 @@ export const getBoard = createServerFn({ method: "GET" })
 		const db = await getDb();
 		const board = await findBoard(db, context.user.id, data.boardId);
 		if (!board) return null;
-		const [columns, cards] = await Promise.all([
+		const [columns, cards, labels, cardLabels] = await Promise.all([
 			listColumns(db, context.user.id, board.id),
 			listCards(db, context.user.id, board.id),
+			listLabels(db, context.user.id, board.id),
+			listCardLabels(db, context.user.id, board.id),
 		]);
-		return { board, columns, cards };
+		const labelIds = new Map<string, string[]>();
+		for (const { cardId, labelId } of cardLabels) {
+			labelIds.set(cardId, [...(labelIds.get(cardId) ?? []), labelId]);
+		}
+		return {
+			board,
+			columns,
+			cards: cards.map((card) => ({
+				...card,
+				labelIds: labelIds.get(card.id) ?? [],
+			})),
+			labels,
+		};
 	});
 
 /** Creates a blank Board for the User from the New dialog. */

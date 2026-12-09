@@ -6,11 +6,15 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { cn } from "#/lib/utils";
 
 import type { Card } from "./schema";
 
-export type CardView = Pick<Card, "id" | "columnId" | "title">;
+export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
+	/** The ids of the Labels it carries, shown as chips. */
+	labelIds?: ReadonlyArray<string>;
+};
 
 /** What a Card's drag carries, so the board can tell it from a Column. */
 const CARD_DATA = { type: "card" } as const;
@@ -23,10 +27,13 @@ const CARD_DATA = { type: "card" } as const;
 export function CardList({
 	columnName,
 	cards,
+	labels = [],
 	onOpen,
 }: {
 	columnName: string;
 	cards: ReadonlyArray<CardView>;
+	/** The Board's Labels, for the Cards' chips. */
+	labels?: ReadonlyArray<LabelView>;
 	onOpen: (cardId: string) => void;
 }) {
 	return (
@@ -39,14 +46,27 @@ export function CardList({
 				className="flex min-h-2 flex-col gap-2 px-2"
 			>
 				{cards.map((card) => (
-					<CardItem key={card.id} card={card} onOpen={() => onOpen(card.id)} />
+					<CardItem
+						key={card.id}
+						card={card}
+						labels={labels}
+						onOpen={() => onOpen(card.id)}
+					/>
 				))}
 			</ol>
 		</SortableContext>
 	);
 }
 
-function CardItem({ card, onOpen }: { card: CardView; onOpen: () => void }) {
+function CardItem({
+	card,
+	labels,
+	onOpen,
+}: {
+	card: CardView;
+	labels: ReadonlyArray<LabelView>;
+	onOpen: () => void;
+}) {
 	// While a Column is dragged, Cards are not places to drop it.
 	const columnDragged = useDndContext().active?.data.current?.type === "column";
 	const {
@@ -80,16 +100,32 @@ function CardItem({ card, onOpen }: { card: CardView; onOpen: () => void }) {
 				{...listeners}
 			>
 				{card.title}
+				<LabelChips
+					labels={labels}
+					ids={card.labelIds ?? []}
+					className="mt-1.5"
+				/>
 			</button>
 		</li>
 	);
 }
 
 /** How a dragged Card looks under the pointer. */
-export function CardPreview({ card }: { card: CardView }) {
+export function CardPreview({
+	card,
+	labels = [],
+}: {
+	card: CardView;
+	labels?: ReadonlyArray<LabelView>;
+}) {
 	return (
 		<div className="w-60 cursor-grabbing rounded-md border bg-card px-3 py-2 text-sm shadow-lg md:w-68">
 			{card.title}
+			<LabelChips
+				labels={labels}
+				ids={card.labelIds ?? []}
+				className="mt-1.5"
+			/>
 		</div>
 	);
 }

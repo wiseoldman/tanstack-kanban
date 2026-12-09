@@ -7,7 +7,7 @@ Every Card is in one Column (`card.column_id`, deleted with it, and so with its 
 - A Card has a title (trimmed, 1 to 200 characters) and a plain-text description (kept as typed, up to 10,000), both in `card-text.ts` for the browser.
 - Add card, at the bottom of each Column (`AddCard`), adds one per Enter.
 - Each Column lists its Cards (`CardList`) in the board's one dnd-kit context, which lives in board/ColumnList.tsx because Columns drag in it too.
-- Clicking a Card opens `CardDialog` over the board, and `?card=<id>` in the URL says which: reloading or sharing the link opens the same Card, and an id that isn't on the Board opens nothing. The title saves on Enter or when leaving the box; the description when leaving its box. Move to lists the Board's Columns and moves the Card to the bottom of the one picked; Delete asks first.
+- Clicking a Card opens `CardDialog` over the board, and `?card=<id>` in the URL says which: reloading or sharing the link opens the same Card, and an id that isn't on the Board opens nothing. The title saves on Enter or when leaving the box; the description when leaving its box. Move to lists the Board's Columns and moves the Card to the bottom of the one picked; Delete asks first. Labels opens the label picker, and the Card's Labels show as chips in the dialog and on the board (`features/labels`).
 
 ## Card order
 

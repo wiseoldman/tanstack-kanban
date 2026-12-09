@@ -38,33 +38,84 @@ function actions(overrides: Partial<BoardActions> = {}): BoardActions {
 		updateCard: vi.fn(async () => {}),
 		moveCard: vi.fn(async () => {}),
 		deleteCard: vi.fn(async () => {}),
+		createLabel: vi.fn(async () => {}),
+		updateLabel: vi.fn(async () => {}),
+		deleteLabel: vi.fn(async () => {}),
+		addCardLabel: vi.fn(async () => {}),
+		removeCardLabel: vi.fn(async () => {}),
 		...overrides,
 	};
 }
 
-const cards = [
-	{ id: "dig", columnId: "todo", title: "Dig beds", description: "" },
-	{ id: "sow", columnId: "todo", title: "Sow peas", description: "" },
-	{ id: "buy", columnId: "done", title: "Buy seeds", description: "Peas." },
+const labels = [
+	{ id: "urgent", name: "Urgent", color: "red" as const },
+	{ id: "weeds", name: "Weeds", color: "green" as const },
+];
+
+const cards: Array<{
+	id: string;
+	columnId: string;
+	title: string;
+	description: string;
+	labelIds: string[];
+}> = [
+	{
+		id: "dig",
+		columnId: "todo",
+		title: "Dig beds",
+		description: "",
+		labelIds: [] as string[],
+	},
+	{
+		id: "sow",
+		columnId: "todo",
+		title: "Sow peas",
+		description: "",
+		labelIds: [] as string[],
+	},
+	{
+		id: "buy",
+		columnId: "done",
+		title: "Buy seeds",
+		description: "Peas.",
+		labelIds: [] as string[],
+	},
 ];
 
 function renderPage(
 	given = actions(),
 	shown = columns,
-	{ openCardId }: { openCardId?: string } = {},
+	{
+		openCardId,
+		labelFilter,
+		cards: shownCards = cards,
+	}: {
+		openCardId?: string;
+		labelFilter?: string[];
+		cards?: typeof cards;
+	} = {},
 ) {
 	const onOpenCard = vi.fn();
+	const onLabelFilterChange = vi.fn();
 	render(
 		<BoardPage
 			board={board}
 			columns={shown}
-			cards={cards}
+			cards={shownCards}
+			labels={labels}
 			actions={given}
 			openCardId={openCardId}
 			onOpenCard={onOpenCard}
+			labelFilter={labelFilter}
+			onLabelFilterChange={onLabelFilterChange}
 		/>,
 	);
-	return { actions: given, onOpenCard, user: userEvent.setup() };
+	return {
+		actions: given,
+		onOpenCard,
+		onLabelFilterChange,
+		user: userEvent.setup(),
+	};
 }
 
 /**
@@ -156,7 +207,7 @@ describe("BoardPage", () => {
 			within(header)
 				.getAllByRole("button")
 				.map((b) => b.textContent),
-		).toEqual(["Garden", "Add column", "Delete board"]);
+		).toEqual(["Garden", "Add column", "Delete board", "Labels", "Filter"]);
 		expect(screen.getAllByRole("button", { name: "Add column" })).toHaveLength(
 			1,
 		);
@@ -323,5 +374,55 @@ describe("BoardNotFound", () => {
 		expect(
 			screen.getByRole("heading", { level: 1, name: "Board not found" }),
 		).toBeInTheDocument();
+	});
+});
+
+describe("BoardPage's Label filter", () => {
+	// Dig beds carries Weeds, Buy seeds carries Urgent.
+	const labelled = cards.map((card) => ({
+		...card,
+		labelIds:
+			card.id === "dig" ? ["weeds"] : card.id === "buy" ? ["urgent"] : [],
+	}));
+	it("shows each Card's Labels as chips", () => {
+		renderPage(actions(), columns, { cards: labelled });
+
+		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds", "Sow peas"]);
+		expect(cardTitles("Done")).toEqual(["Buy seedsUrgent"]);
+	});
+
+	it("shows only the Cards carrying any chosen Label, ignoring unknown ids", () => {
+		renderPage(actions(), columns, {
+			labelFilter: ["gone", "weeds"],
+			cards: labelled,
+		});
+
+		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds"]);
+		expect(cardTitles("Done")).toEqual([]);
+		expect(
+			screen.getByRole("button", { name: "Filter by label" }),
+		).toHaveTextContent("Filter (1)");
+	});
+
+	it("shows every Card when only unknown ids are chosen", () => {
+		renderPage(actions(), columns, {
+			labelFilter: ["gone"],
+			cards: labelled,
+		});
+
+		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds", "Sow peas"]);
+		expect(
+			screen.queryByRole("button", { name: "Clear filter" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("clears the filter", async () => {
+		const { onLabelFilterChange, user } = renderPage(actions(), columns, {
+			labelFilter: ["weeds"],
+		});
+
+		await user.click(screen.getByRole("button", { name: "Clear filter" }));
+
+		expect(onLabelFilterChange).toHaveBeenCalledWith([]);
 	});
 });

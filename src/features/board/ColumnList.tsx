@@ -33,6 +33,7 @@ import {
 	type CardView,
 } from "#/features/cards/CardList";
 import { withCardMoved } from "#/features/cards/use-card-order";
+import type { LabelView } from "#/features/labels/LabelChip";
 import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
@@ -66,6 +67,7 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
 export function ColumnList({
 	columns,
 	cards,
+	labels = [],
 	onMove,
 	onMoveCard,
 	onOpenCard,
@@ -76,6 +78,8 @@ export function ColumnList({
 	columns: ReadonlyArray<ColumnView>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardView>;
+	/** The Board's Labels, for the Cards' chips. */
+	labels?: ReadonlyArray<LabelView>;
 	onMove: (columnId: string, toIndex: number) => void;
 	onMoveCard: (cardId: string, columnId: string, toIndex: number) => void;
 	onOpenCard: (cardId: string) => void;
@@ -274,6 +278,7 @@ export function ColumnList({
 							<CardList
 								columnName={column.name}
 								cards={cardsIn(column.id)}
+								labels={labels}
 								onOpen={onOpenCard}
 							/>
 							<div className="p-2">
@@ -285,7 +290,9 @@ export function ColumnList({
 			</SortableContext>
 			{lastDragWasCard && (
 				<DragOverlay>
-					{activeCard ? <CardPreview card={activeCard} /> : null}
+					{activeCard ? (
+						<CardPreview card={activeCard} labels={labels} />
+					) : null}
 				</DragOverlay>
 			)}
 		</DndContext>
