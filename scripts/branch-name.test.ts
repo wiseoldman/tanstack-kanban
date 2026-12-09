@@ -19,6 +19,13 @@ describe("checkBranchName", () => {
 		expect(checkBranchName(name)).toEqual({ ok: true });
 	});
 
+	test.each(["claude/", "dependabot"])(
+		"%s is refused: an exempt prefix still needs a name after it",
+		(name) => {
+			expect(checkBranchName(name).ok).toBe(false);
+		},
+	);
+
 	test.each([
 		"feature/",
 		"feature",

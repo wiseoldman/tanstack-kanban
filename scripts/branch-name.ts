@@ -1,17 +1,18 @@
-import { pathToFileURL } from "node:url";
-
 /**
  * Branch naming rule (ADR 0002). CI runs this on every PR's head branch,
  * and the claim skill runs it before renaming a worktree branch.
  *
  * Usage: node scripts/branch-name.ts <branch>
  * Exits 0 if the name is allowed, 1 with the rule if not.
+ *
+ * CI runs it before `pnpm install`, so it imports only Node built-ins.
  */
+import { pathToFileURL } from "node:url";
 
 export type BranchNameCheck = { ok: true } | { ok: false; message: string };
 
 /** The kinds of work a branch can hold. No `release/`: releases are tags. */
-export const PREFIXES = ["feature", "fix", "hotfix", "chore"] as const;
+const PREFIXES = ["feature", "fix", "hotfix", "chore"];
 
 /** Prefixes of branches whose names a bot picks, so they can't follow the rule. */
 const EXEMPT = ["dependabot", "claude"];
@@ -24,10 +25,7 @@ export function checkBranchName(name: string): BranchNameCheck {
 	const description = slash === -1 ? "" : name.slice(slash + 1);
 
 	if (EXEMPT.includes(prefix) && description) return { ok: true };
-	if (
-		(PREFIXES as readonly string[]).includes(prefix) &&
-		KEBAB_CASE.test(description)
-	) {
+	if (PREFIXES.includes(prefix) && KEBAB_CASE.test(description)) {
 		return { ok: true };
 	}
 
@@ -39,21 +37,24 @@ export function checkBranchName(name: string): BranchNameCheck {
 	};
 }
 
+function main(argv: string[]): number {
+	const name = argv[0];
+	if (!name) {
+		console.error("Usage: node scripts/branch-name.ts <branch>");
+		return 2;
+	}
+	const result = checkBranchName(name);
+	if (!result.ok) {
+		console.error(result.message);
+		return 1;
+	}
+	console.log(`OK: ${name}`);
+	return 0;
+}
+
 if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-	const name = process.argv[2];
-	if (!name) {
-		console.error("Usage: node scripts/branch-name.ts <branch>");
-		process.exitCode = 2;
-	} else {
-		const result = checkBranchName(name);
-		if (result.ok) {
-			console.log(`OK: ${name}`);
-		} else {
-			console.error(result.message);
-			process.exitCode = 1;
-		}
-	}
+	process.exitCode = main(process.argv.slice(2));
 }

@@ -43,7 +43,7 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 ## Working rules
 
 - One task = one GitHub issue = one short-lived branch (ideally in its own worktree) = one PR into `main`.
-- Branch names are `<prefix>/<kebab-case-description>`, with prefix `feature/`, `fix/`, `hotfix/` (an urgent fix that ships in a release right after it merges) or `chore/` (dependencies, docs, tooling, CI). There is no `release/`: releases are `vX.Y.Z` tags on `main`. `dependabot/` and `claude/` branches are exempt, as bots name them. CI checks every PR's branch with `scripts/branch-name.ts`; why: ADR 0002.
+- Branch names are `<prefix>/<kebab-case-description>`, prefix `feature/`, `fix/`, `hotfix/` or `chore/`. Releases are `vX.Y.Z` tags, so there is no `release/`. Bot branches (`dependabot/`, `claude/`) are exempt. CI checks every PR with `scripts/branch-name.ts`; details in ADR 0002.
 - Claim before you start with `/claim <issue>` (it assigns you, adds `in-progress`, and then you rename a `worktree-…` branch to the rule above), and stay inside the issue's Scope. If it refuses, don't start that issue: pick another. Never pass `--force` unless the human asks for it.
 - Agents open and review PRs. Only a human merges.
 - Write every PR body with the `/pr` skill (Summary, Evidence, Merge Danger).
