@@ -71,6 +71,16 @@ describe("prepareDb", () => {
 		expect(connection.closed).toBe(true);
 	});
 
+	it("inserts no Boards when run again on a prepared database", async () => {
+		const connection = memoryConnection();
+		await prepareDb({ seed: true }, connection);
+
+		const report = await prepareDb({ seed: true }, connection);
+
+		expect(report.seeded).toBe(0);
+		expect(await boardNames(connection.db)).toHaveLength(3);
+	});
+
 	it("refuses to seed a hosted database without the opt-in, before touching it", async () => {
 		const connection = memoryConnection({ hosted: true });
 
