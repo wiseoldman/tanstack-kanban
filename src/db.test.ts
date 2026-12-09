@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type SQL, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { closeDb, getDb, MIGRATIONS_FOLDER, migrateDb } from "./db.ts";
+import { closeDb, getDb, MIGRATIONS_FOLDER, migrateDb } from "#/db";
 
 // Runs against PGlite always, and against Neon when NEON_TEST_DATABASE_URL
 // holds the direct (unpooled) URL of a throwaway Neon branch, such as a
@@ -25,7 +25,7 @@ describe.each(targets)(
 	"migrateDb on $name",
 	({ neon }) => {
 		let folder: string;
-		let probeWhen: number;
+		let probeCreatedAt: number;
 
 		beforeEach(async () => {
 			folder = await mkdtemp(join(tmpdir(), "kanban-migrations-"));
@@ -35,7 +35,7 @@ describe.each(targets)(
 			vi.stubEnv("VERCEL", "");
 			vi.stubEnv("DATABASE_URL", neon ? neonUrl : "");
 			vi.stubEnv("PGLITE_DIR", join(folder, "pglite"));
-			probeWhen = Date.now();
+			probeCreatedAt = Date.now();
 		});
 
 		afterEach(async () => {
@@ -43,13 +43,15 @@ describe.each(targets)(
 				const db = await getDb();
 				await db.execute(sql.raw(`DROP TABLE IF EXISTS "${PROBE_TABLE}"`));
 				await db.execute(
-					sql`DELETE FROM drizzle.__drizzle_migrations WHERE created_at = ${probeWhen}`,
+					sql`DELETE FROM drizzle.__drizzle_migrations WHERE created_at = ${probeCreatedAt}`,
 				);
 			}
 			await closeDb();
 			vi.unstubAllEnvs();
 			await rm(folder, { recursive: true, force: true });
-		});
+			// A cold Neon compute can take longer than the 10s hook default, and
+			// a probe row left behind would make the branch skip later migrations.
+		}, 60_000);
 
 		/** Adds the probe migration after the committed ones, or rewrites it. */
 		async function writeProbe(secondStatement: string) {
@@ -62,7 +64,7 @@ describe.each(targets)(
 			journal.entries.push({
 				idx: journal.entries.length,
 				version: "7",
-				when: probeWhen,
+				when: probeCreatedAt,
 				tag: PROBE_TAG,
 				breakpoints: true,
 			});
@@ -92,30 +94,28 @@ describe.each(targets)(
 
 		async function probeRecorded() {
 			const row = await firstRow(
-				sql`SELECT count(*)::int AS "count" FROM drizzle.__drizzle_migrations WHERE created_at = ${probeWhen}`,
+				sql`SELECT count(*)::int AS "count" FROM drizzle.__drizzle_migrations WHERE created_at = ${probeCreatedAt}`,
 			);
 			return row.count === 1;
 		}
 
-		it("leaves no trace of a migration whose second statement fails", async () => {
+		/** Runs the probe with a second statement that fails, as it must. */
+		async function migrateBrokenProbe() {
 			const migrations = await writeProbe(
 				`ALTER TABLE "no_such_table" ADD COLUMN "name" text;`,
 			);
-
 			await expect(migrateDb(migrations)).rejects.toThrow();
+		}
+
+		it("leaves no trace of a migration whose second statement fails", async () => {
+			await migrateBrokenProbe();
 
 			expect(await probeTableExists()).toBe(false);
 			expect(await probeRecorded()).toBe(false);
 		});
 
 		it("applies the fixed migration cleanly on the next run", async () => {
-			await expect(
-				migrateDb(
-					await writeProbe(
-						`ALTER TABLE "no_such_table" ADD COLUMN "name" text;`,
-					),
-				),
-			).rejects.toThrow();
+			await migrateBrokenProbe();
 
 			await migrateDb(
 				await writeProbe(

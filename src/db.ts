@@ -100,11 +100,11 @@ function openNeon(url: string): Connection {
 				import("drizzle-orm/neon-serverless"),
 				import("drizzle-orm/neon-serverless/migrator"),
 			]);
-			const pool = drizzle(url);
+			const migrationDb = drizzle(url);
 			try {
-				await migrate(pool, { migrationsFolder });
+				await migrate(migrationDb, { migrationsFolder });
 			} finally {
-				await pool.$client.end();
+				await migrationDb.$client.end();
 			}
 		},
 		async close() {},
