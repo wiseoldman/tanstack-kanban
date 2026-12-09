@@ -6,6 +6,8 @@ import { Label } from "#/components/ui/label";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 
+const SEND_FAILED = "Couldn't send the link. Try again.";
+
 /** Asks for a magic link. The Better Auth call is passed in for tests. */
 export type RequestLink = (request: {
 	email: string;
@@ -15,7 +17,8 @@ export type RequestLink = (request: {
 
 /**
  * `/sign-in`: enter an email, then "check your email". `redirect` is where
- * the link leads back to; `error` is set when a link was expired or used.
+ * the link leads back to; `error` is Better Auth's code when a link failed
+ * (`INVALID_TOKEN` for an expired or used one).
  */
 export function SignInPage({
 	redirect,
@@ -44,14 +47,12 @@ export function SignInPage({
 				errorCallbackURL: `/sign-in?redirect=${encodeURIComponent(redirect)}`,
 			});
 			if (result.error) {
-				setFailure(
-					result.error.message || "Couldn't send the link. Try again.",
-				);
+				setFailure(result.error.message || SEND_FAILED);
 			} else {
 				setSentTo(email);
 			}
 		} catch {
-			setFailure("Couldn't send the link. Try again.");
+			setFailure(SEND_FAILED);
 		} finally {
 			setPending(false);
 		}
@@ -85,8 +86,10 @@ export function SignInPage({
 							role="alert"
 							className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
 						>
-							That sign-in link has expired or was already used. Enter your
-							email to get a new one.
+							{error === "INVALID_TOKEN"
+								? "That sign-in link has expired or was already used."
+								: "That sign-in link didn't work."}{" "}
+							Enter your email to get a new one.
 						</p>
 					) : (
 						<p className="mt-3 text-muted-foreground">

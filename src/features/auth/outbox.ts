@@ -2,7 +2,6 @@
 export interface OutboxEntry {
 	email: string;
 	url: string;
-	sentAt: Date;
 }
 
 // Kept on globalThis so Vite's dev-server reloads keep the links already

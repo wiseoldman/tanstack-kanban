@@ -6,8 +6,8 @@ import { outboxResponse } from "./outbox-endpoint";
 import { authSettings } from "./settings";
 
 const entries: OutboxEntry[] = [
-	{ email: "ada@example.com", url: "http://x/1", sentAt: new Date() },
-	{ email: "ada@example.com", url: "http://x/2", sentAt: new Date() },
+	{ email: "ada@example.com", url: "http://x/1" },
+	{ email: "ada@example.com", url: "http://x/2" },
 ];
 const ask = (query: string) =>
 	new Request(`http://localhost/api/dev/outbox${query}`);

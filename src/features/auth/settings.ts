@@ -37,6 +37,10 @@ export function authSettings(env: Env = process.env): AuthSettings {
 	if (hosted && !BETTER_AUTH_SECRET) {
 		throw new Error("BETTER_AUTH_SECRET is not set in this Vercel environment");
 	}
+	if (Boolean(RESEND_API_KEY) !== Boolean(RESEND_FROM)) {
+		// Half a Resend config would quietly fall back to the outbox locally.
+		throw new Error("Set both RESEND_API_KEY and RESEND_FROM, or neither");
+	}
 	const resend =
 		RESEND_API_KEY && RESEND_FROM
 			? { kind: "resend" as const, apiKey: RESEND_API_KEY, from: RESEND_FROM }

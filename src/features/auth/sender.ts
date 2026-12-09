@@ -15,7 +15,7 @@ export function outboxSender(
 ): MagicLinkSender {
 	return {
 		async send({ email, url }) {
-			entries.push({ email, url, sentAt: new Date() });
+			entries.push({ email, url });
 			console.log(`Magic link for ${email}: ${url}`);
 		},
 	};

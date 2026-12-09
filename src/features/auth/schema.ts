@@ -40,7 +40,12 @@ export const session = pgTable(
 	(t) => [index("session_user_id_idx").on(t.userId)],
 );
 
-/** How a User signs in. Unused by magic links; Google and GitHub come later. */
+/**
+ * How a User signs in (Better Auth's word; in our language it is part of the
+ * User). Unused by magic links; Google and GitHub come later. `password` is
+ * Better Auth's stock column: nothing writes it, since there are no passwords
+ * (ADR 0004).
+ */
 export const account = pgTable(
 	"account",
 	{
@@ -78,5 +83,3 @@ export const verification = pgTable(
 	},
 	(t) => [index("verification_identifier_idx").on(t.identifier)],
 );
-
-export type User = typeof user.$inferSelect;

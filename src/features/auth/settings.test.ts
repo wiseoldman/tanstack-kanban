@@ -28,6 +28,12 @@ describe("authSettings", () => {
 		expect(settings.outboxReadable).toBe(false);
 	});
 
+	it("refuses half a Resend config instead of falling back to the outbox", () => {
+		expect(() => authSettings({ RESEND_API_KEY: "re_123" })).toThrow(
+			"Set both RESEND_API_KEY and RESEND_FROM",
+		);
+	});
+
 	it("never exposes the outbox on a Vercel deploy", () => {
 		for (const VERCEL_ENV of ["production", "preview", undefined]) {
 			const settings = authSettings({
