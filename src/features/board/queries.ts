@@ -195,8 +195,9 @@ export async function deleteColumn(
 
 /**
  * Moves the User's Column so it is at `toIndex` (from 0) among its Board's
- * or Template's Columns, clamped to the ends. Writes only the moved Column, and nothing at
- * all when it is already there. Undefined when it is missing or not theirs.
+ * or Template's Columns, clamped to the ends. Writes only the moved Column,
+ * and nothing at all when it is already there. Undefined when it is missing
+ * or not theirs.
  */
 export async function moveColumn(
 	db: Db,
@@ -309,5 +310,3 @@ export function cleanName(raw: string, what: string, max: number): string {
 	}
 	return name;
 }
-
-export { isUuid };

@@ -52,9 +52,9 @@ export async function listCards(
 /**
  * A new Card at the bottom of the User's Column, with its description and
  * the Labels in `labelIds`, or undefined when the Column is missing or not
- * theirs, or a Label isn't on the Column's Board or Template. Titles are trimmed and may
- * repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and descriptions over
- * CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
+ * theirs, or a Label isn't on the Column's Board or Template. Titles are
+ * trimmed and may repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and
+ * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
  * one statement, so either all of it is saved or none of it.
  */
 export async function addCard(
@@ -143,9 +143,10 @@ export async function updateCard(
 /**
  * Moves the User's Card into `toColumnId`, so it is at `toIndex` (from 0)
  * among that Column's Cards, clamped to the ends. The Column may be the
- * Card's own or another on the same Board or Template. Writes only the moved Card, and
- * nothing at all when it is already there. Undefined when the Card or the
- * Column is missing, not theirs, or the Column is on another Board or Template.
+ * Card's own or another on the same Board or Template. Writes only the moved
+ * Card, and nothing at all when it is already there. Undefined when the Card
+ * or the Column is missing, not theirs, or the Column is on another Board or
+ * Template.
  */
 export async function moveCard(
 	db: Db,

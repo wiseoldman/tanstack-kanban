@@ -21,8 +21,8 @@ import {
 import { cardLabel, type Label, label } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only Labels on that
-// User's Boards and Templates: another User's Label behaves exactly like a missing one.
-// Like the Board queries, none uses a transaction.
+// User's Boards and Templates: another User's Label behaves exactly like a
+// missing one. Like the Board queries, none uses a transaction.
 
 /**
  * The Labels of a Board or Template by name: [] when it is missing or not
@@ -138,7 +138,7 @@ export async function addCardLabel(
 	cardId: string,
 	labelId: string,
 ): Promise<boolean> {
-	if (!(await sameBoard(db, ownerId, cardId, labelId))) return false;
+	if (!(await sameHolder(db, ownerId, cardId, labelId))) return false;
 	await db.insert(cardLabel).values({ cardId, labelId }).onConflictDoNothing();
 	return true;
 }
@@ -153,7 +153,7 @@ export async function removeCardLabel(
 	cardId: string,
 	labelId: string,
 ): Promise<boolean> {
-	if (!(await sameBoard(db, ownerId, cardId, labelId))) return false;
+	if (!(await sameHolder(db, ownerId, cardId, labelId))) return false;
 	await db
 		.delete(cardLabel)
 		.where(and(eq(cardLabel.cardId, cardId), eq(cardLabel.labelId, labelId)));
@@ -197,7 +197,7 @@ async function findLabel(
  * True when the Card and the Label are both on the same one of the User's
  * Boards or Templates.
  */
-async function sameBoard(
+async function sameHolder(
 	db: Db,
 	ownerId: string,
 	cardId: string,

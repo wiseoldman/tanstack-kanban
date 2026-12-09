@@ -69,8 +69,8 @@ export const boardColumn = pgTable(
 		/**
 		 * A fractional key from `keyBetween` (position.ts): the Board's Columns
 		 * sort by it byte by byte, so a move rewrites only the moved Column.
-		 * Unique per Board or Template, so two writes that pick the same key fail instead
-		 * of leaving an order the database can't tell apart.
+		 * Unique per Board or Template, so two writes that pick the same key
+		 * fail instead of leaving an order the database can't tell apart.
 		 */
 		position: text("position").notNull(),
 		createdAt: timestamp("created_at", { withTimezone: true })

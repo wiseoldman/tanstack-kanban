@@ -14,11 +14,10 @@ import type { Db } from "../../db.ts";
 import { BOARD_NAME_MAX_LENGTH } from "../board/board-name.ts";
 import { type Holder, isUuid, ownsHolder } from "../board/holder.ts";
 import { keyBetween } from "../board/position.ts";
-import { boardName, cleanName, listColumns } from "../board/queries.ts";
+import { boardName, cleanName } from "../board/queries.ts";
 import { type Board, board, boardColumn } from "../board/schema.ts";
-import { listCards } from "../cards/queries.ts";
+import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
-import { listCardLabels, listLabels } from "../labels/queries.ts";
 import { cardLabel, label } from "../labels/schema.ts";
 import { findBuiltinTemplate, type TemplateContents } from "./builtin.ts";
 import { type Template, template } from "./schema.ts";
@@ -188,24 +187,17 @@ export async function readContents(
 	holder: Holder,
 ): Promise<TemplateContents | undefined> {
 	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
-	const [columns, cards, labels, links] = await Promise.all([
-		listColumns(db, ownerId, holder),
-		listCards(db, ownerId, holder),
-		listLabels(db, ownerId, holder),
-		listCardLabels(db, ownerId, holder),
-	]);
+	const { columns, cards, labels } = await readView(db, ownerId, holder);
 	return {
 		labels: labels.map(({ id, name, color }) => ({ id, name, color })),
 		columns: columns.map((column) => ({
 			name: column.name,
 			cards: cards
 				.filter((c) => c.columnId === column.id)
-				.map((c) => ({
-					title: c.title,
-					description: c.description,
-					labelIds: links
-						.filter((link) => link.cardId === c.id)
-						.map((link) => link.labelId),
+				.map(({ title, description, labelIds }) => ({
+					title,
+					description,
+					labelIds,
 				})),
 		})),
 	};

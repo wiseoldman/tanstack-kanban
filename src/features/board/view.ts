@@ -1,9 +1,10 @@
-import type { Db } from "#/db";
-import { listCards } from "#/features/cards/queries";
-import { listCardLabels, listLabels } from "#/features/labels/queries";
-
-import type { Holder } from "./holder";
-import { listColumns } from "./queries";
+// Relative `.ts` imports so Node can load this file directly, like the
+// queries it reads with (Make template copies through it).
+import type { Db } from "../../db.ts";
+import { listCards } from "../cards/queries.ts";
+import { listCardLabels, listLabels } from "../labels/queries.ts";
+import type { Holder } from "./holder.ts";
+import { listColumns } from "./queries.ts";
 
 /**
  * What the board view shows of one of the User's Boards or Templates: its
