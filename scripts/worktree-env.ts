@@ -51,15 +51,12 @@ export function loadWorktreeEnv(
 	processEnv: Record<string, string | undefined>,
 ): WorktreeEnv {
 	root = resolve(root);
-	const env = {
-		...readEnvFile(join(root, ".env.local")),
-		...nonEmpty(processEnv),
-	};
+	const env = checkoutEnv(root, processEnv);
 	const slot = isLinkedWorktree(root) ? 1 + (hash(root) % SLOTS) : 0;
 	return {
 		port: parsePort("PORT", env.PORT) ?? DEFAULT_DEV_PORT + slot,
 		e2ePort: parsePort("E2E_PORT", env.E2E_PORT) ?? DEFAULT_E2E_PORT + slot,
-		pgliteDir: resolve(root, env.PGLITE_DIR || DEFAULT_PGLITE_DIRS.dev),
+		pgliteDir: devPgliteDir(root, env),
 	};
 }
 
@@ -81,10 +78,26 @@ export function loadPgliteDirs(
 	const dir = (purpose: PglitePurpose) =>
 		resolve(root, fromShell || DEFAULT_PGLITE_DIRS[purpose]);
 	return {
-		dev: loadWorktreeEnv(root, processEnv).pgliteDir,
+		dev: devPgliteDir(root, checkoutEnv(root, processEnv)),
 		e2e: dir("e2e"),
 		verify: dir("verify"),
 	};
+}
+
+/** The shell's variables over `.env.local`'s. */
+function checkoutEnv(
+	root: string,
+	processEnv: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+	return { ...readEnvFile(join(root, ".env.local")), ...nonEmpty(processEnv) };
+}
+
+/** The folder `pnpm dev`, and the app by default, opens. */
+function devPgliteDir(
+	root: string,
+	env: Record<string, string | undefined>,
+): string {
+	return resolve(root, env.PGLITE_DIR || DEFAULT_PGLITE_DIRS.dev);
 }
 
 function readEnvFile(path: string): Record<string, string | undefined> {

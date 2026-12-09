@@ -2,7 +2,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -140,8 +139,9 @@ describe("loadPgliteDirs", () => {
 });
 
 describe("worktreeEnv", () => {
-	// This test file sits next to worktree-env.ts, so both find the same root.
-	const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+	// Vitest runs from the repository root (where vitest.config.ts is): a
+	// source apart from the file URL that worktreeEnv() resolves from.
+	const repoRoot = resolve(process.cwd());
 
 	test("resolves from the repository root its own file sits in", () => {
 		vi.stubEnv("PGLITE_DIR", "from-shell");
