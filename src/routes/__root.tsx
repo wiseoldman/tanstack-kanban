@@ -13,6 +13,7 @@ import { authClient } from "#/features/auth/auth-client";
 import { guard, SIGN_IN_PATH } from "#/features/auth/guard";
 import { UserMenu } from "#/features/auth/UserMenu";
 import { AppShell } from "#/features/shell/AppShell";
+import { readSidebarOpen } from "#/features/shell/sidebar-state";
 
 import appCss from "../styles.css?url";
 
@@ -25,7 +26,12 @@ declare const __BUILD_SHA__: string | undefined;
 export const Route = createRootRoute({
 	// Every page is guarded: signed out, it redirects to /sign-in. The User
 	// goes on the router context for the pages under it.
-	beforeLoad: ({ location }) => guard(location, () => getCurrentUser()),
+	// The sidebar's stored state rides along, so the server renders the
+	// sidebar collapsed or expanded as it was left.
+	beforeLoad: async ({ location }) => ({
+		...(await guard(location, () => getCurrentUser())),
+		sidebarOpen: readSidebarOpen(),
+	}),
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -46,6 +52,9 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
 	const user = Route.useRouteContext({ select: (context) => context.user });
+	const sidebarOpen = Route.useRouteContext({
+		select: (context) => context.sidebarOpen,
+	});
 	const router = useRouter();
 
 	async function signOut() {
@@ -62,7 +71,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 			<body className="bg-slate-50 font-sans text-slate-900 antialiased">
 				{/* Signed out, the only page is sign-in, which has no shell. */}
 				{user ? (
-					<AppShell userMenu={<UserMenu user={user} onSignOut={signOut} />}>
+					<AppShell
+						sidebarOpen={sidebarOpen}
+						userMenu={<UserMenu user={user} onSignOut={signOut} />}
+					>
 						{children}
 					</AppShell>
 				) : (
