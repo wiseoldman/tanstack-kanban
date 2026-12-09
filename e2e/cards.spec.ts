@@ -47,17 +47,87 @@ const cards = (page: Page, columnName: string) =>
 		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
 		.getByRole("button");
 
+/** Adds each Card from the Column's Add card, through the New card dialog. */
 async function addCards(page: Page, columnName: string, titles: string[]) {
-	const panel = column(page, columnName);
-	await panel.getByRole("button", { name: "Add card" }).click();
-	const input = panel.getByRole("textbox", { name: "Card title" });
+	const dialog = page.getByRole("dialog", { name: "New card" });
 	for (const title of titles) {
-		await input.fill(title);
-		await input.press("Enter");
+		await clickUntil(
+			column(page, columnName).getByRole("button", { name: "Add card" }),
+			dialog,
+		);
+		const titleBox = dialog.getByRole("textbox", { name: "Title" });
+		await titleBox.fill(title);
+		await titleBox.press("Enter");
+		await expect(dialog).toBeHidden();
 		await expect(cards(page, columnName).last()).toHaveText(title);
 	}
-	await input.press("Escape");
 }
+
+test("creates a Card with a description and Labels in another Column, from the New card dialog", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["To do", "Done"]);
+	await addCards(page, "Done", ["Buy seeds"]);
+
+	// One Label already on the Board, from the Labels panel.
+	const sheet = page.getByRole("dialog", { name: "Labels" });
+	await clickUntil(
+		page.getByRole("button", { name: "Labels", exact: true }),
+		sheet,
+	);
+	await sheet.getByRole("textbox", { name: "New label" }).fill("Weeds");
+	await sheet.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(sheet.getByRole("listitem", { name: "Weeds" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	const dialog = page.getByRole("dialog", { name: "New card" });
+	await clickUntil(
+		column(page, "To do").getByRole("button", { name: "Add card" }),
+		dialog,
+	);
+	// It starts on the Column whose Add card was clicked.
+	await expect(
+		dialog.getByRole("combobox", { name: "Column" }).locator("option:checked"),
+	).toHaveText("To do");
+	await dialog.getByRole("textbox", { name: "Title" }).fill("Dig beds");
+	await dialog
+		.getByRole("textbox", { name: "Description" })
+		.fill("Front and back.");
+
+	// Pick the Board's Label, and create a second one from the picker.
+	await dialog.getByRole("button", { name: "Labels" }).click();
+	await page.getByRole("option", { name: "Weeds" }).click();
+	await page
+		.getByRole("combobox", { name: "Find or create a label" })
+		.fill("Slugs");
+	await page.getByRole("option", { name: "Create “Slugs”" }).click();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("listbox")).toBeHidden();
+	await expect(dialog).toContainText("Weeds");
+	await expect(dialog).toContainText("Slugs");
+
+	await dialog
+		.getByRole("combobox", { name: "Column" })
+		.selectOption({ label: "Done" });
+	await dialog.getByRole("button", { name: "Create card" }).click();
+	await expect(dialog).toBeHidden();
+
+	const created = cards(page, "Done").last();
+	// At the bottom of Done, below the Card already there.
+	await expect(cards(page, "Done")).toHaveCount(2);
+	await expect(cards(page, "Done").first()).toHaveText("Buy seeds");
+	await expect(created).toContainText("Dig beds");
+	await expect(created).toContainText("Weeds");
+	await expect(created).toContainText("Slugs");
+	await expect(cards(page, "To do")).toHaveCount(0);
+
+	await created.click();
+	const opened = page.getByRole("dialog", { name: "Dig beds" });
+	await expect(
+		opened.getByRole("textbox", { name: "Description" }),
+	).toHaveValue("Front and back.");
+});
 
 /** Drags `from` with the mouse and drops it on the middle of `to`. */
 async function drag(page: Page, from: Locator, to: Locator) {

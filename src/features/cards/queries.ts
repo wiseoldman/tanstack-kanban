@@ -6,6 +6,8 @@ import type { Db } from "../../db.ts";
 import { keyBetween } from "../board/position.ts";
 import { findBoard, isUuid, retryOnTakenPosition } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
+import { allOnBoard } from "../labels/queries.ts";
+import { cardLabel } from "../labels/schema.ts";
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
@@ -40,18 +42,25 @@ export async function listCards(
 }
 
 /**
- * A new Card at the bottom of the User's Column, or undefined when the
- * Column is missing or not theirs. Titles are trimmed and may repeat; blank
- * ones, and ones over CARD_TITLE_MAX_LENGTH, throw.
+ * A new Card at the bottom of the User's Column, with its description and
+ * the Labels in `labelIds`, or undefined when the Column is missing or not
+ * theirs, or a Label isn't on the Column's Board. Titles are trimmed and may
+ * repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and descriptions over
+ * CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
+ * one statement, so either all of it is saved or none of it.
  */
 export async function addCard(
 	db: Db,
 	ownerId: string,
 	columnId: string,
-	values: { title: string },
+	values: { title: string; description?: string; labelIds?: string[] },
 ): Promise<Card | undefined> {
 	const title = cardTitle(values.title);
-	if (!(await ownsColumn(db, ownerId, columnId))) return undefined;
+	const description = cardDescription(values.description ?? "");
+	const labelIds = [...new Set(values.labelIds ?? [])];
+	const boardId = await ownedColumnBoard(db, ownerId, columnId);
+	if (!boardId) return undefined;
+	if (!(await allOnBoard(db, boardId, labelIds))) return undefined;
 	return retryOnTakenPosition(POSITION_KEY, async () => {
 		const [last] = await db
 			.select({ position: card.position })
@@ -59,14 +68,37 @@ export async function addCard(
 			.where(eq(card.columnId, columnId))
 			.orderBy(sql`${card.position} collate "C" desc`)
 			.limit(1);
-		const [created] = await db
-			.insert(card)
-			.values({
-				columnId,
-				title,
-				position: keyBetween(last?.position ?? null, null),
-			})
-			.returning();
+		const inserted = db.$with("inserted").as(
+			db
+				.insert(card)
+				.values({
+					columnId,
+					title,
+					description,
+					position: keyBetween(last?.position ?? null, null),
+				})
+				.returning(),
+		);
+		if (labelIds.length === 0) {
+			const [created] = await db.with(inserted).select().from(inserted);
+			return created;
+		}
+		// The Labels go in from a second CTE of the same statement, which
+		// Postgres runs as one: Neon over HTTP has no transactions.
+		const tagged = db.$with("tagged").as(
+			db.insert(cardLabel).select(
+				db
+					.select({
+						cardId: inserted.id,
+						labelId: sql`unnest(array[${sql.join(
+							labelIds.map((id) => sql`${id}`),
+							sql`, `,
+						)}]::uuid[])`.as("label_id"),
+					})
+					.from(inserted),
+			),
+		);
+		const [created] = await db.with(inserted, tagged).select().from(inserted);
 		return created;
 	});
 }
@@ -204,15 +236,15 @@ function ownedCard(ownerId: string, cardId: string) {
 	);
 }
 
-/** True when the Column is on one of the User's Boards. */
-async function ownsColumn(
+/** The Column's Board, when the Column is on one of the User's Boards. */
+async function ownedColumnBoard(
 	db: Db,
 	ownerId: string,
 	columnId: string,
-): Promise<boolean> {
-	if (!isUuid(columnId)) return false;
+): Promise<string | undefined> {
+	if (!isUuid(columnId)) return undefined;
 	const [found] = await db
-		.select({ id: boardColumn.id })
+		.select({ boardId: boardColumn.boardId })
 		.from(boardColumn)
 		.where(
 			and(
@@ -220,7 +252,7 @@ async function ownsColumn(
 				inArray(boardColumn.id, ownedColumnIds(ownerId)),
 			),
 		);
-	return found !== undefined;
+	return found?.boardId;
 }
 
 /** Trimmed; throws when blank or too long. */

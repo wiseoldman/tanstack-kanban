@@ -10,17 +10,34 @@ import { addCard, deleteCard, moveCard, updateCard } from "./queries";
 // rejects with "Not found", the same for both. The board view's loader reads
 // the Cards with the Board (`getBoard` in board/boards.functions.ts).
 
-/** Adds a Card at the bottom of a Column. */
+/**
+ * Adds a Card at the bottom of a Column, with its description and Labels:
+ * all of it is saved, or none of it.
+ */
 export const addCardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { columnId: string; title: string }) => ({
-		columnId: String(input.columnId),
-		title: String(input.title),
-	}))
+	.validator(
+		(input: {
+			columnId: string;
+			title: string;
+			description?: string;
+			labelIds?: string[];
+		}) => ({
+			columnId: String(input.columnId),
+			title: String(input.title),
+			description:
+				input.description === undefined ? undefined : String(input.description),
+			labelIds: Array.isArray(input.labelIds)
+				? input.labelIds.map(String)
+				: undefined,
+		}),
+	)
 	.handler(async ({ context, data }) =>
 		found(
 			await addCard(await getDb(), context.user.id, data.columnId, {
 				title: data.title,
+				description: data.description,
+				labelIds: data.labelIds,
 			}),
 		),
 	);

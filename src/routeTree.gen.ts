@@ -16,6 +16,7 @@ import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as BoardsBoardIdRouteImport } from './routes/boards.$boardId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevOutboxRouteImport } from './routes/api/dev/outbox'
+import { Route as TemplatesBuiltinTemplateIdRouteImport } from './routes/templates.builtin.$templateId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,34 +53,43 @@ const ApiDevOutboxRoute = ApiDevOutboxRouteImport.update({
   path: '/api/dev/outbox',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TemplatesBuiltinTemplateIdRoute =
+  TemplatesBuiltinTemplateIdRouteImport.update({
+    id: '/builtin/$templateId',
+    path: '/builtin/$templateId',
+    getParentRoute: () => TemplatesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
-  '/templates': typeof TemplatesRoute
+  '/templates': typeof TemplatesRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
-  '/templates': typeof TemplatesRoute
+  '/templates': typeof TemplatesRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
-  '/templates': typeof TemplatesRoute
+  '/templates': typeof TemplatesRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +101,7 @@ export interface FileRouteTypes {
     | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/templates/builtin/$templateId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +111,7 @@ export interface FileRouteTypes {
     | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/templates/builtin/$templateId'
   id:
     | '__root__'
     | '/'
@@ -109,13 +121,14 @@ export interface FileRouteTypes {
     | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/templates/builtin/$templateId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SettingsRoute: typeof SettingsRoute
   SignInRoute: typeof SignInRoute
-  TemplatesRoute: typeof TemplatesRoute
+  TemplatesRoute: typeof TemplatesRouteWithChildren
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDevOutboxRoute: typeof ApiDevOutboxRoute
@@ -172,14 +185,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDevOutboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/templates/builtin/$templateId': {
+      id: '/templates/builtin/$templateId'
+      path: '/builtin/$templateId'
+      fullPath: '/templates/builtin/$templateId'
+      preLoaderRoute: typeof TemplatesBuiltinTemplateIdRouteImport
+      parentRoute: typeof TemplatesRoute
+    }
   }
 }
+
+interface TemplatesRouteChildren {
+  TemplatesBuiltinTemplateIdRoute: typeof TemplatesBuiltinTemplateIdRoute
+}
+
+const TemplatesRouteChildren: TemplatesRouteChildren = {
+  TemplatesBuiltinTemplateIdRoute: TemplatesBuiltinTemplateIdRoute,
+}
+
+const TemplatesRouteWithChildren = TemplatesRoute._addFileChildren(
+  TemplatesRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SettingsRoute: SettingsRoute,
   SignInRoute: SignInRoute,
-  TemplatesRoute: TemplatesRoute,
+  TemplatesRoute: TemplatesRouteWithChildren,
   BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevOutboxRoute: ApiDevOutboxRoute,

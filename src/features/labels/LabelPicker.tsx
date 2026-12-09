@@ -19,18 +19,21 @@ import {
 import { type LabelView, Swatch } from "./LabelChip";
 import { LABEL_NAME_MAX_LENGTH } from "./label-text";
 
-/** What the label picker can do with its Card's Labels. */
+/**
+ * What the label picker can do with the Labels chosen: those a Card carries
+ * (saved at once), or the New card dialog's selection (saved with the Card).
+ */
 export interface LabelPickerActions {
 	add: (labelId: string) => Promise<void>;
 	remove: (labelId: string) => Promise<void>;
-	/** Creates a Label on the Board with this name and puts it on the Card. */
+	/** Creates a Label on the Board with this name and chooses it. */
 	create: (name: string) => Promise<void>;
 }
 
 /**
- * The Card dialog's Labels button: lists the Board's Labels, ticking the
- * ones the Card carries, and picking one adds or removes it. Typing a name
- * the Board has no Label for offers to create it.
+ * The Labels button of the Card and New card dialogs: lists the Board's
+ * Labels, ticking the chosen ones, and picking one adds or removes it.
+ * Typing a name the Board has no Label for offers to create it.
  */
 export function LabelPicker({
 	labels,
