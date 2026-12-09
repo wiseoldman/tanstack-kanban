@@ -10,6 +10,10 @@ name: Claude review
 # main ruleset's approving review still has to come from a human (ADR 0002).
 # It is not a required status check. Separate from claude-mention.yml, which
 # answers @claude.
+#
+# pull_request runs this file and the prompt as they are on the PR's head, so
+# a PR can change its own reviewer. Only people with write access can open a
+# PR from this repo (forks are skipped), so that is accepted.
 
 on:
   pull_request:
@@ -45,6 +49,11 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    # GH_TOKEN is set per step instead, so GitHub's token never reaches
+    # Claude's step.
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,8 +70,6 @@ jobs:
         id: prompt
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
@@ -75,9 +82,9 @@ jobs:
                     reviewThreads(first: 100, after: $endCursor) {
                       pageInfo { hasNextPage endCursor }
                       nodes {
-                        id isResolved isOutdated path line
-                        comments(first: 50) {
-                          nodes { databaseId author { login } body }
+                        id isResolved isOutdated path line originalLine
+                        comments(first: 100) {
+                          nodes { databaseId author { login } body diffHunk }
                         }
                       }
                     }
@@ -116,8 +123,10 @@ jobs:
           classify_inline_comments: "false"
           # Read-only tools, the inline comment tool, a summary comment, and
           # replying to or resolving threads on this PR. The deny rules keep
-          # it from approving, requesting changes, merging or pushing; the
-          # last step below enforces the first two regardless.
+          # it from approving, requesting changes, merging or pushing, and
+          # from slipping another GraphQL mutation in beside
+          # resolveReviewThread. The last step below enforces "never approves
+          # or requests changes" regardless.
           claude_args: >-
             --allowedTools
             "mcp__github_inline_comment__create_inline_comment"
@@ -129,10 +138,7 @@ jobs:
             "Bash(gh pr comment ${{ github.event.pull_request.number }} *)"
             "Bash(gh issue view *)"
             "Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments/*/replies *)"
-            "Bash(gh api graphql *resolveReviewThread*)"
-            "Bash(git log *)"
-            "Bash(git diff *)"
-            "Bash(git show *)"
+            "Bash(gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: *}) { thread { isResolved } } }')"
             --disallowedTools
             "Edit"
             "Write"
@@ -145,6 +151,13 @@ jobs:
             "Bash(*addPullRequestReview*)"
             "Bash(*submitPullRequestReview*)"
             "Bash(*/reviews*)"
+            "Bash(*mergePullRequest*)"
+            "Bash(*AutoMerge*)"
+            "Bash(*closePullRequest*)"
+            "Bash(*updatePullRequest*)"
+            "Bash(*createCommitOnBranch*)"
+            "Bash(*Ref(*)"
+            "Bash(*Ref (*)"
             --append-system-prompt
             "You are an advisory reviewer. Never approve, request changes, merge, push or edit files. Only comment."
 
@@ -155,8 +168,6 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           ids=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate \
             --jq '.[] | select((.user.login == "claude[bot]")
@@ -165,10 +176,16 @@ jobs:
             echo "No approving or blocking Claude review."
             exit 0
           fi
+          failed=""
           for id in $ids; do
             gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
               -f event=DISMISS \
-              -f message="The Claude review is advisory only; a human approves." || true
+              -f message="The Claude review is advisory only; a human approves." \
+              || failed="$failed $id"
           done
-          echo "::error::Claude submitted an approving or blocking review ($ids). It was dismissed; check the run."
+          if [ -n "$failed" ]; then
+            echo "::error::Claude submitted an approving or blocking review ($ids). Dismissing failed for:$failed. Dismiss it by hand before merging."
+          else
+            echo "::error::Claude submitted an approving or blocking review ($ids). It was dismissed; check the run."
+          fi
           exit 1

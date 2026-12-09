@@ -42,7 +42,7 @@ The JSON above lists the threads you opened on this PR in earlier runs, with eve
 Reply in a thread with:
 `gh api repos/<REPO>/pulls/<PR>/comments/<databaseId of the thread's first comment>/replies -f body='...'`
 
-**Never open a new inline comment on a path and line that already has one of your threads**, resolved or not. If a resolved problem has come back, reply in its thread instead.
+**Never open a new inline comment on code that already has one of your threads**, resolved or not. If a resolved problem has come back, reply in its thread instead. Match threads to code by `path` and the code itself, not only by line number. When a push has moved the code, a thread is `isOutdated`, its `line` is null, and you have to find where its code (`diffHunk`, `originalLine`) is now.
 
 ## 4. Post
 
