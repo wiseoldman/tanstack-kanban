@@ -7,6 +7,7 @@ A kanban board with login, built with [TanStack Start](https://tanstack.com/star
 - Trunk-based: short-lived task branches, one PR each, merged into `main`.
 - Agents open and review pull requests. Only a human merges.
 - Tasks are GitHub issues. Claim one (`in-progress`) before starting, and stay within its Scope.
+- Ask `@claude` on an issue or PR to answer a question, or to implement a `ready-for-agent` issue; the rules are in [`docs/agents/claude-mention.md`](docs/agents/claude-mention.md).
 
 Agent instructions live in `CLAUDE.md`; agent skills and their setup are described in `docs/agents/skills.md`.
 
