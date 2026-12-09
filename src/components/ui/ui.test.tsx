@@ -1,6 +1,5 @@
-// No feature uses these shadcn components yet (#107 only sets them up), so
-// this proves each one renders and the Radix-backed ones open, before the
-// v1 tickets build on them.
+// Proves the shadcn components render and the Radix-backed ones open in
+// this setup, independently of any feature that uses them.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* From the shadcn devDependency (bundled at build time): the data-open,
+   data-closed, … variants the components use. Keep it installed. */
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
