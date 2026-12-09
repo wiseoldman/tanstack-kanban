@@ -6,6 +6,8 @@ import {
 	type LabelView,
 } from "#/features/labels/LabelChip";
 
+import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
+
 /** A Column as the preview shows it, with its Cards in order. */
 export interface PreviewColumn {
 	name: string;
@@ -48,17 +50,14 @@ export function BoardPreview({
 					</ul>
 				)}
 			</header>
-			<ol
-				aria-label="Columns"
-				className="flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-1 pb-4 md:px-8"
-			>
+			<ol aria-label="Columns" className={COLUMNS_CLASSES}>
 				{columns.map((column, index) => (
 					<li
 						// Template Columns have no ids, and the preview never reorders.
 						// biome-ignore lint/suspicious/noArrayIndexKey: see above
 						key={index}
 						aria-label={column.name}
-						className="flex min-h-32 w-64 shrink-0 list-none flex-col rounded-lg border bg-muted/50 md:w-72"
+						className={COLUMN_CLASSES}
 					>
 						<h2 className="p-2 px-3 font-semibold text-sm">{column.name}</h2>
 						<ol

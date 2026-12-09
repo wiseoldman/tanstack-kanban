@@ -52,6 +52,9 @@ describe("Creating a Board from a Template", () => {
 	it("copies Software Development's Columns and Labels", async () => {
 		const created = await fromTemplate("App", "software-development");
 
+		expect(created).toMatchObject({ name: "App", ownerId: ada });
+		expect(await listCards(db, ada, created.id)).toEqual([]);
+
 		const columns = await listColumns(db, ada, created.id);
 		expect(columns.map((column) => column.name)).toEqual([
 			"Backlog",

@@ -1,5 +1,5 @@
 import { CopyPlusIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { useId } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { BOARD_NAME_MAX_LENGTH } from "#/features/board/board-name";
+import { useBoardNameDialog } from "#/features/board/use-board-name-dialog";
 
 /**
  * The Use template button and its dialog: asks for the new Board's name and
@@ -27,35 +28,9 @@ export function UseTemplateDialog({
 	templateName: string;
 	onUse: (name: string) => Promise<void>;
 }) {
-	const [open, setOpen] = useState(false);
-	const [name, setName] = useState("");
-	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
+		useBoardNameDialog(onUse);
 	const nameId = useId();
-	const trimmed = name.trim();
-
-	function changeOpen(next: boolean) {
-		setOpen(next);
-		if (next) {
-			setName("");
-			setFailed(false);
-		}
-	}
-
-	async function submit(event: FormEvent) {
-		event.preventDefault();
-		if (!trimmed || busy) return;
-		setBusy(true);
-		setFailed(false);
-		try {
-			await onUse(trimmed);
-			setOpen(false);
-		} catch {
-			setFailed(true);
-		} finally {
-			setBusy(false);
-		}
-	}
 
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
@@ -89,7 +64,7 @@ export function UseTemplateDialog({
 						</p>
 					)}
 					<DialogFooter>
-						<Button type="submit" disabled={!trimmed || busy}>
+						<Button type="submit" disabled={!canSubmit}>
 							Create board
 						</Button>
 					</DialogFooter>

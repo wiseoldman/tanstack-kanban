@@ -39,6 +39,7 @@ import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 
@@ -264,10 +265,7 @@ export function ColumnList({
 			>
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
-				<ol
-					aria-label="Columns"
-					className="flex flex-1 items-start gap-4 overflow-x-auto px-4 pt-1 pb-4 md:px-8"
-				>
+				<ol aria-label="Columns" className={COLUMNS_CLASSES}>
 					{columns.map((column) => (
 						<ColumnPanel
 							key={column.id}
@@ -326,10 +324,7 @@ function ColumnPanel({
 			ref={setNodeRef}
 			aria-label={column.name}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
-			className={cn(
-				"flex min-h-32 w-64 shrink-0 list-none flex-col rounded-lg border bg-muted/50 md:w-72",
-				isDragging && "z-10 opacity-80 shadow-lg",
-			)}
+			className={cn(COLUMN_CLASSES, isDragging && "z-10 opacity-80 shadow-lg")}
 		>
 			<div className="flex items-center gap-1 p-2">
 				<button

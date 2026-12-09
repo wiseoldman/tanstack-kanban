@@ -20,10 +20,9 @@ export async function createBoardFromTemplate(
 	ownerId: string,
 	values: { name: string; templateId: string },
 ): Promise<Board | undefined> {
-	const name = boardName(values.name);
 	const template = findBuiltinTemplate(values.templateId);
 	if (!template) return undefined;
-	return copyContents(db, ownerId, { name }, template.contents);
+	return copyContents(db, ownerId, { name: values.name }, template.contents);
 }
 
 /**
@@ -96,12 +95,14 @@ export async function copyContents(
 	// in alongside their parents. Drizzle puts each insert in parentheses.
 	const ctes: SQLWrapper[] = [];
 	if (columns.length) {
-		ctes.push(sql`c as ${db.insert(boardColumn).values(columns)}`);
+		ctes.push(sql`copied_columns as ${db.insert(boardColumn).values(columns)}`);
 	}
-	if (labels.length) ctes.push(sql`l as ${db.insert(label).values(labels)}`);
-	if (cards.length) ctes.push(sql`k as ${db.insert(card).values(cards)}`);
+	if (labels.length)
+		ctes.push(sql`copied_labels as ${db.insert(label).values(labels)}`);
+	if (cards.length)
+		ctes.push(sql`copied_cards as ${db.insert(card).values(cards)}`);
 	if (links.length) {
-		ctes.push(sql`cl as ${db.insert(cardLabel).values(links)}`);
+		ctes.push(sql`copied_card_labels as ${db.insert(cardLabel).values(links)}`);
 	}
 	const insertBoard = db.insert(board).values({ id: boardId, name, ownerId });
 	await db.execute(

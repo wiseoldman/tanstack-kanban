@@ -1,5 +1,5 @@
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import { Switch } from "#/components/ui/switch";
 import { cn } from "#/lib/utils";
 
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
+import { useBoardNameDialog } from "./use-board-name-dialog";
 
 /** A Template the New dialog offers to start from. */
 export interface TemplateChoice {
@@ -41,41 +42,19 @@ export function NewBoardDialog({
 	onCreate: (name: string, templateId?: string) => Promise<void>;
 	templates?: ReadonlyArray<TemplateChoice>;
 }) {
-	const [open, setOpen] = useState(false);
-	const [name, setName] = useState("");
 	const [useTemplate, setUseTemplate] = useState(false);
 	const [templateId, setTemplateId] = useState(templates[0]?.id);
-	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const chosen = useTemplate ? templateId : undefined;
+	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
+		useBoardNameDialog(
+			(name) => (chosen ? onCreate(name, chosen) : onCreate(name)),
+			() => {
+				setUseTemplate(false);
+				setTemplateId(templates[0]?.id);
+			},
+		);
 	const nameId = useId();
 	const switchId = useId();
-	const trimmed = name.trim();
-	const chosen = useTemplate ? templateId : undefined;
-
-	function changeOpen(next: boolean) {
-		setOpen(next);
-		if (next) {
-			setName("");
-			setUseTemplate(false);
-			setTemplateId(templates[0]?.id);
-			setFailed(false);
-		}
-	}
-
-	async function submit(event: FormEvent) {
-		event.preventDefault();
-		if (!trimmed || busy) return;
-		setBusy(true);
-		setFailed(false);
-		try {
-			await (chosen ? onCreate(trimmed, chosen) : onCreate(trimmed));
-			setOpen(false);
-		} catch {
-			setFailed(true);
-		} finally {
-			setBusy(false);
-		}
-	}
 
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
@@ -150,7 +129,7 @@ export function NewBoardDialog({
 						</p>
 					)}
 					<DialogFooter>
-						<Button type="submit" disabled={!trimmed || busy}>
+						<Button type="submit" disabled={!canSubmit}>
 							Create
 						</Button>
 					</DialogFooter>
