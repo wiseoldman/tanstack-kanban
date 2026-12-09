@@ -6,14 +6,14 @@ How the pieces fit is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Agent i
 
 ## Prerequisites
 
-- Node 22+ and pnpm (the version is pinned in `package.json`).
+- Node 22.18+ (the dev scripts run `.ts` files directly) and pnpm (the version is pinned in `package.json`).
 - The [`gh` CLI](https://cli.github.com/), logged in (`gh auth login`).
 - On Windows, Git Bash, to run the setup wizard.
 
 For hosted setup you also need:
 
 - A GitHub account that owns your copy of this repo.
-- A [Neon](https://neon.tech) account and a [Vercel](https://vercel.com) account (the free Hobby plan).
+- A [Neon](https://neon.tech) account (Free plan) and a [Vercel](https://vercel.com) account (Hobby plan).
 - A Claude subscription, for the `@claude` and review workflows.
 
 ## Local setup
@@ -53,7 +53,7 @@ The wizard creates:
 
 - **Neon:** a `tanstack-kanban` project in Frankfurt with a `production` root branch and a `test` branch, plus an API key for GitHub Actions.
 - **Vercel:** a `kanban-staging` project (PR previews, and test as its production target) behind deployment protection, a `kanban` project for production, and a CLI token.
-- **GitHub:** `preview`, `test` and `production` environments with their secrets (`production` waits for your approval), rulesets for `main` and `v*` tags, the triage and `preview` labels, the Claude GitHub App and the `CLAUDE_CODE_OAUTH_TOKEN` secret.
+- **GitHub:** `preview`, `test` and `production` environments with their secrets (`production` waits for your approval), rulesets for `main` and `v*` tags, the triage, claim and `preview` labels, the Claude GitHub App and the `CLAUDE_CODE_OAUTH_TOKEN` secret, and (if you choose) Dependabot alerts and security updates.
 
 After that:
 
@@ -69,5 +69,5 @@ Why it is set up this way: [ADR 0003](docs/adr/0003-vercel-hobby-with-a-neon-bra
 
 - Trunk-based: short-lived task branches, one PR each, merged into `main`.
 - Agents open and review pull requests. Only a human merges.
-- Tasks are GitHub issues. Claim one (`in-progress`) before starting, and stay within its Scope.
+- Tasks are GitHub issues. Claim one with `/claim <issue>` (it adds `in-progress`) before starting, and stay within its Scope.
 - Ask `@claude` on an issue or PR to answer a question, or to implement a `ready-for-agent` issue; the rules are in [`docs/agents/claude-mention.md`](docs/agents/claude-mention.md).
