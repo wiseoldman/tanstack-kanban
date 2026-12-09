@@ -371,6 +371,10 @@ say "Checking the tools this wizard drives."
 for tool in gh curl node; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
+# The Neon stages run scripts/neon-branch.ts; with no arguments it prints its
+# usage and exits 2, unless this Node can't run TypeScript (before 22.18).
+rc=0; node scripts/neon-branch.ts >/dev/null 2>&1 || rc=$?
+(( rc == 2 )) || die "node $(node --version) can't run scripts/neon-branch.ts; install Node 22.18 or later"
 gh auth status >/dev/null 2>&1 || die "gh is not logged in: run 'gh auth login' first"
 [[ -n "$REPO" ]] || REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) \
   || die "gh can't tell which repo this is; set REPO=owner/name and re-run"
@@ -448,14 +452,14 @@ else
   neon create test --parent production >/dev/null
   ok "created test"
 fi
-mapfile -t extras < <(jget 'j.filter(b => !b.default && b.name !== "test" && !b.name.startsWith("preview/")).map(b => b.name).join("\n")' <<<"$branches")
-for extra in "${extras[@]}"; do
+extras=$(jget 'j.filter(b => !b.default && b.name !== "test" && !b.name.startsWith("preview/")).map(b => b.name).join("\n")' <<<"$branches")
+# Read the names on fd 3, so confirm still reads the human's answer on stdin.
+while IFS= read -r extra <&3; do
   [[ -n "$extra" ]] || continue
   if confirm "Branch '$extra' isn't in the plan and takes 1 of Neon Free's 10 branches. Delete it?"; then
-    neon delete "$extra" >/dev/null
-    ok "deleted $extra"
+    neon delete "$extra"   # prints what it did, or why it failed
   fi
-done
+done 3<<<"$extras"
 pause
 
 stage "Neon: connection strings"

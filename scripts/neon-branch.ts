@@ -14,8 +14,9 @@
  *   node scripts/neon-branch.ts delete <branch>
  *     Deletes <branch>; succeeds if there is none.
  *
- * A failure of these fails the step with an `::error::`. For the wizard,
- * which reads stdout and gets any failure on stderr:
+ * A failure of these fails the step with an `::error::` on stdout. The wizard
+ * also deletes with `delete`, and has its own commands, which print their
+ * result on stdout and any failure on stderr:
  *
  *   region                              the project's region, e.g. aws-eu-central-1
  *   list                                JSON [{ id, name, default }], default marking the root
@@ -143,6 +144,38 @@ export function neonClient(options: NeonClientOptions) {
 		}));
 	}
 
+	/** The branch named `name` among `branches`; throws if there is none. */
+	function named(branches: Branch[], name: string): Branch {
+		const branch = branches.find((b) => b.name === name);
+		if (!branch) throw new Error(`Neon branch '${name}' not found`);
+		return branch;
+	}
+
+	/**
+	 * The pooled URI, as the app uses at runtime, and the direct one, for
+	 * migrations. The project has one database, inherited from test.
+	 */
+	async function connectionUris(branchId: string): Promise<ConnectionUris> {
+		const { databases } = await call<{
+			databases: { name: string; owner_name: string }[];
+		}>("GET", `/branches/${branchId}/databases`);
+		const database = databases[0];
+		if (!database) throw new Error(`Neon branch ${branchId} has no database`);
+		const query = new URLSearchParams({
+			branch_id: branchId,
+			database_name: database.name,
+			role_name: database.owner_name,
+		});
+		const uri = async (pooled: boolean) => {
+			const { uri } = await call<{ uri: string }>(
+				"GET",
+				`/connection_uri?${query}&pooled=${pooled}`,
+			);
+			return uri;
+		};
+		return { pooled: await uri(true), direct: await uri(false) };
+	}
+
 	/**
 	 * Creates `name` from the branch named `parent` among `branches`, with a
 	 * read-write compute, expiring at `expiresAt` if given. Returns its id.
@@ -155,8 +188,7 @@ export function neonClient(options: NeonClientOptions) {
 			expiresAt,
 		}: { name: string; parent: string; expiresAt?: string },
 	): Promise<string> {
-		const parentBranch = branches.find((b) => b.name === parent);
-		if (!parentBranch) throw new Error(`Neon branch '${parent}' not found`);
+		const parentBranch = named(branches, parent);
 		const { branch } = await call<{ branch: { id: string } }>(
 			"POST",
 			"/branches",
@@ -216,34 +248,15 @@ export function neonClient(options: NeonClientOptions) {
 
 		/** Renames the branch named `from` to `to`. */
 		async renameBranch(from: string, to: string): Promise<void> {
-			const branch = (await listBranches()).find((b) => b.name === from);
-			if (!branch) throw new Error(`Neon branch '${from}' not found`);
-			await call("PATCH", `/branches/${branch.id}`, { branch: { name: to } });
+			const { id } = named(await listBranches(), from);
+			await call("PATCH", `/branches/${id}`, { branch: { name: to } });
 		},
 
-		/**
-		 * The pooled URI, as the app uses at runtime, and the direct one, for
-		 * migrations. The project has one database, inherited from test.
-		 */
-		async connectionUris(branchId: string): Promise<ConnectionUris> {
-			const { databases } = await call<{
-				databases: { name: string; owner_name: string }[];
-			}>("GET", `/branches/${branchId}/databases`);
-			const database = databases[0];
-			if (!database) throw new Error(`Neon branch ${branchId} has no database`);
-			const query = new URLSearchParams({
-				branch_id: branchId,
-				database_name: database.name,
-				role_name: database.owner_name,
-			});
-			const uri = async (pooled: boolean) => {
-				const { uri } = await call<{ uri: string }>(
-					"GET",
-					`/connection_uri?${query}&pooled=${pooled}`,
-				);
-				return uri;
-			};
-			return { pooled: await uri(true), direct: await uri(false) };
+		connectionUris,
+
+		/** `connectionUris` of the branch named `name`. */
+		async connectionUrisOf(name: string): Promise<ConnectionUris> {
+			return connectionUris(named(await listBranches(), name).id);
 		},
 
 		/** Deletes the branch named `name`; `deleted` is its id, or null if there was none. */
@@ -412,12 +425,9 @@ async function wizardCommand(
 				await neon.renameBranch(name, newName);
 				console.log(`Renamed Neon branch ${name} to ${newName}.`);
 				break;
-			case "uris": {
-				const branch = (await neon.listBranches()).find((b) => b.name === name);
-				if (!branch) throw new Error(`Neon branch '${name}' not found`);
-				console.log(JSON.stringify(await neon.connectionUris(branch.id)));
+			case "uris":
+				console.log(JSON.stringify(await neon.connectionUrisOf(name)));
 				break;
-			}
 		}
 		return 0;
 	} catch (error) {

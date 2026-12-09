@@ -254,6 +254,27 @@ describe("connectionUris", () => {
 	});
 });
 
+describe("connectionUrisOf", () => {
+	test("returns the URIs of the branch with that name", async () => {
+		const neon = fakeNeon([{ id: "br-prod", name: "production" }]);
+
+		expect(await client(neon.fetch).connectionUrisOf("production")).toEqual({
+			pooled:
+				"postgresql://kanban_owner:pw@br-prod-pooler.neon.tech/kanban%20db",
+			direct:
+				"postgresql://kanban_owner:pw@br-prod-direct.neon.tech/kanban%20db",
+		});
+	});
+
+	test("refuses when no branch has that name", async () => {
+		const neon = fakeNeon();
+
+		await expect(
+			client(neon.fetch).connectionUrisOf("production"),
+		).rejects.toThrow("Neon branch 'production' not found");
+	});
+});
+
 describe("deleteBranch", () => {
 	test("deletes the branch with that name", async () => {
 		const neon = fakeNeon([
