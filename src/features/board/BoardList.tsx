@@ -16,7 +16,7 @@ export function BoardList({
 	onCreate: (name: string) => Promise<void>;
 }) {
 	return (
-		<main className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
+		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
 			<div className="flex items-center justify-between gap-4">
 				<h1 className="font-bold text-3xl tracking-tight md:text-4xl">
 					TanStack Kanban
@@ -40,6 +40,6 @@ export function BoardList({
 					))}
 				</ul>
 			)}
-		</main>
+		</div>
 	);
 }
