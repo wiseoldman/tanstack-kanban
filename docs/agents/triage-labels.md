@@ -20,7 +20,7 @@ These sit alongside the triage roles. They are not triage states, so `/triage` l
 
 | Label            | Meaning                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `in-progress`    | Claimed: an agent or human is working on it. Add it (and assign yourself) before you start, remove it when the PR merges or the claim is dropped. |
+| `in-progress`    | Claimed: an agent or human is working on it. Claim with `/claim <n>` (see below), which adds it and assigns you. Remove it when the PR merges or the claim is dropped. |
 | `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. Follows the expand/contract rule below. |
 
 ### `touches-schema` work: expand, then contract
@@ -35,4 +35,8 @@ Every deploy migrates its own Neon branch just before the new code goes live, an
 
 A `touches-schema` issue says which side it is (expand or contract) in its acceptance criteria, and a contract issue names the earlier release that stopped using what it drops.
 
-A ticket is claimable when it is `ready-for-agent` (or `ready-for-human`), not `in-progress`, and has no open blockers.
+## Claiming a ticket
+
+Claim with `/claim <n>` before you start. It checks the ready label, assignee, open blockers, the one-`touches-schema`-at-a-time rule and Scope overlap with other claimed issues and open PRs, then assigns you and adds `in-progress`. The full list of refusals is in `.claude/skills/claim/SKILL.md`.
+
+If `/claim` refuses, it prints why and claims nothing: leave that ticket as it is and pick another one.
