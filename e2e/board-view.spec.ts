@@ -46,6 +46,21 @@ async function addColumns(page: Page, names: string[]) {
 	await input.press("Escape");
 }
 
+/**
+ * Presses an arrow key during a keyboard drag, once the page has painted.
+ * dnd-kit measures the Columns in the frames after a pick-up or a move, and
+ * ignores an arrow that comes before: a person is never that quick.
+ */
+async function arrow(page: Page, key: "ArrowLeft" | "ArrowRight") {
+	await page.evaluate(
+		() =>
+			new Promise((painted) =>
+				requestAnimationFrame(() => requestAnimationFrame(painted)),
+			),
+	);
+	await page.keyboard.press(key);
+}
+
 test("renames the Board by clicking its name, and deletes it after confirming", async ({
 	page,
 }) => {
@@ -149,15 +164,73 @@ test("reorders Columns with the keyboard, and the order stays after a reload", a
 	// Picking up is at once "over" its own place, which replaces the
 	// pick-up announcement.
 	await announced("Column To do is over position 1 of 3.");
-	await page.keyboard.press("ArrowRight");
+	await arrow(page, "ArrowRight");
 	await announced("Column To do is over position 2 of 3.");
-	await page.keyboard.press("ArrowRight");
+	await arrow(page, "ArrowRight");
 	await announced("Column To do is over position 3 of 3.");
 	await page.keyboard.press("Space");
 
 	await expect(columnNames(page)).toHaveText(["Doing", "Done", "To do"]);
 	await page.reload();
 	await expect(columnNames(page)).toHaveText(["Doing", "Done", "To do"]);
+});
+
+test("a dropped Column stays where it was dropped while the move saves", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "dragging is for tablets and up");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing", "Done"]);
+
+	// Record every order the page commits to the DOM, however briefly.
+	await page.evaluate(() => {
+		const list = document.querySelector('[aria-label="Columns"]');
+		const orders: string[] = [];
+		const record = () => {
+			const order = [...(list?.querySelectorAll("h2") ?? [])]
+				.map((h) => h.textContent)
+				.join(",");
+			if (orders.at(-1) !== order) orders.push(order);
+		};
+		record();
+		new MutationObserver(record).observe(list as Node, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+		});
+		(window as unknown as { orders: string[] }).orders = orders;
+	});
+	// A slow save, so anything shown while it is under way is seen.
+	await page.route("**/_serverFn/**", async (route) => {
+		if (route.request().method() === "POST") {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
+		await route.continue();
+	});
+
+	await page.getByRole("button", { name: "Move column To do" }).focus();
+	await page.keyboard.press("Space");
+	await expect(
+		page.getByText("Column To do is over position 1 of 3.", { exact: true }),
+	).toBeAttached();
+	await arrow(page, "ArrowRight");
+	await expect(
+		page.getByText("Column To do is over position 2 of 3.", { exact: true }),
+	).toBeAttached();
+	const saved = page.waitForResponse(
+		(response) =>
+			response.url().includes("/_serverFn/") &&
+			response.request().method() === "POST",
+	);
+	await page.keyboard.press("Space");
+	await saved;
+	await page.waitForLoadState("networkidle");
+
+	const orders = await page.evaluate(
+		() => (window as unknown as { orders: string[] }).orders,
+	);
+	expect(orders).toEqual(["To do,Doing,Done", "Doing,To do,Done"]);
 });
 
 test("on a phone, Columns scroll sideways", async ({ page, isMobile }) => {

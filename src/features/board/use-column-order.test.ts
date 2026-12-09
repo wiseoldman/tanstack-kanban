@@ -143,6 +143,23 @@ describe("useColumnOrder", () => {
 		expect(names(result.current.columns)).toEqual(["A", "B", "C"]);
 	});
 
+	it("keeps showing the move until the saved order arrives, even when that is after the save", async () => {
+		// The route's reload can resolve a render before the reloaded Columns
+		// reach the page: the old order must not flash back in between.
+		const { result, rerender } = renderHook(
+			({ current }) =>
+				useColumnOrder(current, () => Promise.resolve(), vi.fn()),
+			{ initialProps: { current: columns } },
+		);
+
+		await act(() => result.current.move("C", 0));
+		expect(names(result.current.columns)).toEqual(["C", "A", "B"]);
+
+		const saved = ["C", "A", "B"].map((name) => ({ id: name, name }));
+		rerender({ current: saved });
+		expect(result.current.columns).toEqual(saved);
+	});
+
 	it("ignores a move to where the Column already is", async () => {
 		const persist = vi.fn(() => Promise.resolve());
 		const { result } = renderHook(() =>
