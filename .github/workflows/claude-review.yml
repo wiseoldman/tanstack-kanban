@@ -34,7 +34,11 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The job's time limit. Claude's own step has 13 of the 15 minutes; the
+    # steps before it take seconds, so the steps after it still have about
+    # two minutes to post a note. Limits and tuning:
+    # docs/agents/claude-mention.md.
+    timeout-minutes: 15
     # A newer push to the PR cancels the review still in progress. Inline
     # comments are posted as they are written, so a cancelled run's comments
     # stay, and the next run sees them as existing threads.
@@ -42,8 +46,8 @@ jobs:
       group: claude-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     # This is GitHub's own token. Only the steps before and after Claude use
-    # it: to read existing review threads, and to dismiss a review Claude
-    # must not have submitted. Claude posts with the Claude GitHub App's
+    # it: to read existing review threads, to note a review that stopped
+    # early, and to dismiss a review Claude must not have submitted. Claude posts with the Claude GitHub App's
     # token, which the action asks for itself.
     permissions:
       contents: read
@@ -54,6 +58,11 @@ jobs:
     env:
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
+      # The turn limit: the repo variable CLAUDE_REVIEW_MAX_TURNS if set,
+      # else 15. A variable, and not only this file, because the action
+      # skips itself on a PR that changes this file, so a changed limit
+      # can't be tried out in a PR.
+      MAX_TURNS: ${{ vars.CLAUDE_REVIEW_MAX_TURNS || 15 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -112,6 +121,9 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: anthropics/claude-code-action@v1
+        id: claude
+        # Fails the step, instead of cancelling the job, when time runs out.
+        timeout-minutes: 13
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: ${{ steps.prompt.outputs.prompt }}
@@ -127,7 +139,9 @@ jobs:
           # from slipping another GraphQL mutation in beside
           # resolveReviewThread. The last step below enforces "never approves
           # or requests changes" regardless.
+          # --max-turns is the turn limit, MAX_TURNS in the job's env.
           claude_args: >-
+            --max-turns ${{ env.MAX_TURNS }}
             --allowedTools
             "mcp__github_inline_comment__create_inline_comment"
             "Read"
@@ -160,6 +174,27 @@ jobs:
             "Bash(*Ref (*)"
             --append-system-prompt
             "You are an advisory reviewer. Never approve, request changes, merge, push or edit files. Only comment."
+
+      # A review that stopped early says so on the PR, since the comments it
+      # did post look like a whole review. Not on cancellation: a newer push
+      # cancels on purpose, and its own run reviews again.
+      - name: Note an unfinished review
+        if: failure() && steps.claude.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          subtype=""
+          if [ -n "$EXECUTION_FILE" ] && [ -f "$EXECUTION_FILE" ]; then
+            subtype=$(jq -r '[.[] | select(.type == "result")] | last | .subtype // ""' "$EXECUTION_FILE" || true)
+          fi
+          case "$subtype" in
+            error_max_turns) why="it reached its limit of $MAX_TURNS turns" ;;
+            "") why="it ran out of time or stopped before finishing" ;;
+            *) why="it failed ($subtype)" ;;
+          esac
+          gh pr comment "$PR" --repo "$REPO" --body "The Claude review stopped early: $why. Comments above may cover only part of the PR. Push again to re-review, or see [the run]($RUN_URL)."
 
       # The guarantee behind "never approves": whatever happened above, even
       # on failure or cancellation, a Claude review that approves or requests
