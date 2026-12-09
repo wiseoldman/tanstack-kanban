@@ -1,7 +1,7 @@
 // `/verify`'s server: builds the app and serves the production build on this
 // worktree's own e2e port, detached, so the browser check can run against it.
 //
-//   node .claude/skills/verify/server.ts start   # migrate, build, serve; prints the URL
+//   node .claude/skills/verify/server.ts start   # seed, build, serve; prints the URL
 //   node .claude/skills/verify/server.ts stop    # stops the server start left running
 //
 // State lives in .verify/ (gitignored): server.pid, server.log, screenshots.
@@ -117,7 +117,9 @@ async function start(): Promise<void> {
 		);
 	}
 
-	pnpm(["db:migrate"]);
+	// The database e2e gets: `pnpm db:seed` migrates, then seeds, through
+	// scripts/prepare-db.ts, so the browser check sees the seeded Boards.
+	pnpm(["db:seed"]);
 	pnpm(["build"]);
 
 	// vite.config.ts serves preview on e2ePort with strictPort, so a clash

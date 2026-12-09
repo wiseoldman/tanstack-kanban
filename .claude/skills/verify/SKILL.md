@@ -17,7 +17,7 @@ Run `pnpm check`. On failure, stop here: steps 2–3 are skipped, go to step 4's
 node .claude/skills/verify/server.ts start
 ```
 
-It migrates its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it), builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port) and go to step 4.
+It prepares its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it) with `pnpm db:seed`, as `pnpm test:e2e` does, so `/` lists the seeded Boards. Then it builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port) and go to step 4.
 
 ## 3. Browser check
 
