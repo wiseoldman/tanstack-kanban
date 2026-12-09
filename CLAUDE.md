@@ -42,6 +42,8 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 
 ## Working rules
 
+Unsure of the next step in a task, from ticket to production: `docs/agentic-workflow.md`.
+
 - One task = one GitHub issue = one short-lived branch (ideally in its own worktree) = one PR into `main`.
 - Branch names are `<prefix>/<kebab-case-description>`, prefix `feature/`, `fix/`, `hotfix/` or `chore/`. Releases are `vX.Y.Z` tags, so there is no `release/`. Bot branches (`dependabot/`, `claude/`) are exempt. CI checks every PR with `scripts/branch-name.ts`; details in ADR 0002.
 - Claim before you start with `/claim <issue>` (it assigns you, adds `in-progress`, and then you rename a `worktree-…` branch to the rule above), and stay inside the issue's Scope. If it refuses, don't start that issue: pick another. Never pass `--force` unless the human asks for it.
