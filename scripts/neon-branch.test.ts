@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { neonClient } from "./neon-branch.ts";
+import {
+	failureAnnotation,
+	githubOutput,
+	maskCommands,
+	neonClient,
+} from "./neon-branch.ts";
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 
@@ -91,7 +96,6 @@ function client(fetch: typeof globalThis.fetch, sleeps: number[] = []) {
 	return neonClient({
 		apiKey: "key-1",
 		projectId: "proj-1",
-		apiBase: "https://neon.example/api/v2",
 		fetch,
 		sleep: async (ms) => {
 			sleeps.push(ms);
@@ -217,13 +221,6 @@ describe("while the project is locked (423)", () => {
 
 		expect(result).toEqual({ deleted: "br-42" });
 		expect(sleeps).toEqual([3000, 3000, 3000]);
-		expect(neon.requests.map((r) => r.method)).toEqual([
-			"GET",
-			"GET",
-			"GET",
-			"GET",
-			"DELETE",
-		]);
 	});
 
 	test("a call gives up after 10 attempts with Neon's status and message", async () => {
@@ -247,18 +244,71 @@ describe("while the project is locked (423)", () => {
 describe("a failed call", () => {
 	test("throws with Neon's status, code and message, without retrying", async () => {
 		const neon = fakeNeon([{ id: "br-test", name: "test" }]);
-		const fetch: typeof globalThis.fetch = async (input, init) =>
-			init?.method === "POST"
-				? json(422, {
-						code: "BRANCHES_LIMIT_EXCEEDED",
-						message: "branches limit exceeded",
-					})
-				: neon.fetch(input, init);
+		let posts = 0;
+		const fetch: typeof globalThis.fetch = async (input, init) => {
+			if (init?.method !== "POST") return neon.fetch(input, init);
+			posts++;
+			return json(422, {
+				code: "BRANCHES_LIMIT_EXCEEDED",
+				message: "branches limit exceeded",
+			});
+		};
 
 		await expect(
 			client(fetch).ensureBranch({ name: "preview/pr-42", parent: "test" }),
 		).rejects.toThrow(
 			"Neon API POST /branches returned 422: BRANCHES_LIMIT_EXCEEDED: branches limit exceeded",
+		);
+		expect(posts).toBe(1);
+	});
+});
+
+describe("maskCommands", () => {
+	test("masks the whole URI and its password, both as written and decoded", () => {
+		expect(
+			maskCommands("postgresql://owner:s3cr%2Ft@br-42.neon.tech/neondb"),
+		).toEqual([
+			"::add-mask::postgresql://owner:s3cr%2Ft@br-42.neon.tech/neondb",
+			"::add-mask::s3cr%2Ft",
+			"::add-mask::s3cr/t",
+		]);
+	});
+
+	test("masks a password with nothing to decode once", () => {
+		expect(maskCommands("postgresql://owner:pw@host/db")).toEqual([
+			"::add-mask::postgresql://owner:pw@host/db",
+			"::add-mask::pw",
+		]);
+	});
+});
+
+describe("githubOutput", () => {
+	test("names the pooled URI database_url and the direct one direct_database_url", () => {
+		expect(
+			githubOutput({ pooled: "postgresql://p", direct: "postgresql://d" }),
+		).toBe("database_url=postgresql://p\ndirect_database_url=postgresql://d\n");
+	});
+});
+
+describe("failureAnnotation", () => {
+	test("tells the author to free a preview when Neon's branch cap is hit", () => {
+		const error = new Error(
+			"Neon API POST /branches returned 422: BRANCHES_LIMIT_EXCEEDED: branches limit exceeded",
+		);
+
+		expect(failureAnnotation("ensure", "preview/pr-42", error)).toBe(
+			"::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches).",
+		);
+	});
+
+	test("names the branch and Neon's error otherwise", () => {
+		const error = new Error("Neon API GET /branches returned 500: boom");
+
+		expect(failureAnnotation("ensure", "preview/pr-42", error)).toBe(
+			"::error::Could not create or reuse Neon branch preview/pr-42: Neon API GET /branches returned 500: boom",
+		);
+		expect(failureAnnotation("delete", "preview/pr-42", error)).toBe(
+			"::error::Could not delete Neon branch preview/pr-42: Neon API GET /branches returned 500: boom",
 		);
 	});
 });

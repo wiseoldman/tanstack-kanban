@@ -11,17 +11,17 @@
  *   node scripts/neon-branch.ts delete <branch>
  *     Deletes <branch>; succeeds if there is none.
  *
- * Reads NEON_API_KEY and NEON_PROJECT_ID (and NEON_API, to point elsewhere).
- * Every call retries while the project is locked (423).
+ * Reads NEON_API_KEY and NEON_PROJECT_ID. Every call retries while the
+ * project is locked (423). A failure fails the step with an `::error::`.
  *
  * The cleanup job runs it without `pnpm install`, so it imports only Node
- * built-ins, like branch-name.ts (ADR 0002).
+ * built-ins, like branch-name.ts.
  */
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const DEFAULT_API = "https://console.neon.tech/api/v2";
+const NEON_API = "https://console.neon.tech/api/v2";
 const EXPIRES_IN_DAYS = 7;
 /** A locked project (423) is retried this many times in all, this far apart. */
 const LOCKED_ATTEMPTS = 10;
@@ -57,7 +57,6 @@ function describe(body: string): string {
 export interface NeonClientOptions {
 	apiKey: string;
 	projectId: string;
-	apiBase?: string;
 	fetch?: typeof globalThis.fetch;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => Date;
@@ -68,14 +67,26 @@ interface Branch {
 	name: string;
 }
 
+/** A preview's branch after `ensureBranch`: `created` is false if it was reused. */
+export interface EnsuredBranch {
+	id: string;
+	created: boolean;
+}
+
+export interface ConnectionUris {
+	/** Through Neon's pooler, as the app uses at runtime. */
+	pooled: string;
+	/** Straight to the compute, for migrations. */
+	direct: string;
+}
+
 export function neonClient(options: NeonClientOptions) {
-	const apiBase = options.apiBase ?? DEFAULT_API;
 	const fetch = options.fetch ?? globalThis.fetch;
 	const now = options.now ?? (() => new Date());
 	const sleep =
 		options.sleep ??
 		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-	const projectUrl = `${apiBase}/projects/${encodeURIComponent(options.projectId)}`;
+	const projectUrl = `${NEON_API}/projects/${encodeURIComponent(options.projectId)}`;
 
 	/**
 	 * Calls the Neon API and returns the response body. Retries while the
@@ -115,7 +126,13 @@ export function neonClient(options: NeonClientOptions) {
 	}
 
 	return {
-		async ensureBranch({ name, parent }: { name: string; parent: string }) {
+		async ensureBranch({
+			name,
+			parent,
+		}: {
+			name: string;
+			parent: string;
+		}): Promise<EnsuredBranch> {
 			const expiresAt = expiryFrom(now());
 			const branches = await listBranches();
 			const existing = branches.find((b) => b.name === name);
@@ -138,7 +155,7 @@ export function neonClient(options: NeonClientOptions) {
 		 * The pooled URI, as the app uses at runtime, and the direct one, for
 		 * migrations. The project has one database, inherited from test.
 		 */
-		async connectionUris(branchId: string) {
+		async connectionUris(branchId: string): Promise<ConnectionUris> {
 			const { databases } = await call<{
 				databases: { name: string; owner_name: string }[];
 			}>("GET", `/branches/${branchId}/databases`);
@@ -189,18 +206,38 @@ function expiryFrom(date: Date): string {
 const BRANCH_LIMIT = /branch(es)?[ _]*limit|limit.*branch/i;
 
 /**
- * Hides a connection URI, and its password on its own, from the rest of the
- * job's log. GitHub keeps `::add-mask::` lines themselves out of the log.
+ * The workflow commands that hide a connection URI, and its password on its
+ * own (as written and decoded), from the rest of the job's log. GitHub keeps
+ * `::add-mask::` lines themselves out of the log.
  */
-function mask(uri: string): void {
-	console.log(`::add-mask::${uri}`);
+export function maskCommands(uri: string): string[] {
+	const secrets = [uri];
 	const password = new URL(uri).password;
-	if (password) {
-		console.log(`::add-mask::${password}`);
-		const decoded = decodeURIComponent(password);
-		if (decoded !== password) console.log(`::add-mask::${decoded}`);
-	}
+	if (password) secrets.push(password, decodeURIComponent(password));
+	return [...new Set(secrets)].map((secret) => `::add-mask::${secret}`);
 }
+
+/** The `$GITHUB_OUTPUT` lines the deploy job's later steps read. */
+export function githubOutput(uris: ConnectionUris): string {
+	return `database_url=${uris.pooled}\ndirect_database_url=${uris.direct}\n`;
+}
+
+/** The `::error::` annotation for a failed `ensure` or `delete`. */
+export function failureAnnotation(
+	command: "ensure" | "delete",
+	name: string,
+	error: unknown,
+): string {
+	const message = error instanceof Error ? error.message : String(error);
+	if (command === "ensure" && BRANCH_LIMIT.test(message)) {
+		return "::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches).";
+	}
+	const action = command === "ensure" ? "create or reuse" : "delete";
+	return `::error::Could not ${action} Neon branch ${name}: ${message}`;
+}
+
+const USAGE =
+	"Usage: node scripts/neon-branch.ts ensure <branch> --parent <parent> | delete <branch>";
 
 async function main(argv: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({
@@ -209,73 +246,55 @@ async function main(argv: string[]): Promise<number> {
 		options: { parent: { type: "string" } },
 	});
 	const [command, name] = positionals;
-	const { NEON_API_KEY, NEON_PROJECT_ID, NEON_API, GITHUB_OUTPUT } =
-		process.env;
-	const usage =
-		"Usage: node scripts/neon-branch.ts ensure <branch> --parent <parent> | delete <branch>";
-	if (!name || positionals.length !== 2) {
-		console.error(usage);
+	const { NEON_API_KEY, NEON_PROJECT_ID, GITHUB_OUTPUT } = process.env;
+	if (
+		positionals.length !== 2 ||
+		!(command === "delete" || (command === "ensure" && values.parent))
+	) {
+		console.error(USAGE);
 		return 2;
 	}
 	if (!NEON_API_KEY || !NEON_PROJECT_ID) {
 		console.error("NEON_API_KEY and NEON_PROJECT_ID must be set.");
 		return 2;
 	}
-	const neon = neonClient({
-		apiKey: NEON_API_KEY,
-		projectId: NEON_PROJECT_ID,
-		apiBase: NEON_API || undefined,
-	});
-
-	if (command === "delete") {
-		const { deleted } = await neon.deleteBranch(name);
-		console.log(
-			deleted
-				? `Deleted Neon branch ${name} (${deleted}).`
-				: `No Neon branch ${name} (never created, or already expired).`,
-		);
-		return 0;
+	if (command === "ensure" && !GITHUB_OUTPUT) {
+		console.error("GITHUB_OUTPUT must be set: the URIs are written there.");
+		return 2;
 	}
+	const neon = neonClient({ apiKey: NEON_API_KEY, projectId: NEON_PROJECT_ID });
 
-	if (command === "ensure" && values.parent) {
-		if (!GITHUB_OUTPUT) {
-			console.error("GITHUB_OUTPUT must be set: the URIs are written there.");
-			return 2;
+	try {
+		if (command === "delete") {
+			const { deleted } = await neon.deleteBranch(name);
+			console.log(
+				deleted
+					? `Deleted Neon branch ${name} (${deleted}).`
+					: `No Neon branch ${name} (never created, or already expired).`,
+			);
+			return 0;
 		}
-		let branch: { id: string; created: boolean };
-		try {
-			branch = await neon.ensureBranch({ name, parent: values.parent });
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			if (BRANCH_LIMIT.test(message)) {
-				console.error(message);
-				console.log(
-					"::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches).",
-				);
-			} else {
-				console.log(
-					`::error::Could not create or reuse Neon branch ${name}: ${message}`,
-				);
-			}
-			return 1;
-		}
+
+		const parent = values.parent as string;
+		const branch = await neon.ensureBranch({ name, parent });
 		console.log(
 			branch.created
-				? `Created Neon branch ${name} (${branch.id}) from ${values.parent}.`
+				? `Created Neon branch ${name} (${branch.id}) from ${parent}.`
 				: `Reusing Neon branch ${name} (${branch.id}).`,
 		);
-		const { pooled, direct } = await neon.connectionUris(branch.id);
-		mask(pooled);
-		mask(direct);
-		appendFileSync(
-			GITHUB_OUTPUT,
-			`database_url=${pooled}\ndirect_database_url=${direct}\n`,
-		);
+		const uris = await neon.connectionUris(branch.id);
+		for (const line of [
+			...maskCommands(uris.pooled),
+			...maskCommands(uris.direct),
+		]) {
+			console.log(line);
+		}
+		appendFileSync(GITHUB_OUTPUT as string, githubOutput(uris));
 		return 0;
+	} catch (error) {
+		console.log(failureAnnotation(command, name, error));
+		return 1;
 	}
-
-	console.error(usage);
-	return 2;
 }
 
 if (

@@ -159,6 +159,19 @@ jobs:
           sparse-checkout: scripts/neon-branch.ts
           sparse-checkout-cone-mode: false
 
+      # A PR branched before the script existed still gets this job (the
+      # workflow comes from the merge with the base), so it takes the base
+      # branch's copy of the script instead.
+      - name: Take the base branch's script if the PR predates it
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ ! -f scripts/neon-branch.ts ]; then
+            git fetch --depth=1 origin "$BASE_REF"
+            mkdir -p scripts
+            git show FETCH_HEAD:scripts/neon-branch.ts >scripts/neon-branch.ts
+          fi
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26
