@@ -1,19 +1,22 @@
 import { Link } from "@tanstack/react-router";
 
-import { NewBoardDialog } from "./NewBoardDialog";
+import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
 import { NoBoards } from "./NoBoards";
 import type { Board } from "./schema";
 
 /**
  * `/`: the User's Boards in the order given, each linking to its page, with
- * New to create one. With none, it says so and points to New.
+ * New to create one, blank or from one of `templates`. With none, it says
+ * so and points to New.
  */
 export function BoardList({
 	boards,
 	onCreate,
+	templates,
 }: {
 	boards: ReadonlyArray<Pick<Board, "id" | "name">>;
-	onCreate: (name: string) => Promise<void>;
+	onCreate: (name: string, templateId?: string) => Promise<void>;
+	templates?: ReadonlyArray<TemplateChoice>;
 }) {
 	return (
 		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
@@ -21,7 +24,7 @@ export function BoardList({
 				<h1 className="font-bold text-3xl tracking-tight md:text-4xl">
 					TanStack Kanban
 				</h1>
-				<NewBoardDialog onCreate={onCreate} />
+				<NewBoardDialog onCreate={onCreate} templates={templates} />
 			</div>
 			{boards.length === 0 ? (
 				<NoBoards />
