@@ -14,7 +14,6 @@ permissions:
   contents: read
 
 env:
-  NEON_API: https://console.neon.tech/api/v2
   NEON_BRANCH: preview/pr-${{ github.event.pull_request.number }}
   NEON_PARENT_BRANCH: test
   # Hidden marker that finds this workflow's comment so later runs update it.
@@ -68,79 +67,16 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Creates or reuses the branch, moves its expiry to 7 days from now (so
+      # an active preview keeps its database and an abandoned one goes away)
+      # and writes its masked pooled and direct connection URIs to this
+      # step's outputs: pooled for the app at runtime, direct for migrations.
       - name: Create or reuse the Neon branch
         id: neon
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
-        run: |
-          # neon METHOD PATH [JSON]: calls the Neon API, prints the response
-          # body and fails on an error status. Retries while the project is
-          # locked by another running operation (423).
-          neon() {
-            local attempt status
-            for attempt in 1 2 3 4 5 6 7 8 9 10; do
-              status=$(curl -sS -o response.json -w '%{http_code}' \
-                -X "$1" "$NEON_API/projects/$NEON_PROJECT_ID$2" \
-                -H "Authorization: Bearer $NEON_API_KEY" \
-                -H 'Accept: application/json' \
-                -H 'Content-Type: application/json' \
-                ${3:+--data "$3"})
-              if [ "$status" != 423 ]; then break; fi
-              sleep 3
-            done
-            if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
-              echo "Neon API $1 $2 returned $status: $(jq -r '[.code, .message] | map(select(.)) | join(": ")' response.json 2>/dev/null)" >&2
-              return 1
-            fi
-            cat response.json
-          }
-
-          # Each push moves the expiry to 7 days from now, so an active
-          # preview keeps its database and an abandoned one goes away.
-          expires_at=$(date -u -d '+7 days' +%Y-%m-%dT%H:%M:%SZ)
-
-          branches=$(neon GET /branches)
-          branch_id=$(jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
-
-          if [ -n "$branch_id" ]; then
-            echo "Reusing Neon branch $NEON_BRANCH ($branch_id)."
-            neon PATCH "/branches/$branch_id" \
-              "$(jq -n --arg e "$expires_at" '{branch: {expires_at: $e}}')" >/dev/null
-          else
-            parent_id=$(jq -r --arg name "$NEON_PARENT_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
-            if [ -z "$parent_id" ]; then
-              echo "::error::Neon branch '$NEON_PARENT_BRANCH' not found; previews branch from it."
-              exit 1
-            fi
-            body=$(jq -n --arg name "$NEON_BRANCH" --arg parent "$parent_id" --arg e "$expires_at" \
-              '{branch: {name: $name, parent_id: $parent, expires_at: $e}, endpoints: [{type: "read_write"}]}')
-            if ! created=$(neon POST /branches "$body" 2>create-error.txt); then
-              cat create-error.txt >&2
-              # Neon words the cap as a branches limit; other quota errors
-              # (such as compute hours) get the generic message below.
-              if grep -Eqi 'branch(es)?[ _]*limit|limit.*branch' create-error.txt; then
-                echo "::error::preview databases full: close or unlabel a PR (Neon Free allows 10 branches)."
-              else
-                echo "::error::Could not create Neon branch $NEON_BRANCH."
-              fi
-              exit 1
-            fi
-            branch_id=$(jq -r '.branch.id' <<<"$created")
-            echo "Created Neon branch $NEON_BRANCH ($branch_id) from $NEON_PARENT_BRANCH."
-          fi
-
-          # The pooled connection string, as the app uses at runtime, and the
-          # direct one, for migrations (as on test and production).
-          # The project has one database, inherited from test.
-          query=$(neon GET "/branches/$branch_id/databases" | jq -r --arg b "$branch_id" \
-            '.databases[0] | "branch_id=\($b | @uri)&database_name=\(.name | @uri)&role_name=\(.owner_name | @uri)"')
-          uri=$(neon GET "/connection_uri?$query&pooled=true" | jq -r .uri)
-          echo "::add-mask::$uri"
-          echo "database_url=$uri" >>"$GITHUB_OUTPUT"
-          direct_uri=$(neon GET "/connection_uri?$query&pooled=false" | jq -r .uri)
-          echo "::add-mask::$direct_uri"
-          echo "direct_database_url=$direct_uri" >>"$GITHUB_OUTPUT"
+        run: node scripts/neon-branch.ts ensure "$NEON_BRANCH" --parent "$NEON_PARENT_BRANCH"
 
       # Migrations run before the deploy, never at app start (ADR 0003), and a
       # failed migration means no deploy. The branch is not seeded: it
@@ -215,33 +151,36 @@ jobs:
       group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
+      # A closed PR's merge ref can be gone, so this checks out its head.
+      # Only the script is needed: it runs without `pnpm install`.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: scripts/neon-branch.ts
+          sparse-checkout-cone-mode: false
+
+      # A PR branched before the script existed still gets this job (the
+      # workflow comes from the merge with the base), so it takes the base
+      # branch's copy of the script instead.
+      - name: Take the base branch's script if the PR predates it
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ ! -f scripts/neon-branch.ts ]; then
+            git fetch --depth=1 origin "$BASE_REF"
+            mkdir -p scripts
+            git show FETCH_HEAD:scripts/neon-branch.ts >scripts/neon-branch.ts
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
       - name: Delete the Neon branch
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
-        run: |
-          auth=(-H "Authorization: Bearer $NEON_API_KEY" -H 'Accept: application/json')
-          # Separate from jq so a failed lookup fails the step instead of
-          # reading as "no branch".
-          branches=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$NEON_PROJECT_ID/branches")
-          branch_id=$(jq -r --arg name "$NEON_BRANCH" '.branches[] | select(.name == $name) | .id' <<<"$branches")
-          if [ -z "$branch_id" ]; then
-            echo "No Neon branch $NEON_BRANCH (never created, or already expired)."
-            exit 0
-          fi
-          # Retries while the project is locked by another operation (423).
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            status=$(curl -sS -o response.json -w '%{http_code}' -X DELETE "${auth[@]}" \
-              "$NEON_API/projects/$NEON_PROJECT_ID/branches/$branch_id")
-            if [ "$status" != 423 ]; then break; fi
-            sleep 3
-          done
-          # 404: the branch expired between the lookup and the delete.
-          if { [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; } && [ "$status" != 404 ]; then
-            echo "::error::Could not delete Neon branch $NEON_BRANCH ($status): $(jq -r '.message // .' response.json 2>/dev/null)"
-            exit 1
-          fi
-          echo "Deleted Neon branch $NEON_BRANCH ($branch_id)."
+        run: node scripts/neon-branch.ts delete "$NEON_BRANCH"
 
       - name: Mark the preview comment as removed
         env:
