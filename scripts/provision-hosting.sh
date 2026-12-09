@@ -199,12 +199,16 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-# Provisions Neon, Vercel and GitHub for the hosted environments in
-# docs/adr/0003-vercel-hobby-with-a-neon-branch-per-environment.md (issue #12).
+# Sets up everything hosting and the agent workflow need on a fresh repo:
+# Neon, Vercel and the GitHub Environments for the hosted environments in
+# docs/adr/0003-vercel-hobby-with-a-neon-branch-per-environment.md (issue #12),
+# then the repo settings from ADR 0002 and docs/agents/ (issue #79): the main
+# and v* rulesets, the labels, Claude's GitHub App and token, and Dependabot.
 # Run it from anywhere: bash scripts/provision-hosting.sh
 # Safe to re-run: every stage checks what already exists before changing it.
+# REPO defaults to the repo gh resolves from this clone; set it to override.
 
-REPO="wiseoldman/tanstack-kanban"
+REPO="${REPO:-}"
 NEON_REGION="aws-eu-central-1"
 VERCEL_REGION="fra1"
 STAGING_PROJECT="kanban-staging"
@@ -303,11 +307,51 @@ vercel_project() {
   write_env "$var" "$id"
 }
 
+# ruleset NAME JSON: create or update the repo ruleset NAME from JSON. Skips
+# when the live ruleset already matches, so a re-run changes nothing.
+ruleset() {
+  local name="$1" want="$2" id have same
+  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id")
+  if [[ -n "$id" ]]; then
+    have=$(gh api "repos/$REPO/rulesets/$id")
+    # Compare only the fields we set, with object keys and rules in a fixed order.
+    same=$(export P_WANT="$want"; jget '(() => {
+      const keys = ["name", "target", "enforcement", "conditions", "rules", "bypass_actors"];
+      const norm = v => Array.isArray(v) ? v.map(norm)
+        : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, norm(v[k])])) : v;
+      const pick = r => norm(Object.fromEntries(keys.map(k => [k, k === "rules"
+        ? [...r.rules].sort((a, b) => a.type.localeCompare(b.type)) : r[k]])));
+      return JSON.stringify(pick(j)) === JSON.stringify(pick(JSON.parse(process.env.P_WANT)));
+    })()' <<<"$have")
+    if [[ "$same" == "true" ]]; then
+      ok "ruleset $name is already as planned"
+      return
+    fi
+    if confirm "Ruleset '$name' differs from the plan. Update it?"; then
+      gh api -X PUT "repos/$REPO/rulesets/$id" --input - <<<"$want" >/dev/null
+      ok "updated ruleset $name"
+    else
+      SKIPPED+=("the $name ruleset")
+    fi
+  elif confirm "Create ruleset '$name'?"; then
+    gh api -X POST "repos/$REPO/rulesets" --input - <<<"$want" >/dev/null
+    ok "created ruleset $name"
+  else
+    SKIPPED+=("the $name ruleset")
+  fi
+}
+
+# label NAME COLOR DESCRIPTION: create the label, or bring an existing one in line.
+label() {
+  gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force >/dev/null
+  ok "label $1"
+}
+
 # ── Stages ────────────────────────────────────────────────────────────────
 
 run_wizard() {
 
-TOTAL_STAGES=12
+TOTAL_STAGES=15
 cd "$(dirname "$0")/.."
 # Never stop silently: say where it stopped and that a re-run resumes.
 set -E
@@ -315,7 +359,7 @@ trap 'rc=$?; printf "\n"; warn "stopped at line $LINENO of $0 (status $rc). Re-r
 trap 'printf "\n"; warn "cancelled with Ctrl-C. Re-run to resume. To copy, right-click or Ctrl+Shift+C."; exit 130' INT
 [[ "$ENV_FILE" == ".env" ]] && ENV_FILE=".env.hosting"   # gitignored by .env.*
 
-banner "Provision Neon, Vercel and GitHub for hosting (issue #12)"
+banner "Set up GitHub, Neon and Vercel for hosting and agents"
 
 stage "Preflight"
 say "Checking the tools this wizard drives."
@@ -323,6 +367,9 @@ for tool in gh curl node; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
 gh auth status >/dev/null 2>&1 || die "gh is not logged in: run 'gh auth login' first"
+[[ -n "$REPO" ]] || REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) \
+  || die "gh can't tell which repo this is; set REPO=owner/name and re-run"
+ok "repo $REPO"
 GH_LOGIN=$(gh api user --jq .login)
 GH_USER_ID=$(gh api user --jq .id)
 REPO_OWNER="${REPO%%/*}"
@@ -474,45 +521,121 @@ env_secret production VERCEL_ORG_ID "$VERCEL_ORG_ID"
 env_secret production VERCEL_PROJECT_ID "$VERCEL_PRODUCTION_PROJECT_ID"
 pause
 
-stage "GitHub: v* tag ruleset and preview label"
-say "Only repo admins (you) may create, move or delete v* tags."
-ruleset_id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "Release tags") | .id')
-ruleset='{
+stage "GitHub: rulesets for main and v* tags"
+say "main: changes land only through a squash-merged PR that passes the 'check' CI job"
+say "and has an approving review from a code owner, so an approval from claude[bot] can't"
+say "let a PR in. No force pushes or deletion. Admins (you) bypass, through a PR only (ADR 0002)."
+# integration_id 15368 is GitHub Actions: only its 'check' run counts.
+main_ruleset='{
+  "name": "main", "target": "branch", "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "pull_request", "parameters": {
+      "allowed_merge_methods": ["squash"],
+      "dismiss_stale_reviews_on_push": true,
+      "require_code_owner_review": true,
+      "require_extra_approval_for_unattributed_changes": true,
+      "require_last_push_approval": true,
+      "required_approving_review_count": 1,
+      "required_review_thread_resolution": true,
+      "required_reviewers": []
+    } },
+    { "type": "required_status_checks", "parameters": {
+      "do_not_enforce_on_create": false,
+      "required_status_checks": [{ "context": "check", "integration_id": 15368 }],
+      "strict_required_status_checks_policy": true
+    } }
+  ],
+  "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }]
+}'
+ruleset main "$main_ruleset"
+if grep -qE "^\*[[:space:]]+@$GH_LOGIN([[:space:]]|$)" .github/CODEOWNERS 2>/dev/null; then
+  ok ".github/CODEOWNERS names @$GH_LOGIN"
+else
+  warn ".github/CODEOWNERS doesn't name @$GH_LOGIN, so nobody can give the code-owner review."
+  SKIPPED+=("make .github/CODEOWNERS read '* @$GH_LOGIN' (through a PR)")
+fi
+say "v* tags: only admins (you) may create, move or delete them, so only you release."
+tag_ruleset='{
   "name": "Release tags", "target": "tag", "enforcement": "active",
   "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
   "rules": [{ "type": "creation" }, { "type": "update" }, { "type": "deletion" }],
   "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }]
 }'
-action="Create"; [[ -n "$ruleset_id" ]] && action="Update"
-if confirm "$action the 'Release tags' ruleset?"; then
-  if [[ -n "$ruleset_id" ]]; then
-    gh api -X PUT "repos/$REPO/rulesets/$ruleset_id" --input - <<<"$ruleset" >/dev/null
-  else
-    gh api -X POST "repos/$REPO/rulesets" --input - <<<"$ruleset" >/dev/null
-  fi
-  ok "ruleset Release tags (refs/tags/v*, admins bypass)"
-else
-  SKIPPED+=("the v* tag ruleset")
-fi
-gh label create preview --repo "$REPO" --color 0e8a16 --force \
-  --description "Deploy a preview of this PR with its own Neon branch" >/dev/null
-ok "label preview"
+ruleset "Release tags" "$tag_ruleset"
 pause
 
-stage "Report the secret names on issue #12"
-say "The workflow tickets rely on these names. Only names are posted, never values."
-comment="Provisioned with \`scripts/provision-hosting.sh\`. Secret names per GitHub Environment (names only, never values):"
-for env in preview test production; do
-  names=$(gh secret list --env "$env" --repo "$REPO" --json name --jq '[.[].name | "`" + . + "`"] | join(", ")')
-  comment+=$'\n'"- **$env**: $names"
-done
-comment+=$'\n\n'"\`production\` requires $GH_LOGIN as reviewer. Vercel projects \`$STAGING_PROJECT\` and \`$PRODUCTION_PROJECT\` have no Git link and run functions in \`$VERCEL_REGION\`. Each has a runtime \`DATABASE_URL\` (pooled) on its Production target: test's database for \`$STAGING_PROJECT\`, production's for \`$PRODUCTION_PROJECT\`. The CI \`DATABASE_URL\` secrets are the direct (unpooled) strings, for migrations. The Neon project is in \`$NEON_REGION\`, with \`production\` (root) and \`test\` branches."
-printf '%s\n\n' "$comment"
-if confirm "Post this comment on issue #12?"; then
-  gh issue comment 12 --repo "$REPO" --body "$comment" >/dev/null
-  ok "commented on #12"
+stage "GitHub: labels"
+say "The triage labels (docs/agents/triage-labels.md), the claim labels, and preview."
+label needs-triage ededed "New issue, not yet reviewed"
+label needs-info fbca04 "Waiting on more information"
+label ready-for-agent 0e8a16 "Specified well enough for an agent to pick up"
+label ready-for-human 1d76db "Needs a human to do it"
+label wontfix ffffff "This will not be worked on"
+label in-progress 5319e7 "Claimed: someone or some agent is working on it"
+label touches-schema d93f0b "Changes DB schema or migrations: one at a time"
+label preview 0e8a16 "Deploy a preview of this PR with its own Neon branch"
+pause
+
+stage "Claude: install the GitHub App"
+say "The @claude and review workflows sign in as the Claude GitHub App, so its replies come"
+say "from claude[bot] and its pushes trigger CI (docs/agents/claude-mention.md)."
+note "gh can't see App installations, so check this one yourself."
+open_url "https://github.com/$REPO/settings/installations"
+if confirm "Is Claude listed under Installed GitHub Apps?"; then
+  ok "the Claude GitHub App is installed"
 else
-  SKIPPED+=("the secret-names comment on #12")
+  open_url "https://github.com/apps/claude"
+  step "Click Install (or Configure), and pick the account that owns $REPO."
+  step "Choose Only select repositories, pick ${REPO#*/}, and click Install (or Save)."
+  if confirm "Is it installed now?"; then
+    ok "the Claude GitHub App is installed"
+  else
+    SKIPPED+=("install the Claude GitHub App on $REPO: https://github.com/apps/claude")
+  fi
+fi
+pause
+
+stage "Claude: subscription token for GitHub Actions"
+say "The Claude workflows run on your subscription through the CLAUDE_CODE_OAUTH_TOKEN"
+say "repo secret. Only you can make it, and it must never pass through an agent."
+token_date=$(gh secret list --repo "$REPO" --json name,updatedAt \
+  --jq '.[] | select(.name == "CLAUDE_CODE_OAUTH_TOKEN") | .updatedAt[0:10]')
+replace=1
+if [[ -n "$token_date" ]]; then
+  ok "CLAUDE_CODE_OAUTH_TOKEN was set on $token_date; it expires about a year after that"
+  confirm "Replace it with a new token?" || replace=0
+fi
+if (( replace )); then
+  step "In another terminal, run: claude setup-token"
+  step "Sign in when the browser asks, then copy the token it prints."
+  ask_secret CLAUDE_CODE_OAUTH_TOKEN "Paste the Claude token:"
+  [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]] || die "no token pasted; re-run to try again"
+  printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" | gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo "$REPO" >/dev/null
+  WRITTEN_SECRET+=("CLAUDE_CODE_OAUTH_TOKEN")
+  ok "set repo secret CLAUDE_CODE_OAUTH_TOKEN"
+  rotate=$(date -d '+1 year -14 days' +%F 2>/dev/null || echo "two weeks before a year from today")
+  warn "It lasts one year. Note to rotate it by $rotate: re-run this wizard and replace it."
+fi
+note "Not saved to $ENV_FILE: GitHub holds it now."
+pause
+
+stage "GitHub: Dependabot security settings (optional)"
+say "Version updates come from .github/dependabot.yml. Alerts and security updates are repo"
+say "settings: they cover GitHub Actions, but not npm yet (docs/agents/dependabot.md)."
+if gh api "repos/$REPO/vulnerability-alerts" >/dev/null 2>&1; then
+  ok "Dependabot alerts are on"
+elif confirm "Dependabot alerts are off. Turn them on?"; then
+  gh api -X PUT "repos/$REPO/vulnerability-alerts" >/dev/null
+  ok "turned on Dependabot alerts"
+fi
+if [[ "$(gh api "repos/$REPO/automated-security-fixes" --jq .enabled 2>/dev/null || true)" == "true" ]]; then
+  ok "Dependabot security updates are on"
+elif confirm "Dependabot security updates are off. Turn them on?"; then
+  gh api -X PUT "repos/$REPO/automated-security-fixes" >/dev/null
+  ok "turned on Dependabot security updates"
 fi
 pause
 
