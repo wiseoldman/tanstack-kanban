@@ -672,7 +672,9 @@ fi
 pause
 
 finish
-note "Delete $ENV_FILE once you're done: every secret in it now lives in GitHub."
+if [[ -f "$ENV_FILE" ]]; then
+  note "Delete $ENV_FILE once you're done: every secret in it now lives in GitHub."
+fi
 }
 
 run_wizard "$@"; exit
