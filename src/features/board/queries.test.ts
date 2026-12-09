@@ -4,8 +4,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
 
-import { createBoard, findBoard, listBoards } from "./queries";
-import { board } from "./schema";
+import {
+	addColumn,
+	createBoard,
+	deleteBoard,
+	deleteColumn,
+	findBoard,
+	listBoards,
+	listColumns,
+	moveColumn,
+	renameBoard,
+	renameColumn,
+} from "./queries";
+import { board, boardColumn } from "./schema";
 
 async function addUser(db: Db, id: string): Promise<string> {
 	await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
@@ -110,5 +121,236 @@ describe("Board queries", () => {
 
 	it("finds nothing for an id that is not a Board id at all", async () => {
 		expect(await findBoard(db, ada, "not-a-uuid")).toBeUndefined();
+	});
+});
+
+describe("Column queries", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+	let garden: string;
+
+	const names = async (boardId = garden, ownerId = ada) =>
+		(await listColumns(db, ownerId, boardId)).map((c) => c.name);
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+		garden = (await createBoard(db, ada, { name: "Garden" })).id;
+	});
+
+	it("a new Board has no Columns", async () => {
+		expect(await listColumns(db, ada, garden)).toEqual([]);
+	});
+
+	it("adds Columns at the end, in the order they were added", async () => {
+		const todo = await addColumn(db, ada, garden, { name: "To do" });
+		await addColumn(db, ada, garden, { name: "Doing" });
+		await addColumn(db, ada, garden, { name: "Done" });
+
+		expect(todo).toMatchObject({ name: "To do", boardId: garden });
+		expect(await names()).toEqual(["To do", "Doing", "Done"]);
+	});
+
+	it("adds Columns at the same time, both at the end", async () => {
+		// Both read the same last position before either writes: the second
+		// write meets the unique position and must try again, not fail.
+		await Promise.all([
+			addColumn(db, ada, garden, { name: "One" }),
+			addColumn(db, ada, garden, { name: "Two" }),
+			addColumn(db, ada, garden, { name: "Three" }),
+		]);
+
+		expect((await names()).sort()).toEqual(["One", "Three", "Two"]);
+	});
+
+	it("trims a Column's name and refuses a blank or too long one", async () => {
+		await addColumn(db, ada, garden, { name: "  To do " });
+
+		await expect(addColumn(db, ada, garden, { name: " " })).rejects.toThrow(
+			"A Column needs a name",
+		);
+		await expect(
+			addColumn(db, ada, garden, { name: "x".repeat(41) }),
+		).rejects.toThrow("A Column name is at most 40 characters");
+		expect(await names()).toEqual(["To do"]);
+	});
+
+	it("never adds to, lists or changes another User's Columns", async () => {
+		const todo = await addColumn(db, ada, garden, { name: "To do" });
+		await addColumn(db, ada, garden, { name: "Done" });
+		if (!todo) throw new Error("no Column");
+
+		expect(await listColumns(db, bob, garden)).toEqual([]);
+		expect(await addColumn(db, bob, garden, { name: "Bob's" })).toBeUndefined();
+		expect(
+			await renameColumn(db, bob, todo.id, { name: "Bob's" }),
+		).toBeUndefined();
+		expect(await moveColumn(db, bob, todo.id, 1)).toBeUndefined();
+		expect(await deleteColumn(db, bob, todo.id)).toBe(false);
+
+		expect(await names()).toEqual(["To do", "Done"]);
+	});
+
+	it("finds no Column, or Board, for ids that don't exist", async () => {
+		const missing = "00000000-0000-4000-8000-00000000abcd";
+
+		expect(await listColumns(db, ada, "not-a-uuid")).toEqual([]);
+		expect(await addColumn(db, ada, missing, { name: "x" })).toBeUndefined();
+		expect(await renameColumn(db, ada, missing, { name: "x" })).toBeUndefined();
+		expect(await moveColumn(db, ada, "not-a-uuid", 0)).toBeUndefined();
+		expect(await deleteColumn(db, ada, missing)).toBe(false);
+	});
+
+	it("renames a Column, with the same name rules", async () => {
+		const todo = await addColumn(db, ada, garden, { name: "To do" });
+		if (!todo) throw new Error("no Column");
+
+		const renamed = await renameColumn(db, ada, todo.id, { name: " Backlog " });
+
+		expect(renamed).toMatchObject({ id: todo.id, name: "Backlog" });
+		await expect(
+			renameColumn(db, ada, todo.id, { name: "  " }),
+		).rejects.toThrow("A Column needs a name");
+		expect(await names()).toEqual(["Backlog"]);
+	});
+
+	it("deletes a Column and keeps the others in order", async () => {
+		await addColumn(db, ada, garden, { name: "To do" });
+		const doing = await addColumn(db, ada, garden, { name: "Doing" });
+		await addColumn(db, ada, garden, { name: "Done" });
+		if (!doing) throw new Error("no Column");
+
+		expect(await deleteColumn(db, ada, doing.id)).toBe(true);
+
+		expect(await names()).toEqual(["To do", "Done"]);
+		expect(await deleteColumn(db, ada, doing.id)).toBe(false);
+	});
+
+	describe("moving", () => {
+		const ids: Record<string, string> = {};
+
+		beforeEach(async () => {
+			for (const name of ["A", "B", "C", "D"]) {
+				const column = await addColumn(db, ada, garden, { name });
+				if (!column) throw new Error("no Column");
+				ids[name] = column.id;
+			}
+		});
+
+		const move = (name: string, toIndex: number) =>
+			moveColumn(db, ada, ids[name] as string, toIndex);
+
+		it("moves a Column to the start, the middle and the end", async () => {
+			await move("C", 0);
+			expect(await names()).toEqual(["C", "A", "B", "D"]);
+
+			await move("D", 1);
+			expect(await names()).toEqual(["C", "D", "A", "B"]);
+
+			await move("C", 3);
+			expect(await names()).toEqual(["D", "A", "B", "C"]);
+		});
+
+		it("clamps an index past either end", async () => {
+			await move("A", 99);
+			expect(await names()).toEqual(["B", "C", "D", "A"]);
+
+			await move("A", -5);
+			expect(await names()).toEqual(["A", "B", "C", "D"]);
+		});
+
+		it("rewrites only the moved Column", async () => {
+			const before = await listColumns(db, ada, garden);
+
+			const moved = await move("D", 1);
+
+			const after = await listColumns(db, ada, garden);
+			expect(after.map((c) => c.name)).toEqual(["A", "D", "B", "C"]);
+			expect(after.filter((c) => c.name !== "D")).toEqual(
+				before.filter((c) => c.name !== "D"),
+			);
+			expect(moved?.position).not.toBe(before[3]?.position);
+		});
+
+		it("keeps the order through many moves between the same two Columns", async () => {
+			// Back and forth between A and B: each move needs a key between
+			// two keys that are ever closer together.
+			for (let i = 0; i < 30; i++) await move(i % 2 ? "C" : "D", 1);
+
+			expect(await names()).toEqual(["A", "C", "D", "B"]);
+		});
+
+		it("moves two Columns to the same place at the same time", async () => {
+			// Both pick the key between A and B; the second must try again.
+			await Promise.all([move("C", 1), move("D", 1)]);
+
+			const after = await names();
+			expect(after.slice(0, 1)).toEqual(["A"]);
+			expect(after.slice(1, 3).sort()).toEqual(["C", "D"]);
+			expect(after.slice(3)).toEqual(["B"]);
+		});
+
+		it("adds after the last Column, however the Columns were moved", async () => {
+			await move("D", 0);
+			await addColumn(db, ada, garden, { name: "E" });
+
+			expect(await names()).toEqual(["D", "A", "B", "C", "E"]);
+		});
+	});
+});
+
+describe("Board rename and delete", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+	});
+
+	it("renames the User's Board, with the name rules of a new one", async () => {
+		const created = await createBoard(db, ada, { name: "Garden" });
+
+		const renamed = await renameBoard(db, ada, created.id, {
+			name: " Allotment ",
+		});
+
+		expect(renamed).toMatchObject({ id: created.id, name: "Allotment" });
+		await expect(
+			renameBoard(db, ada, created.id, { name: "x".repeat(41) }),
+		).rejects.toThrow("A Board name is at most 40 characters");
+		expect((await findBoard(db, ada, created.id))?.name).toBe("Allotment");
+	});
+
+	it("deletes the User's Board with its Columns", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		const kept = await createBoard(db, ada, { name: "Kept" });
+		await addColumn(db, ada, garden.id, { name: "To do" });
+		await addColumn(db, ada, kept.id, { name: "Kept column" });
+
+		expect(await deleteBoard(db, ada, garden.id)).toBe(true);
+
+		expect(await findBoard(db, ada, garden.id)).toBeUndefined();
+		expect((await listBoards(db, ada)).map((b) => b.name)).toEqual(["Kept"]);
+		// Read the table itself: with the Board gone, listColumns answers []
+		// whether or not its Columns are left behind.
+		const left = await db.select().from(boardColumn);
+		expect(left.map((c) => c.name)).toEqual(["Kept column"]);
+	});
+
+	it("never renames or deletes another User's Board", async () => {
+		const bobs = await createBoard(db, bob, { name: "Bob's" });
+
+		expect(
+			await renameBoard(db, ada, bobs.id, { name: "Mine" }),
+		).toBeUndefined();
+		expect(await deleteBoard(db, ada, bobs.id)).toBe(false);
+		expect(await deleteBoard(db, ada, "not-a-uuid")).toBe(false);
+
+		expect(await findBoard(db, bob, bobs.id)).toMatchObject({ name: "Bob's" });
 	});
 });

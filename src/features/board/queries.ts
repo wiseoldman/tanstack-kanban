@@ -1,13 +1,23 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, e.g. from the
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
-import { BOARD_NAME_MAX_LENGTH } from "./board-name.ts";
-import { type Board, board, type NewBoard } from "./schema.ts";
+import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
+import { keyBetween } from "./position.ts";
+import {
+	type Board,
+	board,
+	boardColumn,
+	type Column,
+	type NewBoard,
+} from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only that User's
-// Boards: another User's Board behaves exactly like a missing one.
+// Boards and their Columns: another User's behaves exactly like a missing one.
+//
+// No query uses a transaction: Neon over HTTP has none. A write checks the
+// Board is the User's first, then writes one statement.
 
 /** The User's Boards, newest first. */
 export function listBoards(db: Db, ownerId: string): Promise<Board[]> {
@@ -42,19 +52,239 @@ export async function createBoard(
 	ownerId: string,
 	values: Pick<NewBoard, "name">,
 ): Promise<Board> {
-	const name = values.name.trim();
-	if (!name) throw new Error("A Board needs a name");
-	if (name.length > BOARD_NAME_MAX_LENGTH) {
-		throw new Error(
-			`A Board name is at most ${BOARD_NAME_MAX_LENGTH} characters`,
-		);
-	}
+	const name = boardName(values.name);
 	const [created] = await db
 		.insert(board)
 		.values({ name, ownerId })
 		.returning();
 	if (!created) throw new Error("Inserting a Board returned no row");
 	return created;
+}
+
+/**
+ * The User's Board renamed, or undefined when it is missing or not theirs.
+ * Names follow `createBoard`'s rules.
+ */
+export async function renameBoard(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+	values: { name: string },
+): Promise<Board | undefined> {
+	const name = boardName(values.name);
+	if (!UUID.test(boardId)) return undefined;
+	const [renamed] = await db
+		.update(board)
+		.set({ name })
+		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
+		.returning();
+	return renamed;
+}
+
+/**
+ * Deletes the User's Board for good, with its Columns (the foreign key
+ * cascades), and says whether there was one to delete.
+ */
+export async function deleteBoard(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+): Promise<boolean> {
+	if (!UUID.test(boardId)) return false;
+	const deleted = await db
+		.delete(board)
+		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
+		.returning({ id: board.id });
+	return deleted.length > 0;
+}
+
+/** The Board's Columns in order: [] when the Board is missing or not the User's. */
+export async function listColumns(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+): Promise<Column[]> {
+	if (!(await findBoard(db, ownerId, boardId))) return [];
+	return db
+		.select()
+		.from(boardColumn)
+		.where(eq(boardColumn.boardId, boardId))
+		.orderBy(...columnOrder);
+}
+
+/**
+ * A new Column at the end of the User's Board, or undefined when the Board
+ * is missing or not theirs. Names follow the Board's rules, with
+ * COLUMN_NAME_MAX_LENGTH.
+ */
+export async function addColumn(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+	values: { name: string },
+): Promise<Column | undefined> {
+	const name = columnName(values.name);
+	if (!(await findBoard(db, ownerId, boardId))) return undefined;
+	return retryOnTakenPosition(async () => {
+		const [last] = await db
+			.select({ position: boardColumn.position })
+			.from(boardColumn)
+			.where(eq(boardColumn.boardId, boardId))
+			.orderBy(sql`${boardColumn.position} collate "C" desc`)
+			.limit(1);
+		const [created] = await db
+			.insert(boardColumn)
+			.values({
+				boardId,
+				name,
+				position: keyBetween(last?.position ?? null, null),
+			})
+			.returning();
+		return created;
+	});
+}
+
+/**
+ * The User's Column renamed, or undefined when it is missing or not theirs.
+ * Names follow `addColumn`'s rules.
+ */
+export async function renameColumn(
+	db: Db,
+	ownerId: string,
+	columnId: string,
+	values: { name: string },
+): Promise<Column | undefined> {
+	const name = columnName(values.name);
+	if (!UUID.test(columnId)) return undefined;
+	const [renamed] = await db
+		.update(boardColumn)
+		.set({ name })
+		.where(ownedColumn(ownerId, columnId))
+		.returning();
+	return renamed;
+}
+
+/**
+ * Deletes the User's Column, and says whether there was one to delete. Its
+ * Cards go with it, once there are Cards.
+ */
+export async function deleteColumn(
+	db: Db,
+	ownerId: string,
+	columnId: string,
+): Promise<boolean> {
+	if (!UUID.test(columnId)) return false;
+	const deleted = await db
+		.delete(boardColumn)
+		.where(ownedColumn(ownerId, columnId))
+		.returning({ id: boardColumn.id });
+	return deleted.length > 0;
+}
+
+/**
+ * Moves the User's Column so it is at `toIndex` (from 0) among its Board's
+ * Columns, clamped to the ends. Writes only the moved Column, and nothing at
+ * all when it is already there. Undefined when it is missing or not theirs.
+ */
+export async function moveColumn(
+	db: Db,
+	ownerId: string,
+	columnId: string,
+	toIndex: number,
+): Promise<Column | undefined> {
+	if (!UUID.test(columnId)) return undefined;
+	return retryOnTakenPosition(async () => {
+		const [moved] = await db
+			.select()
+			.from(boardColumn)
+			.where(ownedColumn(ownerId, columnId));
+		if (!moved) return undefined;
+		const others = (
+			await db
+				.select()
+				.from(boardColumn)
+				.where(eq(boardColumn.boardId, moved.boardId))
+				.orderBy(...columnOrder)
+		).filter((column) => column.id !== columnId);
+		const at = Math.max(0, Math.min(Math.trunc(toIndex) || 0, others.length));
+		const before = others[at - 1]?.position ?? null;
+		const after = others[at]?.position ?? null;
+		const inPlace =
+			(before === null || before < moved.position) &&
+			(after === null || moved.position < after);
+		if (inPlace) return moved;
+		const [updated] = await db
+			.update(boardColumn)
+			.set({ position: keyBetween(before, after) })
+			.where(eq(boardColumn.id, columnId))
+			.returning();
+		return updated;
+	});
+}
+
+/**
+ * Runs `write`, a read of the neighbours' positions then a write of one,
+ * again when another write took that position in between (two tabs, two
+ * quick adds): with no transactions, the unique `(board_id, position)` is
+ * what catches the race, and a fresh read picks a free key.
+ */
+async function retryOnTakenPosition<T>(write: () => Promise<T>): Promise<T> {
+	const attempts = 5;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await write();
+		} catch (error) {
+			if (attempt >= attempts || !positionTaken(error)) throw error;
+		}
+	}
+}
+
+/** True for a unique violation of `board_column_board_id_position_key`. */
+function positionTaken(error: unknown): boolean {
+	// Drizzle wraps the driver's error, PGlite's and Neon's alike, in `cause`.
+	for (let e: unknown = error; e instanceof Error; e = e.cause) {
+		const { code, constraint } = e as { code?: string; constraint?: string };
+		if (code === "23505" && constraint === POSITION_KEY) return true;
+	}
+	return false;
+}
+
+const POSITION_KEY = "board_column_board_id_position_key";
+
+/** The Column with this id, if it is on one of the User's Boards. */
+function ownedColumn(ownerId: string, columnId: string) {
+	return and(
+		eq(boardColumn.id, columnId),
+		inArray(
+			boardColumn.boardId,
+			sql`(select ${board.id} from ${board} where ${board.ownerId} = ${ownerId})`,
+		),
+	);
+}
+
+// Byte order, whatever the database's default collation (position.ts). The
+// id breaks a tie, which the unique constraint should make impossible.
+const columnOrder = [
+	sql`${boardColumn.position} collate "C"`,
+	asc(boardColumn.id),
+];
+
+function boardName(raw: string): string {
+	return cleanName(raw, "Board", BOARD_NAME_MAX_LENGTH);
+}
+
+function columnName(raw: string): string {
+	return cleanName(raw, "Column", COLUMN_NAME_MAX_LENGTH);
+}
+
+/** Trimmed; throws when blank or longer than `max`. */
+function cleanName(raw: string, what: string, max: number): string {
+	const name = raw.trim();
+	if (!name) throw new Error(`A ${what} needs a name`);
+	if (name.length > max) {
+		throw new Error(`A ${what} name is at most ${max} characters`);
+	}
+	return name;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
