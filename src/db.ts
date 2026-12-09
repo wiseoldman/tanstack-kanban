@@ -90,7 +90,7 @@ function connection(): Connection {
  */
 function onVercelDeploy(): boolean {
 	const { VERCEL, VERCEL_ENV } = process.env;
-	return Boolean(VERCEL || VERCEL_ENV) && VERCEL_ENV !== "development";
+	return Boolean(VERCEL) && VERCEL_ENV !== "development";
 }
 
 function openNeon(url: string): Connection {

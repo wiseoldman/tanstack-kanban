@@ -156,6 +156,13 @@ describe("getDb without DATABASE_URL", () => {
 		},
 	);
 
+	it("refuses to start on Vercel when VERCEL_ENV is missing", () => {
+		vi.stubEnv("VERCEL", "1");
+		vi.stubEnv("VERCEL_ENV", "");
+
+		expect(() => getDb()).toThrow(/DATABASE_URL is not set/);
+	});
+
 	it("opens this worktree's PGlite under the Vercel dev runner", async () => {
 		// `pnpm dev` runs server code in Nitro's Vercel dev runner, which sets
 		// VERCEL=1 and VERCEL_ENV=development.
