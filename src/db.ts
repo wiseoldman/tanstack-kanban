@@ -90,9 +90,22 @@ function openNeon(url: string): Connection {
 		target: `Neon (${new URL(url).host})`,
 		key: url,
 		db: opened,
+		// Migrates over a WebSocket Pool, not neon-http: neon-http sends each
+		// statement as its own request, so a migration that failed partway
+		// stayed half-applied. Over one pooled connection the migrator runs the
+		// pending migrations in a transaction, and a failure rolls them all
+		// back. Node 22+ has the global WebSocket the Pool needs.
 		async migrate(migrationsFolder) {
-			const { migrate } = await import("drizzle-orm/neon-http/migrator");
-			await migrate(await opened, { migrationsFolder });
+			const [{ drizzle }, { migrate }] = await Promise.all([
+				import("drizzle-orm/neon-serverless"),
+				import("drizzle-orm/neon-serverless/migrator"),
+			]);
+			const migrationDb = drizzle(url);
+			try {
+				await migrate(migrationDb, { migrationsFolder });
+			} finally {
+				await migrationDb.$client.end();
+			}
 		},
 		async close() {},
 	};
