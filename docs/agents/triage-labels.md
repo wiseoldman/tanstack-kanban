@@ -20,7 +20,7 @@ These sit alongside the triage roles. They are not triage states, so `/triage` l
 
 | Label            | Meaning                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `in-progress`    | Claimed: an agent or human is working on it. Add it (and assign yourself) before you start, remove it when the PR merges or the claim is dropped. |
+| `in-progress`    | Claimed: an agent or human is working on it. Don't add it by hand: claim with `/claim <n>` (see below), which adds it and assigns you. Remove it when the PR merges or the claim is dropped. |
 | `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. Follows the expand/contract rule below. |
 
 ### `touches-schema` work: expand, then contract
@@ -35,4 +35,14 @@ Every deploy migrates its own Neon branch just before the new code goes live, an
 
 A `touches-schema` issue says which side it is (expand or contract) in its acceptance criteria, and a contract issue names the earlier release that stopped using what it drops.
 
-A ticket is claimable when it is `ready-for-agent` (or `ready-for-human`), not `in-progress`, and has no open blockers.
+## Claiming a ticket
+
+Claim with `/claim <n>` (`.claude/skills/claim/SKILL.md`, which runs `scripts/claim.ts`) before you start. It assigns you and adds `in-progress` only if the ticket is claimable:
+
+- it is open and `ready-for-agent` (or `ready-for-human`);
+- it is not already `in-progress` or assigned;
+- it has no open blockers;
+- if it is `touches-schema`, no other `touches-schema` issue is `in-progress`;
+- it has a `## Scope` section naming paths in backticks, and that Scope doesn't overlap the Scope of an `in-progress` issue or the changed files of an open PR.
+
+If `/claim` refuses, it prints why and claims nothing. Leave that ticket as it is and pick another one. `--force` is the owner's override: use it only when the human asks.
