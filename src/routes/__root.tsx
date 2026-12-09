@@ -3,6 +3,8 @@ import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import type { ReactNode } from "react";
 
+import { AppShell } from "#/features/shell/AppShell";
+
 import appCss from "../styles.css?url";
 
 // The commit this build was made from, inlined by vite.config.ts. It is the
@@ -37,7 +39,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 				<HeadContent />
 			</head>
 			<body className="bg-slate-50 font-sans text-slate-900 antialiased">
-				{children}
+				<AppShell>{children}</AppShell>
 				<TanStackDevtools
 					config={{ position: "bottom-right" }}
 					plugins={[
