@@ -1,29 +1,89 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 import { BoardList } from "./BoardList";
 
-describe("BoardList", () => {
-	it("says there are no Boards when the list is empty", () => {
-		render(<BoardList boards={[]} />);
+/** Renders `ui` at `/` inside a router that also knows `/boards/$boardId`. */
+async function renderInRouter(ui: ReactNode) {
+	const rootRoute = createRootRoute();
+	const router = createRouter({
+		routeTree: rootRoute.addChildren([
+			createRoute({
+				getParentRoute: () => rootRoute,
+				path: "/",
+				component: () => ui,
+			}),
+			createRoute({
+				getParentRoute: () => rootRoute,
+				path: "/boards/$boardId",
+				component: () => <h1>Board page</h1>,
+			}),
+		]),
+		history: createMemoryHistory({ initialEntries: ["/"] }),
+	});
+	await act(() => router.load());
+	render(<RouterProvider router={router} />);
+	return router;
+}
 
+const noop = async () => {};
+
+describe("BoardList", () => {
+	it("says there are no Boards and points to New when the list is empty", async () => {
+		await renderInRouter(<BoardList boards={[]} onCreate={noop} />);
+
+		expect(
+			screen.getByRole("heading", { level: 1, name: "TanStack Kanban" }),
+		).toBeInTheDocument();
 		expect(screen.getByText("No boards yet.")).toBeInTheDocument();
+		expect(screen.getByText(/New/, { selector: "p" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
 		expect(screen.queryByRole("list")).not.toBeInTheDocument();
 	});
 
-	it("lists each Board by name", () => {
-		render(
+	it("lists each Board by name, in the order given, as a link to its page", async () => {
+		const router = await renderInRouter(
 			<BoardList
 				boards={[
 					{ id: "1", name: "Home renovation" },
 					{ id: "2", name: "Garden" },
 				]}
+				onCreate={noop}
 			/>,
 		);
 
-		expect(
-			screen.getAllByRole("listitem").map((item) => item.textContent),
-		).toEqual(["Home renovation", "Garden"]);
+		const links = screen.getAllByRole("link");
+		expect(links.map((link) => link.textContent)).toEqual([
+			"Home renovation",
+			"Garden",
+		]);
+		expect(links.map((link) => link.getAttribute("href"))).toEqual([
+			"/boards/1",
+			"/boards/2",
+		]);
 		expect(screen.queryByText("No boards yet.")).not.toBeInTheDocument();
+
+		await userEvent.click(screen.getByRole("link", { name: "Garden" }));
+		expect(router.state.location.pathname).toBe("/boards/2");
+	});
+
+	it("creates a Board from the New dialog", async () => {
+		const onCreate = vi.fn(async () => {});
+		await renderInRouter(<BoardList boards={[]} onCreate={onCreate} />);
+
+		await userEvent.click(screen.getByRole("button", { name: "New" }));
+		await userEvent.type(screen.getByLabelText("Name"), "Garden");
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		expect(onCreate).toHaveBeenCalledWith("Garden");
 	});
 });

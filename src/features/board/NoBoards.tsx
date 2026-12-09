@@ -1,8 +1,9 @@
+/** What `/` shows in place of the list when the User has no Boards yet. */
 export function NoBoards() {
 	return (
-		<main className="mx-auto max-w-3xl px-4 py-16">
-			<h1 className="font-bold text-4xl tracking-tight">TanStack Kanban</h1>
-			<p className="mt-4 text-slate-600">No boards yet.</p>
-		</main>
+		<div className="mt-6 text-muted-foreground">
+			<p>No boards yet.</p>
+			<p className="mt-1">Create your first one with New.</p>
+		</div>
 	);
 }

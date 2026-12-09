@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TemplatesRouteImport } from './routes/templates'
+import { Route as BoardsBoardIdRouteImport } from './routes/boards.$boardId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevOutboxRouteImport } from './routes/api/dev/outbox'
 
@@ -36,6 +37,11 @@ const TemplatesRoute = TemplatesRouteImport.update({
   path: '/templates',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BoardsBoardIdRoute = BoardsBoardIdRouteImport.update({
+  id: '/boards/$boardId',
+  path: '/boards/$boardId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
@@ -69,6 +77,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
@@ -79,6 +88,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sign-in'
     | '/templates'
+    | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
   fileRoutesByTo: FileRoutesByTo
@@ -87,6 +97,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sign-in'
     | '/templates'
+    | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
   id:
@@ -95,6 +106,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/sign-in'
     | '/templates'
+    | '/boards/$boardId'
     | '/api/auth/$'
     | '/api/dev/outbox'
   fileRoutesById: FileRoutesById
@@ -104,6 +116,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SignInRoute: typeof SignInRoute
   TemplatesRoute: typeof TemplatesRoute
+  BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDevOutboxRoute: typeof ApiDevOutboxRoute
 }
@@ -138,6 +151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TemplatesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/boards/$boardId': {
+      id: '/boards/$boardId'
+      path: '/boards/$boardId'
+      fullPath: '/boards/$boardId'
+      preLoaderRoute: typeof BoardsBoardIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -160,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SignInRoute: SignInRoute,
   TemplatesRoute: TemplatesRoute,
+  BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevOutboxRoute: ApiDevOutboxRoute,
 }
