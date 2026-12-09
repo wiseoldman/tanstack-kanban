@@ -417,3 +417,67 @@ test("on a phone, Columns scroll sideways", async ({ page, isMobile }) => {
 	);
 	expect(pageOverflows).toBe(false);
 });
+
+test("on a desktop, only the Columns scroll sideways, right of the sidebar", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "desktop layout only");
+	await page.setViewportSize({ width: 1024, height: 720 });
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing", "Review", "Done", "Shipped"]);
+
+	const list = page.getByRole("list", { name: "Columns" });
+	const { scrollWidth, clientWidth } = await list.evaluate((el) => ({
+		scrollWidth: el.scrollWidth,
+		clientWidth: el.clientWidth,
+	}));
+	expect(scrollWidth).toBeGreaterThan(clientWidth);
+	const pageOverflows = await page.evaluate(
+		() => document.documentElement.scrollWidth > window.innerWidth,
+	);
+	expect(pageOverflows).toBe(false);
+
+	// The list sits wholly beside the sidebar and ends inside the window.
+	const sidebar = await page
+		.locator("[data-slot=sidebar-container]")
+		.boundingBox();
+	const listBox = await list.boundingBox();
+	if (!sidebar || !listBox) throw new Error("sidebar or list not laid out");
+	expect(listBox.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
+	expect(listBox.x + listBox.width).toBeLessThanOrEqual(1024);
+});
+
+test("renaming a Column, its name box's focus ring isn't clipped by the Columns list", async ({
+	page,
+}) => {
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do"]);
+
+	await page.getByRole("button", { name: "To do", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Column name" });
+	await expect(nameBox).toBeFocused();
+
+	// The ring is a box-shadow around the box; all of it must lie inside the
+	// list's visible area, which its sideways scrolling clips to.
+	const { box, visible, ring } = await nameBox.evaluate((el) => {
+		const list = el.closest("ol");
+		if (!list) throw new Error("no Columns list");
+		const spread = getComputedStyle(el)
+			.boxShadow.match(/(\d+(?:\.\d+)?)px/g)
+			?.map((px) => Number.parseFloat(px));
+		const r = el.getBoundingClientRect();
+		const l = list.getBoundingClientRect();
+		return {
+			box: { top: r.top, bottom: r.bottom },
+			visible: {
+				top: l.top + list.clientTop,
+				bottom: l.top + list.clientTop + list.clientHeight,
+			},
+			ring: Math.max(0, ...(spread ?? [])),
+		};
+	});
+	expect(ring).toBeGreaterThan(0);
+	expect(box.top - ring).toBeGreaterThanOrEqual(visible.top);
+	expect(box.bottom + ring).toBeLessThanOrEqual(visible.bottom);
+});
