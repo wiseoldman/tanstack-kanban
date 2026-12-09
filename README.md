@@ -12,7 +12,7 @@ How the pieces fit is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Agent i
 
 For hosted setup you also need:
 
-- A GitHub account that owns your copy of this repo.
+- A GitHub account that owns your copy of this repo, pushed to GitHub, with `.github/CODEOWNERS` naming your GitHub user.
 - A [Neon](https://neon.tech) account (Free plan) and a [Vercel](https://vercel.com) account (Hobby plan).
 - A Claude subscription, for the `@claude` and review workflows.
 
@@ -39,15 +39,14 @@ pnpm dev
 
 ## Hosted setup
 
-1. Push your copy of the repo to GitHub, and make `.github/CODEOWNERS` name your GitHub user.
-2. From the repo root, run the setup wizard (in Git Bash on Windows) and follow it:
+1. From the repo root, run the setup wizard (in Git Bash on Windows) and follow it:
 
    ```sh
    bash scripts/provision-hosting.sh
    ```
 
    It opens each dashboard, tells you what to click and checks what you paste back. Stop it at any time: a re-run resumes.
-3. Run the **Deploy to test** workflow by hand once (`gh workflow run deploy-test.yml`). That seeds test's database.
+2. Run the **Deploy to test** workflow by hand once (`gh workflow run deploy-test.yml`). That seeds test's database.
 
 The wizard creates:
 
