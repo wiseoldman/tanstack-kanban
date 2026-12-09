@@ -17,3 +17,10 @@ labels: needs-triage
 
 - [ ] 
 - [ ] `pnpm check` passes
+
+<!-- touches-schema only: keep one of these, delete both otherwise.
+     Expand/contract rule: docs/agents/triage-labels.md.
+- [ ] Expand: the migration only adds, so the code already deployed keeps working
+- [ ] Contract: drops only what no deployed code has used since release vX.Y.Z
+-->
+

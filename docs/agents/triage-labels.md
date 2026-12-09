@@ -21,6 +21,16 @@ These sit alongside the triage roles. They are not triage states, so `/triage` l
 | Label            | Meaning                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
 | `in-progress`    | Claimed: an agent or human is working on it. Add it (and assign yourself) before you start, remove it when the PR merges or the claim is dropped. |
-| `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. |
+| `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. Follows the expand/contract rule below. |
+
+### `touches-schema` work: expand, then contract
+
+Every deploy migrates its own Neon branch just before the new code goes live, and the code it replaces keeps running against the migrated database until then (and again after a rollback). So a migration must work with both the code being deployed and the code already deployed:
+
+- **Expand first.** A release only adds: new tables, new nullable or defaulted columns, new indexes. Code that doesn't know about them keeps working.
+- **Contract later.** Drop or rename a column or table only in a later release, once no deployed code reads or writes it: not production, not test, not an open preview. A rename is an add, a copy and, a release later, a drop.
+- **No destructive change ships in the same release as the code that stops using it.**
+
+A `touches-schema` issue says which side it is (expand or contract) in its acceptance criteria, and a contract issue names the earlier release that stopped using what it drops.
 
 A ticket is claimable when it is `ready-for-agent` (or `ready-for-human`), not `in-progress`, and has no open blockers.

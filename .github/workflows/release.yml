@@ -159,11 +159,18 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
 
       # After approval and before the deploy, so a failed migration means no
-      # deploy (ADR 0003). Replaced by the real migration step in #17.
+      # deploy (ADR 0003). The migrations are the released commit's own.
+      # DATABASE_URL is production's direct (unpooled) Neon string. Production
+      # is never seeded.
       - name: Migrate production database
-        run: echo "No migrations yet."
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Download build output
         uses: actions/download-artifact@v8
