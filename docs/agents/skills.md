@@ -34,6 +34,7 @@ Not from upstream, so `npx skills update` leaves them alone:
 
 - `handoff`: saves to `.claude/handoffs/<branch>.md` (gitignored) instead of the OS temp folder, and points durable state at the GitHub issue.
 - `implement`: ends by pushing the branch and opening a PR whose body is written with `/pr`.
+- `wizard`: `open_url` in `template.sh` ignores `explorer.exe`'s exit status, which is 1 even when the URL opened, so Windows no longer warns about a failed browser open. Wizards built from the template (such as `scripts/provision-hosting.sh`) carry the same library.
 
 ## Updating
 
