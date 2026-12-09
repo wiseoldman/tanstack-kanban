@@ -20,7 +20,7 @@ These sit alongside the triage roles. They are not triage states, so `/triage` l
 
 | Label            | Meaning                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `in-progress`    | Claimed: an agent or human is working on it. Claim with `/claim <n>` (see below), which adds it and assigns you. Closing the issue, by a merged PR or by hand, removes it automatically (`.github/workflows/issue-closed.yml`). Remove it by hand when the issue stays open after its PR merges, or when a claim is dropped on an issue that stays open. An issue closed by another workflow using `GITHUB_TOKEN` also keeps it, because GitHub starts no workflow for events that token causes. |
+| `in-progress`    | Claimed: an agent or human is working on it. Claim with `/claim <n>` (see below), which adds it and assigns you. Closing the issue, by a merged PR or by hand, removes it automatically (`.github/workflows/issue-closed.yml`). Remove it by hand while the issue stays open (its PR merged, or the claim dropped), and when another workflow closes it using `GITHUB_TOKEN`: GitHub starts no workflow for events that token causes. |
 | `touches-schema` | The work changes the database schema or migrations. Only one open `touches-schema` issue should be `in-progress` at a time. Follows the expand/contract rule below. |
 
 ### `touches-schema` work: expand, then contract
