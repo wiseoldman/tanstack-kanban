@@ -13,7 +13,7 @@ import {
 // Relative `.ts` imports so Node can load this file directly (the seed script).
 import { board } from "../board/schema.ts";
 import { card } from "../cards/schema.ts";
-import type { LabelColor } from "./label-text.ts";
+import { LABEL_COLORS, type LabelColor } from "./label-text.ts";
 
 /**
  * A named, coloured tag that belongs to one Board and marks Cards on it
@@ -42,7 +42,7 @@ export const label = pgTable(
 		uniqueIndex("label_board_id_name_key").on(t.boardId, sql`lower(${t.name})`),
 		check(
 			"label_color_check",
-			sql`${t.color} in ('teal', 'green', 'blue', 'purple', 'yellow', 'orange', 'red', 'pink')`,
+			sql`${t.color} in (${sql.raw(LABEL_COLORS.map((c) => `'${c}'`).join(", "))})`,
 		),
 	],
 );

@@ -12,8 +12,8 @@ import {
 } from "#/features/labels/filter";
 import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
-import { LabelsPanel, nextLabelColor } from "#/features/labels/LabelsPanel";
-import type { LabelColor } from "#/features/labels/label-text";
+import { LabelsPanel } from "#/features/labels/LabelsPanel";
+import { type LabelColor, nextLabelColor } from "#/features/labels/label-text";
 
 import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";

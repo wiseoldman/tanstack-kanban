@@ -30,6 +30,7 @@ import {
 	LABEL_COLORS,
 	LABEL_NAME_MAX_LENGTH,
 	type LabelColor,
+	nextLabelColor,
 } from "./label-text";
 
 /** What the Labels panel can do with the Board's Labels. */
@@ -148,19 +149,6 @@ export function LabelsPanel({
 			</SheetContent>
 		</Sheet>
 	);
-}
-
-/**
- * The colour for a new Label: the first of LABEL_COLORS the Board doesn't
- * use yet, or round again once it uses them all.
- */
-export function nextLabelColor(
-	labels: ReadonlyArray<Pick<LabelView, "color">>,
-): LabelColor {
-	const unused = LABEL_COLORS.find(
-		(color) => !labels.some((label) => label.color === color),
-	);
-	return unused ?? LABEL_COLORS[labels.length % LABEL_COLORS.length] ?? "teal";
 }
 
 function NewLabelForm({

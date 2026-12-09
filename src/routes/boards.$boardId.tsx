@@ -113,14 +113,7 @@ function BoardRoute() {
 			saved(moveCardFn({ data: { cardId, columnId, toIndex } })),
 		deleteCard: (cardId) => saved(deleteCardFn({ data: { cardId } })),
 		createLabel: (name, color, cardId) =>
-			saved(
-				(async () => {
-					const label = await createLabelFn({ data: { boardId, name, color } });
-					if (cardId) {
-						await addCardLabelFn({ data: { cardId, labelId: label.id } });
-					}
-				})(),
-			),
+			saved(createLabelFn({ data: { boardId, name, color, cardId } })),
 		updateLabel: (labelId, changes) =>
 			saved(updateLabelFn({ data: { labelId, ...changes } })),
 		deleteLabel: (labelId) => saved(deleteLabelFn({ data: { labelId } })),

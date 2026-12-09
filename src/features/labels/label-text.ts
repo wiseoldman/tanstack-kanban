@@ -21,3 +21,16 @@ export type LabelColor = (typeof LABEL_COLORS)[number];
 export function isLabelColor(value: unknown): value is LabelColor {
 	return (LABEL_COLORS as ReadonlyArray<unknown>).includes(value);
 }
+
+/**
+ * The colour for a new Label: the first of LABEL_COLORS the Board doesn't
+ * use yet, or round again once it uses them all.
+ */
+export function nextLabelColor(
+	labels: ReadonlyArray<{ color: LabelColor }>,
+): LabelColor {
+	const unused = LABEL_COLORS.find(
+		(color) => !labels.some((label) => label.color === color),
+	);
+	return unused ?? LABEL_COLORS[labels.length % LABEL_COLORS.length] ?? "teal";
+}

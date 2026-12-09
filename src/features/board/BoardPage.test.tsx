@@ -88,11 +88,11 @@ function renderPage(
 	{
 		openCardId,
 		labelFilter,
-		given: shownCards = cards,
+		cards: shownCards = cards,
 	}: {
 		openCardId?: string;
 		labelFilter?: string[];
-		given?: typeof cards;
+		cards?: typeof cards;
 	} = {},
 ) {
 	const onOpenCard = vi.fn();
@@ -385,7 +385,7 @@ describe("BoardPage's Label filter", () => {
 			card.id === "dig" ? ["weeds"] : card.id === "buy" ? ["urgent"] : [],
 	}));
 	it("shows each Card's Labels as chips", () => {
-		renderPage(actions(), columns, { given: labelled });
+		renderPage(actions(), columns, { cards: labelled });
 
 		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds", "Sow peas"]);
 		expect(cardTitles("Done")).toEqual(["Buy seedsUrgent"]);
@@ -394,7 +394,7 @@ describe("BoardPage's Label filter", () => {
 	it("shows only the Cards carrying any chosen Label, ignoring unknown ids", () => {
 		renderPage(actions(), columns, {
 			labelFilter: ["gone", "weeds"],
-			given: labelled,
+			cards: labelled,
 		});
 
 		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds"]);
@@ -407,7 +407,7 @@ describe("BoardPage's Label filter", () => {
 	it("shows every Card when only unknown ids are chosen", () => {
 		renderPage(actions(), columns, {
 			labelFilter: ["gone"],
-			given: labelled,
+			cards: labelled,
 		});
 
 		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds", "Sow peas"]);

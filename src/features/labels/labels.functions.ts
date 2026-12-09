@@ -18,22 +18,39 @@ import {
 // with "Not found". The board view reads the Labels with its Board
 // (`getBoard` in board/boards.functions.ts).
 
-/** Adds a Label to a Board. */
+/**
+ * Adds a Label to a Board, and puts it on `cardId` when one is given (the
+ * label picker's Create). Neon over HTTP has no transactions, so if that
+ * second write fails the Label stays on the Board without the Card.
+ */
 export const createLabelFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { boardId: string; name: string; color: LabelColor }) => ({
-		boardId: String(input.boardId),
-		name: String(input.name),
-		color: String(input.color) as LabelColor,
-	}))
-	.handler(async ({ context, data }) =>
-		found(
-			await createLabel(await getDb(), context.user.id, data.boardId, {
+	.validator(
+		(input: {
+			boardId: string;
+			name: string;
+			color: LabelColor;
+			cardId?: string;
+		}) => ({
+			boardId: String(input.boardId),
+			name: String(input.name),
+			color: String(input.color) as LabelColor,
+			cardId: input.cardId === undefined ? undefined : String(input.cardId),
+		}),
+	)
+	.handler(async ({ context, data }) => {
+		const db = await getDb();
+		const label = found(
+			await createLabel(db, context.user.id, data.boardId, {
 				name: data.name,
 				color: data.color,
 			}),
-		),
-	);
+		);
+		if (data.cardId !== undefined) {
+			found(await addCardLabel(db, context.user.id, data.cardId, label.id));
+		}
+		return label;
+	});
 
 /** Renames a Label, recolours it or both. */
 export const updateLabelFn = createServerFn({ method: "POST" })
