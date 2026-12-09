@@ -1,8 +1,13 @@
 name: Issue closed
 
 # Closing an issue, by a merged PR or by hand, removes its `in-progress`
-# label, as docs/agents/triage-labels.md says it should. A closed issue is no
-# longer being worked on, so the label would only be a stale claim.
+# label (docs/agents/triage-labels.md). A closed issue is no longer being
+# worked on, so the label would only be a stale claim. An issue that stays
+# open after its PR merges, or a claim dropped on an open issue, still needs
+# the label removed by hand.
+#
+# GitHub starts no workflow for events caused by GITHUB_TOKEN, so an issue
+# closed by another workflow with that token keeps its label.
 #
 # The `issues` event fires for issues only; closing a PR is a `pull_request`
 # event and never starts this workflow. Like every `issues` event, it runs the
@@ -36,7 +41,7 @@ jobs:
         run: |
           if out=$(gh api --method DELETE "repos/$GH_REPO/issues/$ISSUE/labels/in-progress" --silent 2>&1); then
             echo "#$ISSUE is closed, so it is no longer in-progress."
-          elif echo "$out" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<<"$out"; then
             echo "#$ISSUE no longer has the in-progress label; nothing to do."
           else
             echo "$out" >&2
