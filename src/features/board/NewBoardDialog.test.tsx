@@ -35,6 +35,17 @@ describe("NewBoardDialog", () => {
 		expect(onCreate).not.toHaveBeenCalled();
 	});
 
+	it("takes a name of at most 40 characters", async () => {
+		const onCreate = vi.fn(async () => {});
+		render(<NewBoardDialog onCreate={onCreate} />);
+
+		await openDialog();
+		await userEvent.type(screen.getByLabelText("Name"), "x".repeat(45));
+		await userEvent.type(screen.getByLabelText("Name"), "{Enter}");
+
+		expect(onCreate).toHaveBeenCalledExactlyOnceWith("x".repeat(40));
+	});
+
 	it("starts empty when opened again", async () => {
 		render(<NewBoardDialog onCreate={async () => {}} />);
 

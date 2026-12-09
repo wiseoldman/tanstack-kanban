@@ -81,6 +81,18 @@ describe("Board queries", () => {
 		expect(await listBoards(db, ada)).toHaveLength(1);
 	});
 
+	it("allows a name of up to 40 characters, after trimming", async () => {
+		const forty = "x".repeat(40);
+
+		const created = await createBoard(db, ada, { name: ` ${forty} ` });
+
+		expect(created.name).toBe(forty);
+		await expect(
+			createBoard(db, ada, { name: "x".repeat(41) }),
+		).rejects.toThrow("A Board name is at most 40 characters");
+		expect(await listBoards(db, ada)).toHaveLength(1);
+	});
+
 	it("finds the User's own Board by id", async () => {
 		const created = await createBoard(db, ada, { name: "Garden" });
 

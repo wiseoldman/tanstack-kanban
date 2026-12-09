@@ -14,10 +14,12 @@ import {
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
+import { BOARD_NAME_MAX_LENGTH } from "./board-name";
+
 /**
- * The New button and its dialog: asks for a name and hands it, trimmed, to
- * `onCreate`. Closes when that resolves; stays open with an error if it
- * rejects.
+ * The New button and its dialog: asks for a name (at most
+ * BOARD_NAME_MAX_LENGTH characters) and hands it, trimmed, to `onCreate`.
+ * Closes when that resolves; stays open with an error if it rejects.
  */
 export function NewBoardDialog({
 	onCreate,
@@ -76,6 +78,7 @@ export function NewBoardDialog({
 							id={nameId}
 							value={name}
 							onChange={(event) => setName(event.target.value)}
+							maxLength={BOARD_NAME_MAX_LENGTH}
 							autoComplete="off"
 						/>
 					</div>

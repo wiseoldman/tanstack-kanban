@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 // Relative `.ts` imports so Node can load this file directly, e.g. from the
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
+import { BOARD_NAME_MAX_LENGTH } from "./board-name.ts";
 import { type Board, board, type NewBoard } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only that User's
@@ -32,7 +33,10 @@ export async function findBoard(
 	return found;
 }
 
-/** A new, blank Board owned by the User. Names may repeat; blank ones throw. */
+/**
+ * A new, blank Board owned by the User. Names are trimmed and may repeat;
+ * blank ones, and ones over BOARD_NAME_MAX_LENGTH, throw.
+ */
 export async function createBoard(
 	db: Db,
 	ownerId: string,
@@ -40,6 +44,11 @@ export async function createBoard(
 ): Promise<Board> {
 	const name = values.name.trim();
 	if (!name) throw new Error("A Board needs a name");
+	if (name.length > BOARD_NAME_MAX_LENGTH) {
+		throw new Error(
+			`A Board name is at most ${BOARD_NAME_MAX_LENGTH} characters`,
+		);
+	}
 	const [created] = await db
 		.insert(board)
 		.values({ name, ownerId })
