@@ -8,7 +8,7 @@ How the pieces fit is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Agent i
 
 - Node 22.18+ (the dev scripts run `.ts` files directly) and pnpm (the version is pinned in `package.json`).
 - The [`gh` CLI](https://cli.github.com/), logged in (`gh auth login`).
-- On Windows, Git Bash, to run the setup wizard.
+- Bash, to run the setup wizard.
 
 For hosted setup you also need:
 
@@ -39,7 +39,7 @@ pnpm dev
 
 ## Hosted setup
 
-1. From the repo root, run the setup wizard (in Git Bash on Windows) and follow it:
+1. From the repo root, run the setup wizard and follow it:
 
    ```sh
    bash scripts/provision-hosting.sh
