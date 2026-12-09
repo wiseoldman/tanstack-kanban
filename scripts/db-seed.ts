@@ -1,14 +1,21 @@
-// `pnpm db:seed`: adds the known fake data (scripts/seed.ts) to the database
-// this environment points at, like `pnpm db:migrate`: Neon when DATABASE_URL
-// is set, otherwise this worktree's PGlite folder. Run it after migrating.
-// It is idempotent. Locally, `pnpm dev` and `pnpm test:e2e` run it; on Neon
-// only resetting test does (a manual run of deploy-test.yml).
-import { closeDb, getDb } from "../src/db.ts";
-import { seed } from "./seed.ts";
+// `pnpm db:seed`: migrates the database this environment points at, like
+// `pnpm db:migrate`, then adds the known fake data (scripts/seed.ts). It is
+// idempotent. Locally, `pnpm dev` and `pnpm test:e2e` run it.
+//
+// With DATABASE_URL set it refuses unless given `--allow-hosted`, which only
+// the test reset passes (a manual run of deploy-test.yml). The steps and the
+// refusal live in scripts/prepare-db.ts.
+import { parseArgs } from "node:util";
 
-try {
-	const inserted = await seed(await getDb());
-	console.log(`Seed applied: ${inserted} Boards inserted`);
-} finally {
-	await closeDb();
-}
+import { prepareDb } from "./prepare-db.ts";
+
+const { values } = parseArgs({
+	options: { "allow-hosted": { type: "boolean", default: false } },
+});
+
+const { target, seeded } = await prepareDb({
+	seed: true,
+	allowHostedSeed: values["allow-hosted"],
+});
+console.log(`Migrations applied to ${target}`);
+console.log(`Seed applied: ${seeded} Boards inserted`);

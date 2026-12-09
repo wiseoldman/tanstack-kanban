@@ -92,17 +92,20 @@ jobs:
 
       # Migrations run before the deploy, never at app start (ADR 0003), and a
       # failed migration means no deploy. DATABASE_URL is test's direct
-      # (unpooled) Neon string.
+      # (unpooled) Neon string. A push only migrates.
       - name: Migrate test database
+        if: github.event_name != 'workflow_dispatch'
         run: pnpm db:migrate
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-      # Resetting test is migrate plus seed (see the top of this file). The
-      # seed is idempotent, so it only adds seed rows that are missing.
-      - name: Seed test database
+      # Resetting test (see the top of this file): `pnpm db:seed` migrates and
+      # then seeds. The seed is idempotent, so it only adds seed rows that are
+      # missing. `--allow-hosted` is the opt-in that seeding a Neon database
+      # needs; this is the only place that passes it.
+      - name: Reset test database
         if: github.event_name == 'workflow_dispatch'
-        run: pnpm db:seed
+        run: pnpm db:seed --allow-hosted
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
