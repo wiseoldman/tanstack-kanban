@@ -5,7 +5,7 @@ Boards and their Columns: listing and creating Boards, and the board view where 
 Every Board belongs to one User (`owner_id`), and every Column to one Board (`board_column.board_id`, deleted with it, and its Cards with it). Every query in `queries.ts` takes the signed-in User's id and only touches that User's Boards and their Columns, so another User's behaves exactly like a missing one. The server functions in `boards.functions.ts` take that id from `requireUser`, never from the caller, and reject a write to anything missing with "Not found".
 
 - `/` lists the User's Boards newest first (`BoardList`), with New (`NewBoardDialog`) to create a blank one.
-- `/boards/<id>` is the board view (`BoardPage`), or "Board not found" (`BoardNotFound`). Click a name to rename it (`InlineName`); deletes ask first (`ConfirmDelete`). Columns sit side by side and scroll sideways on a phone (`ColumnList`), with Add column at the end (`AddColumn`). `?card=<id>` opens that Card's dialog over the board.
+- `/boards/<id>` is the board view (`BoardPage`), or "Board not found" (`BoardNotFound`). Its header holds the Board's name, then Add column and Delete board; on a phone the name truncates so the buttons stay on-screen. Add column opens a dialog that asks for the Column's name and adds it at the end of the Board (`AddColumnDialog`). Click a name to rename it (`InlineName`); deletes ask first (`ConfirmDelete`). Columns sit side by side and scroll sideways on a phone (`ColumnList`). `?card=<id>` opens that Card's dialog over the board.
 
 ## Column order
 

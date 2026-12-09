@@ -148,24 +148,29 @@ describe("BoardPage", () => {
 		expect(actions.deleteBoard).toHaveBeenCalledOnce();
 	});
 
-	it("adds Columns from Add column, one after another", async () => {
+	it("puts Add column in the header, just before Delete board, not after the Columns", () => {
+		renderPage();
+
+		const header = screen.getByRole("banner");
+		expect(
+			within(header)
+				.getAllByRole("button")
+				.map((b) => b.textContent),
+		).toEqual(["Garden", "Add column", "Delete board"]);
+		expect(screen.getAllByRole("button", { name: "Add column" })).toHaveLength(
+			1,
+		);
+	});
+
+	it("adds a Column through the Add column dialog", async () => {
 		const { actions, user } = renderPage();
 
 		await user.click(screen.getByRole("button", { name: "Add column" }));
-		await user.type(
-			screen.getByRole("textbox", { name: "Column name" }),
-			"Review{Enter}",
-		);
-		await user.type(
-			screen.getByRole("textbox", { name: "Column name" }),
-			"Shipped{Enter}",
-		);
+		const dialog = screen.getByRole("dialog", { name: "Add column" });
+		await user.type(within(dialog).getByLabelText("Name"), "Review{Enter}");
 
-		expect(actions.addColumn).toHaveBeenNthCalledWith(1, "Review");
-		expect(actions.addColumn).toHaveBeenNthCalledWith(2, "Shipped");
-		expect(screen.getByRole("textbox", { name: "Column name" })).toHaveValue(
-			"",
-		);
+		expect(actions.addColumn).toHaveBeenCalledExactlyOnceWith("Review");
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	});
 
 	it("renames a Column when its name is clicked", async () => {
