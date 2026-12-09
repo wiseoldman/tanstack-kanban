@@ -29,10 +29,6 @@ const logFile = join(stateDir, "server.log");
 const isWindows = process.platform === "win32";
 const READY_TIMEOUT_MS = 60_000;
 
-// Its own PGlite folder, so a `pnpm dev` in the same worktree (which holds
-// .pglite/ open) doesn't block it. A PGLITE_DIR from the shell still wins.
-const env = { ...process.env, PGLITE_DIR: process.env.PGLITE_DIR || ".pglite-verify" };
-
 /**
  * `pnpm` is a .cmd shim on Windows, which only a shell can launch. Node wants
  * one command string there (DEP0190), not args: these are plain words.
@@ -41,7 +37,7 @@ function pnpmCommand(args: string[]): [string, string[]] {
 	return isWindows ? [["pnpm", ...args].join(" "), []] : ["pnpm", args];
 }
 
-function pnpm(args: string[]): void {
+function pnpm(args: string[], env: NodeJS.ProcessEnv): void {
 	const result = spawnSync(...pnpmCommand(args), {
 		cwd: root,
 		env,
@@ -108,7 +104,10 @@ async function start(): Promise<void> {
 	mkdirSync(stateDir, { recursive: true });
 	stop(); // a server left over from an earlier run would serve a stale build
 
-	const { e2ePort } = worktreeEnv();
+	// The worktree env names verify's own PGlite folder, so a `pnpm dev` or
+	// `pnpm test:e2e` in the same worktree doesn't block it.
+	const { e2ePort, pgliteDirs } = worktreeEnv();
+	const env = { ...process.env, PGLITE_DIR: pgliteDirs.verify };
 	const url = `http://localhost:${e2ePort}`;
 	if (await responds(url)) {
 		throw new Error(
@@ -118,8 +117,8 @@ async function start(): Promise<void> {
 	}
 
 	// Seeded like e2e's, so the browser check sees the same Boards.
-	pnpm(["db:seed"]);
-	pnpm(["build"]);
+	pnpm(["db:seed"], env);
+	pnpm(["build"], env);
 
 	// vite.config.ts serves preview on e2ePort with strictPort, so a clash
 	// fails loudly instead of silently moving to another port.
