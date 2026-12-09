@@ -8,14 +8,14 @@ Mention `@claude` in a comment on an issue or PR, a PR review or a review commen
 - **On a PR**: questions about the diff, or a change ("@claude rename this and fix the test"). It pushes a commit to the PR's own branch, and CI runs on that commit.
 - **In a review comment**: the same, about the lines the comment is on.
 
-Only comments, reviews and review comments trigger it. Opening an issue never does, even when its title or body mentions `@claude`: tickets that merely named it set it off, and it implemented them unclaimed. Edited comments don't trigger it either, so post a new comment. Mentions on the same issue or PR are answered one at a time, in order.
+Only comments, reviews and review comments trigger it. Opening an issue never does, even when its title or body mentions `@claude`. Edited comments don't trigger it either, so post a new comment. Mentions on the same issue or PR are answered one at a time, in order.
 
 ## Commits on an issue
 
 On an issue, Claude follows the same rule as any agent: it works on a ticket only if `/claim` would let it. Before Claude starts, the workflow decides whether it may commit:
 
-- The issue must be labelled `ready-for-agent`, and `node scripts/claim.ts <n> --check` must pass. That check refuses issues that are already `in-progress` or assigned, have open blockers, or whose Scope overlaps work in progress.
-- **If either fails**, or the check errors, Claude is told it may not commit, and its edit, `git add`/`rm`/`commit`/`push` and commit tools are denied. It answers in a comment and says why it can't make a change that was asked for. This is decided by the workflow, not the model.
+- The issue must be labelled `ready-for-agent`, and `node scripts/claim.ts <n> --check` must pass. That check refuses for the same reasons `/claim` does (see `.claude/skills/claim/SKILL.md`), such as an issue already `in-progress` or assigned, or a Scope that overlaps work in progress.
+- **If either fails**, or the check errors, Claude is told it may not commit, and its file-edit, commit and push tools are denied (the gate step's `deny` list in the workflow). It answers in a comment and says why it can't make a change that was asked for. This is decided by the workflow, not the model.
 - **If both pass**, Claude answers by default and commits only when the comment explicitly asks for a code change. It then commits to a new `claude/issue-<n>-…` branch and replies with a link for opening the PR. It doesn't open the PR itself.
 - When Claude has pushed a branch for an issue, a second job labels the issue `in-progress`, so `/claim` refuses it to other agents. It doesn't assign anyone. That job has the only token that can write issues, and it runs apart from Claude.
 

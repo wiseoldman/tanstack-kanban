@@ -154,7 +154,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # Look up whether Claude's branch exists.
       contents: read
+      # Add the `in-progress` label.
       issues: write
     steps:
       - name: Label the issue if its branch was pushed
