@@ -31,6 +31,8 @@ Every deploy migrates its own Neon branch just before the new code goes live, an
 - **Contract later.** Drop or rename a column or table only in a later release, once no deployed code reads or writes it: not production, not test, not an open preview. A rename is an add, a copy and, a release later, a drop.
 - **No destructive change ships in the same release as the code that stops using it.**
 
+On Neon, `pnpm db:migrate` runs each statement on its own, with no transaction around a migration, and records a migration only once all of it has run. A migration that fails halfway leaves its earlier statements applied but unrecorded, and the next run replays them. Keep migrations small, and when one fails on a branch, look at what it already applied before re-running it.
+
 A `touches-schema` issue says which side it is (expand or contract) in its acceptance criteria, and a contract issue names the earlier release that stopped using what it drops.
 
 A ticket is claimable when it is `ready-for-agent` (or `ready-for-human`), not `in-progress`, and has no open blockers.
