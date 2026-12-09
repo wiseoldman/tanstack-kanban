@@ -31,3 +31,5 @@ It never merges, approves, pushes to `main` or force-pushes. Otherwise it follow
 - The repo secret `CLAUDE_CODE_OAUTH_TOKEN` holds the owner's token, made with `claude setup-token`. It's the only secret the job sees.
 - The [Claude GitHub App](https://github.com/apps/claude) must be installed on the repo. The action signs in as the App, so its replies come from `claude[bot]`. Its pushes also trigger CI, which pushes made with the built-in `GITHUB_TOKEN` would not. The job's own `GITHUB_TOKEN` is read-only and is kept out of `.git/config`.
 - Comment events run the workflow file on `main`, so changes to the workflow take effect only once they are merged.
+
+This file was last checked on 2026-12-09.
