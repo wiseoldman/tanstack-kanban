@@ -24,7 +24,7 @@ export function useCardOrder<T extends Placed>(
 } {
 	const { shown, move } = useOptimisticMoves({
 		items: cards,
-		apply: moveCard<T>,
+		apply: withCardMoved<T>,
 		same: (a, b) =>
 			a.length === b.length &&
 			a.every(
@@ -37,7 +37,7 @@ export function useCardOrder<T extends Placed>(
 }
 
 /** `cards` with one moved, or null when it is missing or already there. */
-export function moveCard<T extends Placed>(
+export function withCardMoved<T extends Placed>(
 	cards: ReadonlyArray<T>,
 	cardId: string,
 	columnId: string,

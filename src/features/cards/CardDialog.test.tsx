@@ -123,6 +123,20 @@ describe("CardDialog", () => {
 		expect(actions.delete).toHaveBeenCalledOnce();
 	});
 
+	it("saves unsaved edits when it closes, before closing", async () => {
+		const { actions, user } = renderDialog();
+
+		await user.type(titleBox(), "!");
+		await user.type(descriptionBox(), " Soon.");
+		await user.keyboard("{Escape}");
+
+		expect(actions.update).toHaveBeenCalledWith({ title: "Dig beds!" });
+		expect(actions.update).toHaveBeenCalledWith({
+			description: "Front and back. Soon.",
+		});
+		expect(actions.close).toHaveBeenCalledOnce();
+	});
+
 	it("closes on Escape and from its close button", async () => {
 		const { actions, user } = renderDialog();
 

@@ -129,9 +129,12 @@ test.describe("on a desktop", () => {
 		await expect(cards(page, "Done")).toHaveText(after.done);
 	});
 
-	test("moves a Card with the keyboard", async ({ page }) => {
-		await openNewBoard(page, ["To do"]);
+	test("moves Cards with the keyboard, within a Column and into the next", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
 		await addCards(page, "To do", ["A", "B", "C"]);
+		await addCards(page, "Done", ["X"]);
 
 		const announced = (text: string) =>
 			expect(page.getByText(text, { exact: true })).toBeAttached();
@@ -144,8 +147,26 @@ test.describe("on a desktop", () => {
 		await page.keyboard.press("Space");
 
 		await expect(cards(page, "To do")).toHaveText(["B", "A", "C"]);
+
+		// C, at the bottom of To do, rightwards into Done.
+		await cards(page, "To do").filter({ hasText: "C" }).focus();
+		await page.keyboard.press("Space");
+		await announced("Card C is over position 3 of 3 in column To do.");
+		await nextFrame(page);
+		await page.keyboard.press("ArrowRight");
+		await expect(
+			page.getByText(/^Card C is over .*column Done\.$/),
+		).toBeAttached();
+		await nextFrame(page);
+		await page.keyboard.press("Space");
+
+		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cards(page, "Done")).toContainText(["C"]);
+		const done = await cards(page, "Done").allTextContents();
+		await page.waitForLoadState("networkidle");
 		await page.reload();
-		await expect(cards(page, "To do")).toHaveText(["B", "A", "C"]);
+		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cards(page, "Done")).toHaveText(done);
 	});
 
 	test("opens a Card from its link, edits it, moves it and deletes it", async ({
@@ -189,7 +210,9 @@ test.describe("on a desktop", () => {
 
 		// Move to the bottom of Done.
 		await dialog.getByRole("button", { name: "Move to" }).click();
+		const moved = saved(page);
 		await page.getByRole("menuitemradio", { name: "Done" }).click();
+		await moved;
 		await expect(dialog).toContainText("In Done");
 		await dialog.getByRole("button", { name: "Close" }).click();
 		await expect(cards(page, "Done")).toHaveText(["Buy seeds", "Dig two beds"]);
@@ -261,7 +284,9 @@ test.describe("on a phone", () => {
 		await expect(page.getByRole("dialog", { name: "Dig deep" })).toBeVisible();
 
 		await dialog.getByRole("button", { name: "Move to" }).tap();
+		const moved = saved(page);
 		await page.getByRole("menuitemradio", { name: "Done" }).tap();
+		await moved;
 		await expect(dialog).toContainText("In Done");
 
 		await page.reload();
@@ -272,6 +297,18 @@ test.describe("on a phone", () => {
 		await expect(cards(page, "To do")).toHaveCount(0);
 	});
 });
+
+/**
+ * Resolves when the next save answers: an optimistic move shows before its
+ * save is done, so leaving the page at once could cut it off.
+ */
+function saved(page: Page) {
+	return page.waitForResponse(
+		(response) =>
+			response.url().includes("/_serverFn/") &&
+			response.request().method() === "POST",
+	);
+}
 
 /** Waits two frames: dnd-kit measures after a pick-up, and ignores keys before. */
 function nextFrame(page: Page) {

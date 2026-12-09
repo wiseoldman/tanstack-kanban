@@ -10,7 +10,7 @@ import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
 } from "./card-text.ts";
-import { type Card, card } from "./schema.ts";
+import { type Card, type CardChanges, card } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only Cards in the
 // Columns of that User's Boards: another User's Card behaves exactly like a
@@ -81,9 +81,9 @@ export async function updateCard(
 	db: Db,
 	ownerId: string,
 	cardId: string,
-	values: { title?: string; description?: string },
+	values: CardChanges,
 ): Promise<Card | undefined> {
-	const changes: Partial<Pick<Card, "title" | "description">> = {};
+	const changes: CardChanges = {};
 	if (values.title !== undefined) changes.title = cardTitle(values.title);
 	if (values.description !== undefined) {
 		changes.description = cardDescription(values.description);

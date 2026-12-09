@@ -36,3 +36,6 @@ export const card = pgTable(
 );
 
 export type Card = typeof card.$inferSelect;
+
+/** What an edit of a Card may change: its title, its description or both. */
+export type CardChanges = Partial<Pick<Card, "title" | "description">>;

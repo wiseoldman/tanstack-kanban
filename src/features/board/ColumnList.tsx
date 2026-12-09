@@ -32,7 +32,7 @@ import {
 	CardPreview,
 	type CardView,
 } from "#/features/cards/CardList";
-import { moveCard } from "#/features/cards/use-card-order";
+import { withCardMoved } from "#/features/cards/use-card-order";
 import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
@@ -46,11 +46,11 @@ type ColumnView = Pick<Column, "id" | "name">;
 /** What a Column's drag carries, so the board can tell it from a Card. */
 const COLUMN_DATA = { type: "column" } as const;
 
-/** Anything dnd-kit hands back that carries a drag's data. */
-type Carrier = { data: { current?: Record<string, unknown> | null } } | null;
+/** A draggable or drop target, as dnd-kit hands it back, with its data. */
+type DragItem = { data: { current?: Record<string, unknown> | null } } | null;
 
-const isCard = (item: Carrier) => item?.data.current?.type === "card";
-const isColumn = (item: Carrier) => item?.data.current?.type === "column";
+const isCard = (item: DragItem) => item?.data.current?.type === "card";
+const isColumn = (item: DragItem) => item?.data.current?.type === "column";
 
 /**
  * The Board's Columns side by side, in the order given, scrolling sideways
@@ -210,7 +210,7 @@ export function ColumnList({
 			const at = isCard(over)
 				? target.findIndex((card) => card.id === over.id)
 				: target.length;
-			return moveCard(current, cardId, to, at) ?? current;
+			return withCardMoved(current, cardId, to, at) ?? current;
 		});
 	}
 

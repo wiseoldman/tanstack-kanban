@@ -12,11 +12,8 @@ import type { Card } from "./schema";
 
 export type CardView = Pick<Card, "id" | "columnId" | "title">;
 
-/** What a drag carries, so the board can tell a Card from a Column. */
-export interface CardDragData {
-	type: "card";
-	columnId: string;
-}
+/** What a Card's drag carries, so the board can tell it from a Column. */
+const CARD_DATA = { type: "card" } as const;
 
 /**
  * One Column's Cards, top to bottom, each a button that opens the Card and
@@ -52,7 +49,6 @@ export function CardList({
 function CardItem({ card, onOpen }: { card: CardView; onOpen: () => void }) {
 	// While a Column is dragged, Cards are not places to drop it.
 	const columnDragged = useDndContext().active?.data.current?.type === "column";
-	const data: CardDragData = { type: "card", columnId: card.columnId };
 	const {
 		attributes,
 		listeners,
@@ -62,7 +58,7 @@ function CardItem({ card, onOpen }: { card: CardView; onOpen: () => void }) {
 		isDragging,
 	} = useSortable({
 		id: card.id,
-		data,
+		data: CARD_DATA,
 		disabled: { droppable: columnDragged },
 	});
 

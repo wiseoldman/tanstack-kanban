@@ -3,7 +3,7 @@ import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
 import { CardDialog } from "#/features/cards/CardDialog";
-import type { Card } from "#/features/cards/schema";
+import type { Card, CardChanges } from "#/features/cards/schema";
 import { useCardOrder } from "#/features/cards/use-card-order";
 
 import { AddColumn } from "./AddColumn";
@@ -28,10 +28,7 @@ export interface BoardActions {
 	moveColumn: (columnId: string, toIndex: number) => Promise<void>;
 	/** Adds a Card at the bottom of the Column. */
 	addCard: (columnId: string, title: string) => Promise<void>;
-	updateCard: (
-		cardId: string,
-		changes: { title?: string; description?: string },
-	) => Promise<void>;
+	updateCard: (cardId: string, changes: CardChanges) => Promise<void>;
 	/** Moves a Card to `toIndex` among the Cards of `columnId`. */
 	moveCard: (
 		cardId: string,
@@ -41,7 +38,8 @@ export interface BoardActions {
 	deleteCard: (cardId: string) => Promise<void>;
 }
 
-type CardView = Pick<Card, "id" | "columnId" | "title" | "description">;
+/** A Card as the board view needs it: shown in its Column, or open. */
+type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description">;
 
 /**
  * `/boards/<id>`: the Board's name, which renames on click, Delete board, and
@@ -61,7 +59,7 @@ export function BoardPage({
 	board: Pick<Board, "name">;
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
 	/** The Board's Cards, Column by Column, in order. */
-	cards: ReadonlyArray<CardView>;
+	cards: ReadonlyArray<CardOnBoard>;
 	actions: BoardActions;
 	openCardId?: string;
 	/** Opens a Card, or with null closes the one open. */

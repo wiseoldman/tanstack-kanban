@@ -1,5 +1,5 @@
 import { ArrowRightIcon, Trash2Icon } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
@@ -27,12 +27,12 @@ import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
 } from "./card-text";
-import type { Card } from "./schema";
+import type { Card, CardChanges } from "./schema";
 
 /** What the Card dialog can do with its Card. */
 export interface CardActions {
 	/** Saves a new title, description or both; rejects when it isn't saved. */
-	update: (changes: { title?: string; description?: string }) => Promise<void>;
+	update: (changes: CardChanges) => Promise<void>;
 	/** Moves the Card to the bottom of another Column. */
 	moveTo: (columnId: string) => void;
 	/** Deletes the Card for good; rejects when it isn't deleted. */
@@ -43,9 +43,9 @@ export interface CardActions {
 
 /**
  * One Card, over the board: its title and plain-text description, each
- * saved when the User leaves the box (Enter too, for the title), Move to
- * another Column, and Delete after confirming. A blank title is never saved;
- * the old one comes back.
+ * saved when the User leaves the box (Enter too, for the title) or closes
+ * the dialog, Move to another Column, and Delete after confirming. A blank
+ * title is never saved; the old one comes back.
  */
 export function CardDialog({
 	card,
@@ -57,16 +57,58 @@ export function CardDialog({
 	actions: CardActions;
 }) {
 	const column = columns.find((c) => c.id === card.columnId);
+	const title = useSavedField({
+		saved: card.title,
+		clean: (draft) => draft.trim() || null,
+		save: (value) => actions.update({ title: value }),
+		failure: "Couldn't save the title. Try again.",
+	});
+	const description = useSavedField({
+		saved: card.description,
+		clean: (draft) => draft,
+		save: (value) => actions.update({ description: value }),
+		failure: "Couldn't save the description. Try again.",
+	});
+
+	/** Closing unmounts the boxes without a blur: save what's in them first. */
+	function close() {
+		void title.commit();
+		void description.commit();
+		actions.close();
+	}
 
 	return (
-		<Dialog open onOpenChange={(open) => open || actions.close()}>
+		<Dialog open onOpenChange={(open) => open || close()}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>
 					<DialogDescription>In {column?.name ?? "a column"}</DialogDescription>
 				</DialogHeader>
-				<TitleField card={card} onSave={actions.update} />
-				<DescriptionField card={card} onSave={actions.update} />
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void title.commit();
+					}}
+				>
+					<Input
+						aria-label="Title"
+						value={title.draft}
+						maxLength={CARD_TITLE_MAX_LENGTH}
+						autoComplete="off"
+						onChange={(event) => title.setDraft(event.target.value)}
+						onBlur={() => void title.commit()}
+						className="h-auto px-2 py-1 font-semibold text-lg md:text-lg"
+					/>
+				</form>
+				<Textarea
+					aria-label="Description"
+					placeholder="Add a description…"
+					value={description.draft}
+					maxLength={CARD_DESCRIPTION_MAX_LENGTH}
+					onChange={(event) => description.setDraft(event.target.value)}
+					onBlur={() => void description.commit()}
+					className="min-h-32"
+				/>
 				<DialogFooter className="sm:justify-between">
 					<MoveTo
 						columnId={card.columnId}
@@ -96,94 +138,49 @@ export function CardDialog({
 	);
 }
 
-type Save = CardActions["update"];
-
-/** A draft of `saved` that follows it when it changes on the server. */
-function useDraft(saved: string) {
+/**
+ * A draft of a saved text that follows it when it changes on the server.
+ * `commit` saves the draft as `clean` makes it, unless that is what was
+ * last saved or loaded (so a value is never saved twice); `clean` returns
+ * null for a draft that can't be saved, and the saved text comes back.
+ */
+function useSavedField({
+	saved,
+	clean,
+	save,
+	failure,
+}: {
+	saved: string;
+	clean: (draft: string) => string | null;
+	save: (value: string) => Promise<void>;
+	/** The toast when a save fails. */
+	failure: string;
+}) {
 	const [draft, setDraft] = useState(saved);
-	/** The last value saved or loaded, so a value is never saved twice. */
 	const last = useRef(saved);
 	useEffect(() => {
 		last.current = saved;
 		setDraft(saved);
 	}, [saved]);
-	return { draft, setDraft, last };
-}
 
-function TitleField({
-	card,
-	onSave,
-}: {
-	card: Pick<Card, "title">;
-	onSave: Save;
-}) {
-	const { draft, setDraft, last } = useDraft(card.title);
-
-	async function commit(event?: FormEvent) {
-		event?.preventDefault();
-		const title = draft.trim();
-		if (!title) {
+	async function commit() {
+		const value = clean(draft);
+		if (value === null) {
 			setDraft(last.current);
 			return;
 		}
-		if (title === last.current) return;
+		if (value === last.current) return;
 		const previous = last.current;
-		last.current = title;
+		last.current = value;
 		try {
-			await onSave({ title });
+			await save(value);
 		} catch {
 			last.current = previous;
-			toast.error("Couldn't save the title. Try again.");
+			toast.error(failure);
 		}
 	}
 
-	return (
-		<form onSubmit={(event) => void commit(event)}>
-			<Input
-				aria-label="Title"
-				value={draft}
-				maxLength={CARD_TITLE_MAX_LENGTH}
-				autoComplete="off"
-				onChange={(event) => setDraft(event.target.value)}
-				onBlur={() => void commit()}
-				className="h-auto px-2 py-1 font-semibold text-lg md:text-lg"
-			/>
-		</form>
-	);
-}
-
-function DescriptionField({
-	card,
-	onSave,
-}: {
-	card: Pick<Card, "description">;
-	onSave: Save;
-}) {
-	const { draft, setDraft, last } = useDraft(card.description);
-
-	async function commit() {
-		if (draft === last.current) return;
-		const previous = last.current;
-		last.current = draft;
-		try {
-			await onSave({ description: draft });
-		} catch {
-			last.current = previous;
-			toast.error("Couldn't save the description. Try again.");
-		}
-	}
-
-	return (
-		<Textarea
-			aria-label="Description"
-			placeholder="Add a description…"
-			value={draft}
-			maxLength={CARD_DESCRIPTION_MAX_LENGTH}
-			onChange={(event) => setDraft(event.target.value)}
-			onBlur={() => void commit()}
-			className="min-h-32"
-		/>
-	);
+	return { draft, setDraft, commit };
 }
 
 /** Lists the Board's Columns; picking another moves the Card to its bottom. */
