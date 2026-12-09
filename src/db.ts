@@ -66,7 +66,7 @@ export async function openMemoryDb(
 
 function connection(): Connection {
 	const url = process.env.DATABASE_URL;
-	if (!url && process.env.VERCEL) {
+	if (!url && onVercelDeploy()) {
 		// A hosted deploy without its Neon URL must fail, not quietly start an
 		// empty PGlite on the function's disk.
 		throw new Error("DATABASE_URL is not set in this Vercel environment");
@@ -80,6 +80,17 @@ function connection(): Connection {
 		cache.__kanbanDb = url ? openNeon(url) : openPglite(key);
 	}
 	return cache.__kanbanDb;
+}
+
+/**
+ * True on a Vercel production or preview deploy. Nitro's Vercel dev runner,
+ * which serves `pnpm dev`, also sets `VERCEL=1` but with
+ * `VERCEL_ENV=development`, so that alone doesn't count. `VERCEL` with no
+ * `VERCEL_ENV` counts as a deploy, so an unknown setup fails loudly.
+ */
+function onVercelDeploy(): boolean {
+	const { VERCEL, VERCEL_ENV } = process.env;
+	return Boolean(VERCEL) && VERCEL_ENV !== "development";
 }
 
 function openNeon(url: string): Connection {
