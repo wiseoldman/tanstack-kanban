@@ -46,10 +46,10 @@ A turn is one round of Claude's reply and the tool calls in it, the `num_turns` 
 **Tuning:**
 
 - **Turns:** set the repo variable `CLAUDE_MENTION_MAX_TURNS` or `CLAUDE_REVIEW_MAX_TURNS` (Settings → Secrets and variables → Actions → Variables, or `gh variable set CLAUDE_REVIEW_MAX_TURNS --body 20`). It takes effect on the next run, with no PR. Delete the variable to go back to the default, which is in each workflow's `claude_args`. A variable is needed because the action skips itself on a PR that changes its workflow file, so a limit changed in the file can't be tried out before merge.
-- **Time:** change `timeout-minutes` in the workflow file through a PR. Keep the review's Claude step two minutes under its job, so the "stopped early" comment still has time to post.
+- **Time:** change `timeout-minutes` in the workflow file through a PR. Keep the review's Claude step about two minutes under its job. The steps before it take seconds, so that leaves time for the "stopped early" comment; if the job's time runs out first, the run is cancelled and no comment is posted.
 - **To see a limit work:** set a turn variable to `1`, trigger a run (a `@claude` mention on a throwaway issue, or a throwaway PR), check that it stops and leaves its note, then delete the variable.
 
-**What a run costs:** runs count against the owner's Claude subscription usage limits, the same as interactive Claude Code sessions, not per token. The log's `total_cost_usd` is what the run would have cost on the API, a useful measure of size. The first `@claude` replies took 4 to 10 turns, under a minute and $0.08 to $0.10 each. A responder run that writes code and uses all 30 turns costs several times that. No auto-review has run in full yet, so check its `num_turns` after the first few PRs and raise `CLAUDE_REVIEW_MAX_TURNS` if reviews often hit 15.
+**What a run costs:** runs count against the owner's Claude subscription usage limits, the same as interactive Claude Code sessions, not per token. The log's `total_cost_usd` is what the run would have cost on the API, a useful measure of size. The first `@claude` replies took 4 to 10 turns, under a minute and $0.08 to $0.10 each. A responder run that writes code and uses all 30 turns costs several times that. The auto-review's 15 turns is a starting guess, since each inline comment takes a turn: if reviews of large PRs often stop at the limit, raise `CLAUDE_REVIEW_MAX_TURNS`.
 
 ## Setup
 
