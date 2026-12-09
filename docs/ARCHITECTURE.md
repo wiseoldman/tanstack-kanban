@@ -7,12 +7,21 @@ One page on how the app is put together. Decisions and their reasons live in `do
 ```text
 src/
 ├── routes/            # TanStack Router file routes. Thin: pick data, render a feature.
-│   ├── __root.tsx     # HTML shell, <head>, devtools
-│   └── index.tsx      # "/"
-├── features/
-│   ├── auth/          # sign-up, sign-in, sessions, route guards (not built yet)
+│   ├── __root.tsx     # HTML document, <head>, sign-in guard, app shell, devtools
+│   ├── index.tsx      # "/": the User's Boards
+│   ├── boards.$boardId.tsx  # "/boards/<id>": one Board
+│   ├── sign-in.tsx    # "/sign-in": request a magic link
+│   ├── settings.tsx   # "/settings": placeholder
+│   ├── templates.tsx  # "/templates": placeholder
+│   └── api/           # server-only handlers: Better Auth's endpoints, dev outbox
+├── features/          # each has a README.md on what it owns
+│   ├── auth/          # magic-link sign-in, sessions, the route guard, requireUser
 │   ├── board/         # Boards and their Columns
-│   └── cards/         # Cards: create, edit, move between Columns
+│   ├── cards/         # Cards: create, edit, move between Columns (not built yet)
+│   └── shell/         # the layout every signed-in page lives in: sidebar, user menu slot
+├── components/ui/     # shared shadcn components
+├── lib/               # small shared helpers (cn(), useIsMobile)
+├── db.ts              # getDb(), migrateDb(), openMemoryDb()
 ├── router.tsx         # creates the router from routeTree.gen.ts
 └── routeTree.gen.ts   # generated, committed, never edited by hand
 e2e/                   # Playwright specs, run against the production build
@@ -41,13 +50,19 @@ sequenceDiagram
     Feature->>Route: invalidate, loader re-runs
 ```
 
-`/` follows the first half of this today: its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which reads the `board` table through `listBoards` and returns the Boards; with none, the page shows "No boards yet." Mutations come with later tickets.
+`/` follows the whole of it. Its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which returns the signed-in User's Boards, newest first, through `listBoards`; with none, the page shows "No boards yet." New opens `NewBoardDialog`, which calls `createBoardFn` (through `createBoard`) and then `router.invalidate()`, so the loader runs again and the new Board is listed. `/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists. The queries live in `src/features/board/queries.ts` and every one takes the owner's id.
 
-Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` migrate first and then run `pnpm db:seed`, which adds the known fake Boards from `scripts/seed.ts` if they are missing. Hosted environments never migrate on boot: each deploy workflow runs `pnpm db:migrate` against its own Neon branch just before deploying, and a failed migration means no deploy. Only test is seeded, when it is reset (a manual run of `deploy-test.yml`); previews inherit its data, and production is never seeded. On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
+Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` start with `pnpm db:seed`, which migrates and then adds the known fake data from `scripts/seed.ts` if it is missing: the seed User (`seed@example.test`) and the Boards they own. Hosted environments never migrate on boot: each deploy workflow runs `pnpm db:migrate` against its own Neon branch just before deploying, and a failed migration means no deploy. Only test is seeded, when it is reset (a manual run of `deploy-test.yml`); previews inherit its data, and production is never seeded. On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
 
-## Auth flow (not built yet)
+## Auth flow
 
-Decided in ADR 0004: Better Auth, without passwords (magic link, Google, GitHub), and sessions stored in the same Postgres database. A route guard in `src/features/auth/` runs in the root route's `beforeLoad`, sends signed-out users to the sign-in page, and puts the user on the router context so loaders and server functions can scope Boards to their owner. Nothing in the app checks for a user today.
+Decided in ADR 0004: Better Auth, without passwords, with its users and sessions stored in the same Postgres database. Magic link is built; Google and GitHub come later. Better Auth's endpoints are served at `/api/auth/*` (`src/routes/api/auth/$.ts`). Hosted, Resend sends the link; locally and in e2e it goes to an in-process outbox, read at `GET /api/dev/outbox?email=…`, which answers 404 on every Vercel deploy.
+
+Users are checked in three places, and each does a different job:
+
+1. **The root route's `beforeLoad`** runs `guard()` (`src/features/auth/guard.ts`) with the User from `getCurrentUser`. Signed out, every page but `/sign-in` redirects to `/sign-in?redirect=<page>`; signed in, `/sign-in` sends the User on to that page (`safeRedirect()` keeps it on this site). The User goes on the router context, where the root document reads it to show the app shell and user menu. The guard only steers navigation.
+2. **`requireUser`** (`src/features/auth/auth.functions.ts`) is middleware on every server function that reads or writes a User's data. A server function can be called directly, without the guard, so it checks the session itself: signed out it rejects with "Unauthorized", and otherwise it puts `user` on the function's context.
+3. **Board queries are scoped to the owner.** The Board server functions pass `context.user.id` from `requireUser`, never an id from the caller, to queries that filter on `board.owner_id`. Another User's Board behaves exactly like a missing one.
 
 ## Environments
 
@@ -72,4 +87,4 @@ A few files are touched by almost every feature, so parallel tasks keep apart fr
 - **`src/routeTree.gen.ts`** is generated by `pnpm dev`/`pnpm build` and never edited by hand.
 - **Dependencies** (`package.json`, `pnpm-lock.yaml`) change in their own small PR, never inside a feature PR.
 - **Schema and migrations**: one `touches-schema` issue in progress at a time. Details: [`docs/agents/triage-labels.md`](agents/triage-labels.md#workflow-labels-in-this-repo).
-- **Shared UI** in `src/components/ui/` changes in its own PR. The folder doesn't exist yet; the rule applies once it does.
+- **Shared UI** in `src/components/ui/` (shadcn components) changes in its own PR.
