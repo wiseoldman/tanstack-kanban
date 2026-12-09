@@ -38,6 +38,9 @@ jobs:
         github.event.review.author_association) &&
       contains(github.event.comment.body || github.event.review.body, '@claude')
     runs-on: ubuntu-latest
+    # The time limit. A run that hits it is cancelled: commits already
+    # pushed stay, anything not pushed is lost. Limits and tuning:
+    # docs/agents/claude-mention.md.
     timeout-minutes: 30
     # One run per issue or PR at a time, in the order they were asked, and a
     # running reply is never cancelled: `queue: max` keeps every waiting run
@@ -129,7 +132,11 @@ jobs:
           # They are a guard, not a boundary: see the doc. On an issue the
           # claim check above adds its own deny rules (`deny`) and a line
           # saying when Claude may commit (`prompt`); on a PR both are empty.
+          # --max-turns is the turn limit: the repo variable
+          # CLAUDE_MENTION_MAX_TURNS if set, else 30. A run that hits it
+          # fails, and the action marks its reply comment as an error.
           claude_args: >-
+            --max-turns ${{ vars.CLAUDE_MENTION_MAX_TURNS || 30 }}
             --disallowedTools
             "Bash(gh pr merge *)"
             "Bash(gh pr review *)"
