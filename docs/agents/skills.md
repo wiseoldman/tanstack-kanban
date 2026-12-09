@@ -16,6 +16,7 @@ npx skills@latest add mattpocock/skills -a claude-code --copy
 - `/triage`: move issues through the triage labels.
 - `/claim`: take a ticket before starting it. Refuses on Scope overlap with `in-progress` issues or open PRs (local skill, see below).
 - `/implement` or `/tdd`: build a ticket test-first.
+- `/verify`: prove a change works before calling it done or opening a PR (local skill, see below).
 - `/code-review`: review a diff against the standards and the originating issue.
 - `/pr`: shape a PR description.
 - `/research`: investigate a question and save a cited write-up to `docs/research/`.
@@ -29,6 +30,7 @@ Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labe
 Not from upstream, so `npx skills update` leaves them alone:
 
 - `claim`: wraps `scripts/claim.ts`, which checks labels, blockers, `touches-schema` and Scope overlap before assigning the issue and adding `in-progress`. `--force` (overlaps only) is for the human owner.
+- `verify`: runs `pnpm check`, serves the production build on the worktree's e2e port (`server.ts start|stop`), then checks `/` and the pages the diff touches through the Playwright MCP server in `.mcp.json` (`playwright-mcp.ts` pins `@playwright/mcp`). It fails on console errors, failed requests or pages that don't render, and saves screenshots to `.verify/` (gitignored). It complements `pnpm test:e2e` rather than replacing it.
 
 ## Local changes to upstream skills
 

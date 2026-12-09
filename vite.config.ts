@@ -12,6 +12,10 @@ const { port, e2ePort } = worktreeEnv();
 
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
+	// The commit being built, served as <meta name="build-sha"> (see
+	// src/routes/__root.tsx). CI builds set GITHUB_SHA (a PR's merge commit
+	// on previews); local builds say dev.
+	define: { __BUILD_SHA__: JSON.stringify(process.env.GITHUB_SHA ?? "dev") },
 	server: { port, strictPort: true },
 	preview: { port: e2ePort, strictPort: true },
 	plugins: [
