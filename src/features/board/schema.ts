@@ -4,13 +4,14 @@ import {
 	pgTable,
 	text,
 	timestamp,
+	unique,
 	uuid,
 } from "drizzle-orm/pg-core";
 
 // Relative `.ts` import so Node can load this file directly (the seed script).
 import { user } from "../auth/schema.ts";
 
-/** A named surface owned by one User that holds Columns (GLOSSARY.md). Columns and Cards come later. */
+/** A named surface owned by one User that holds Columns (GLOSSARY.md). Cards come later. */
 export const board = pgTable(
 	"board",
 	{
@@ -44,3 +45,38 @@ export const board = pgTable(
 
 export type Board = typeof board.$inferSelect;
 export type NewBoard = typeof board.$inferInsert;
+
+/**
+ * An ordered stage on a Board (GLOSSARY.md). Called `board_column` in the
+ * database because `column` is an SQL keyword. Deleting the Board deletes
+ * its Columns.
+ */
+export const boardColumn = pgTable(
+	"board_column",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		boardId: uuid("board_id")
+			.notNull()
+			.references(() => board.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		/**
+		 * A fractional key from `keyBetween` (position.ts): the Board's Columns
+		 * sort by it byte by byte, so a move rewrites only the moved Column.
+		 * Unique per Board, so two writes that pick the same key fail instead
+		 * of leaving an order the database can't tell apart.
+		 */
+		position: text("position").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+	},
+	(t) => [
+		unique("board_column_board_id_position_key").on(t.boardId, t.position),
+	],
+);
+
+export type Column = typeof boardColumn.$inferSelect;

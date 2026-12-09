@@ -1,0 +1,179 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { signIn } from "./helpers/auth";
+
+// The board view (#112): rename and delete the Board, and add, rename,
+// delete and reorder its Columns. Each test signs in as its own new User.
+
+const columnNames = (page: Page) =>
+	page
+		.getByRole("list", { name: "Columns" })
+		.getByRole("heading", { level: 2 });
+
+/**
+ * Clicks `button` until `opened` shows: a click on the server-rendered page
+ * before React hydrates is lost.
+ */
+async function clickUntil(
+	button: ReturnType<Page["getByRole"]>,
+	opened: ReturnType<Page["getByRole"]>,
+) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** Signs in as a new User, creates a Board and opens it. */
+async function openNewBoard(page: Page, name: string) {
+	await signIn(page);
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), dialog);
+	await dialog.getByLabel("Name").fill(name);
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+async function addColumns(page: Page, names: string[]) {
+	const input = page.getByRole("textbox", { name: "Column name" });
+	await clickUntil(page.getByRole("button", { name: "Add column" }), input);
+	for (const name of names) {
+		await input.fill(name);
+		await input.press("Enter");
+		await expect(columnNames(page).last()).toHaveText(name);
+	}
+	await input.press("Escape");
+}
+
+test("renames the Board by clicking its name, and deletes it after confirming", async ({
+	page,
+}) => {
+	await openNewBoard(page, "Garden");
+
+	await page.getByRole("button", { name: "Garden", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Board name" });
+	await nameBox.fill("Allotment");
+	await nameBox.press("Enter");
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Allotment" }),
+	).toBeVisible();
+	await expect(page).toHaveTitle("Allotment · TanStack Kanban");
+
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Allotment" }),
+	).toBeVisible();
+	const boardUrl = page.url();
+
+	const confirm = page.getByRole("alertdialog", { name: "Delete this board?" });
+	await clickUntil(page.getByRole("button", { name: "Delete board" }), confirm);
+	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await expect(page).toHaveURL(boardUrl);
+
+	await page.getByRole("button", { name: "Delete board" }).click();
+	await confirm.getByRole("button", { name: "Delete" }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByText("No boards yet.")).toBeVisible();
+
+	const response = await page.goto(boardUrl);
+	expect(response?.status()).toBe(404);
+});
+
+test("adds, renames and deletes Columns, and they stay after a reload", async ({
+	page,
+}) => {
+	await openNewBoard(page, "Garden");
+	await expect(page.getByText("No columns yet.")).toBeVisible();
+
+	await addColumns(page, ["To do", "Doing", "Done"]);
+	await expect(columnNames(page)).toHaveText(["To do", "Doing", "Done"]);
+
+	await page.getByRole("button", { name: "Doing", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Column name" });
+	await nameBox.fill("In progress");
+	await nameBox.press("Enter");
+	await expect(columnNames(page)).toHaveText(["To do", "In progress", "Done"]);
+
+	await page.getByRole("button", { name: "Delete column To do" }).click();
+	const confirm = page.getByRole("alertdialog", {
+		name: "Delete the column “To do”?",
+	});
+	await confirm.getByRole("button", { name: "Delete" }).click();
+	await expect(columnNames(page)).toHaveText(["In progress", "Done"]);
+
+	await page.reload();
+	await expect(columnNames(page)).toHaveText(["In progress", "Done"]);
+});
+
+test("reorders Columns by dragging with the mouse, and the order stays after a reload", async ({
+	page,
+	isMobile,
+}) => {
+	// Phones get their own layout in a later ticket; here they only scroll.
+	test.skip(isMobile, "dragging is for tablets and up");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing", "Done"]);
+
+	const handle = page.getByRole("button", { name: "Move column Done" });
+	const target = page.getByRole("button", { name: "Move column To do" });
+	const from = await handle.boundingBox();
+	const to = await target.boundingBox();
+	if (!from || !to) throw new Error("handles not on screen");
+	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+		steps: 20,
+	});
+	await page.mouse.up();
+
+	await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
+	await page.reload();
+	await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
+});
+
+test("reorders Columns with the keyboard, and the order stays after a reload", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "dragging is for tablets and up");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing", "Done"]);
+
+	// Space picks the Column up, arrows move it, Space drops it. Each step
+	// waits for what a screen reader hears, as a person waits to see it move.
+	const announced = (text: string) =>
+		expect(page.getByText(text, { exact: true })).toBeAttached();
+	await page.getByRole("button", { name: "Move column To do" }).focus();
+	await page.keyboard.press("Space");
+	// Picking up is at once "over" its own place, which replaces the
+	// pick-up announcement.
+	await announced("Column To do is over position 1 of 3.");
+	await page.keyboard.press("ArrowRight");
+	await announced("Column To do is over position 2 of 3.");
+	await page.keyboard.press("ArrowRight");
+	await announced("Column To do is over position 3 of 3.");
+	await page.keyboard.press("Space");
+
+	await expect(columnNames(page)).toHaveText(["Doing", "Done", "To do"]);
+	await page.reload();
+	await expect(columnNames(page)).toHaveText(["Doing", "Done", "To do"]);
+});
+
+test("on a phone, Columns scroll sideways", async ({ page, isMobile }) => {
+	test.skip(!isMobile, "phone layout only");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing", "Done", "Shipped"]);
+
+	const list = page.getByRole("list", { name: "Columns" });
+	const { scrollWidth, clientWidth } = await list.evaluate((el) => ({
+		scrollWidth: el.scrollWidth,
+		clientWidth: el.clientWidth,
+	}));
+	expect(scrollWidth).toBeGreaterThan(clientWidth);
+	// The page itself doesn't scroll sideways: only the Columns do.
+	const pageOverflows = await page.evaluate(
+		() => document.documentElement.scrollWidth > window.innerWidth,
+	);
+	expect(pageOverflows).toBe(false);
+});
