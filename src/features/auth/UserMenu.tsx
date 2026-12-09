@@ -13,6 +13,7 @@ import {
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
+	useSidebar,
 } from "#/components/ui/sidebar";
 
 import type { SessionUser } from "./auth";
@@ -37,6 +38,9 @@ export function UserMenu({
 	user: SessionUser;
 	onSignOut: () => void;
 }) {
+	const { state, isMobile } = useSidebar();
+	// Collapsed, the menu opens beside the icon rail instead of over the page.
+	const beside = state === "collapsed" && !isMobile;
 	return (
 		<SidebarMenu>
 			<SidebarMenuItem>
@@ -56,7 +60,11 @@ export function UserMenu({
 							<ChevronsUpDown aria-hidden="true" className="ml-auto" />
 						</SidebarMenuButton>
 					</DropdownMenuTrigger>
-					<DropdownMenuContent side="top" align="start" className="min-w-56">
+					<DropdownMenuContent
+						side={beside ? "right" : "top"}
+						align={beside ? "end" : "start"}
+						className="min-w-56"
+					>
 						<DropdownMenuLabel className="font-normal">
 							<span className="block font-medium">{user.name}</span>
 							<span className="block truncate text-muted-foreground text-xs">

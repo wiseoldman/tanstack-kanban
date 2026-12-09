@@ -162,29 +162,38 @@ describe("AppShell", () => {
 		expect(await screen.findByRole("tooltip")).toHaveTextContent("Templates");
 	});
 
-	it("collapsed, the User menu is an avatar with the User's initials, and still opens", async () => {
-		stubViewport(1280);
-		await renderShellAt(
-			"/",
-			<UserMenu
-				user={{ id: "u1", name: "Ada Lovelace", email: "ada@example.test" }}
-				onSignOut={() => {}}
-			/>,
-		);
-		await userEvent.click(
-			screen.getByRole("button", { name: "Collapse sidebar" }),
-		);
+	// A default name is the email's local part, so its parts make initials too.
+	it.each([
+		["Ada Lovelace", "AL"],
+		["grace.b-hopper", "GH"],
+		["ada", "A"],
+	])(
+		"collapsed, the User menu is an avatar with %s's initials (%s), and still opens beside the rail",
+		async (name, letters) => {
+			stubViewport(1280);
+			await renderShellAt(
+				"/",
+				<UserMenu
+					user={{ id: "u1", name, email: "ada@example.test" }}
+					onSignOut={() => {}}
+				/>,
+			);
+			await userEvent.click(
+				screen.getByRole("button", { name: "Collapse sidebar" }),
+			);
 
-		const trigger = screen.getByRole("button", {
-			name: "User menu for Ada Lovelace",
-		});
-		expect(trigger).toHaveTextContent("AL");
+			const trigger = screen.getByRole("button", {
+				name: `User menu for ${name}`,
+			});
+			expect(trigger).toHaveTextContent(letters);
 
-		await userEvent.click(trigger);
-		expect(
-			await screen.findByRole("menuitem", { name: "Sign out" }),
-		).toBeVisible();
-	});
+			await userEvent.click(trigger);
+			expect(
+				await screen.findByRole("menuitem", { name: "Sign out" }),
+			).toBeVisible();
+			expect(screen.getByRole("menu")).toHaveAttribute("data-side", "right");
+		},
+	);
 
 	it("on phones hides the navigation behind a menu button, and closes it on navigation", async () => {
 		stubViewport(390);
