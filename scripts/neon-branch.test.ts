@@ -12,6 +12,7 @@ const NOW = new Date("2026-12-09T12:00:00Z");
 interface FakeBranch {
 	id: string;
 	name: string;
+	default?: boolean;
 	parent_id?: string;
 	expires_at?: string;
 }
@@ -47,6 +48,11 @@ function fakeNeon(branches: FakeBranch[] = [{ id: "br-test", name: "test" }]) {
 			});
 		}
 
+		if (method === "GET" && path === "") {
+			return json(200, {
+				project: { id: "proj-1", region_id: "aws-eu-central-1" },
+			});
+		}
 		if (method === "GET" && path === "/branches") {
 			return json(200, { branches });
 		}
@@ -104,6 +110,28 @@ function client(fetch: typeof globalThis.fetch, sleeps: number[] = []) {
 	});
 }
 
+describe("region", () => {
+	test("returns the region the project runs in", async () => {
+		const neon = fakeNeon();
+
+		expect(await client(neon.fetch).region()).toBe("aws-eu-central-1");
+	});
+});
+
+describe("listBranches", () => {
+	test("returns each branch's id and name, and which one is the root", async () => {
+		const neon = fakeNeon([
+			{ id: "br-root", name: "main", default: true },
+			{ id: "br-test", name: "test", default: false, parent_id: "br-root" },
+		]);
+
+		expect(await client(neon.fetch).listBranches()).toEqual([
+			{ id: "br-root", name: "main", default: true },
+			{ id: "br-test", name: "test", default: false },
+		]);
+	});
+});
+
 describe("ensureBranch", () => {
 	test("creates the branch from its parent when it does not exist, expiring in 7 days", async () => {
 		const neon = fakeNeon();
@@ -155,6 +183,61 @@ describe("ensureBranch", () => {
 			}),
 		).rejects.toThrow("Neon branch 'test' not found");
 		expect(neon.branches).toEqual([]);
+	});
+});
+
+describe("createBranch", () => {
+	test("creates a branch from its parent that never expires, with its own compute", async () => {
+		const neon = fakeNeon([{ id: "br-root", name: "production" }]);
+
+		const id = await client(neon.fetch).createBranch({
+			name: "test",
+			parent: "production",
+		});
+
+		expect(id).toBe("br-new-1");
+		expect(neon.branches).toContainEqual({
+			id: "br-new-1",
+			name: "test",
+			parent_id: "br-root",
+		});
+		expect(neon.requests.find((r) => r.method === "POST")?.body).toMatchObject({
+			endpoints: [{ type: "read_write" }],
+		});
+	});
+
+	test("refuses when its parent does not exist", async () => {
+		const neon = fakeNeon([]);
+
+		await expect(
+			client(neon.fetch).createBranch({ name: "test", parent: "production" }),
+		).rejects.toThrow("Neon branch 'production' not found");
+		expect(neon.branches).toEqual([]);
+	});
+});
+
+describe("renameBranch", () => {
+	test("gives the branch with that name a new name", async () => {
+		const neon = fakeNeon([
+			{ id: "br-root", name: "main", default: true },
+			{ id: "br-test", name: "test" },
+		]);
+
+		await client(neon.fetch).renameBranch("main", "production");
+
+		expect(neon.branches).toEqual([
+			{ id: "br-root", name: "production", default: true },
+			{ id: "br-test", name: "test" },
+		]);
+	});
+
+	test("refuses when no branch has that name", async () => {
+		const neon = fakeNeon();
+
+		await expect(
+			client(neon.fetch).renameBranch("main", "production"),
+		).rejects.toThrow("Neon branch 'main' not found");
+		expect(neon.branches).toEqual([{ id: "br-test", name: "test" }]);
 	});
 });
 

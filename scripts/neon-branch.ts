@@ -1,6 +1,9 @@
 /**
- * The preview deploy's Neon branch (ADR 0003), managed through the Neon API.
- * preview.yml calls it; it is the workflow's only way to reach Neon.
+ * The project's Neon branches (ADR 0003), managed through the Neon API. It is
+ * the only way the preview deploy (preview.yml) and the provisioning wizard
+ * (provision-hosting.sh) reach Neon, so both retry the same way.
+ *
+ * For the preview deploy:
  *
  *   node scripts/neon-branch.ts ensure <branch> --parent <parent>
  *     Creates <branch> from <parent>, or reuses it if it exists, and moves its
@@ -11,8 +14,17 @@
  *   node scripts/neon-branch.ts delete <branch>
  *     Deletes <branch>; succeeds if there is none.
  *
+ * A failure of these fails the step with an `::error::`. For the wizard,
+ * which reads stdout and gets any failure on stderr:
+ *
+ *   region                              the project's region, e.g. aws-eu-central-1
+ *   list                                JSON [{ id, name, default }], default marking the root
+ *   create <branch> --parent <parent>   a branch that never expires, with its own compute
+ *   rename <branch> <new-name>
+ *   uris <branch>                       JSON { pooled, direct } connection URIs
+ *
  * Reads NEON_API_KEY and NEON_PROJECT_ID. Every call retries while the
- * project is locked (423). A failure fails the step with an `::error::`.
+ * project is locked (423).
  *
  * The cleanup job runs it without `pnpm install`, so it imports only Node
  * built-ins, like branch-name.ts.
@@ -33,7 +45,7 @@ export class NeonApiError extends Error {
 
 	constructor(method: string, path: string, status: number, body: string) {
 		super(
-			`Neon API ${method} ${path.split("?")[0]} returned ${status}${describe(body)}`,
+			`Neon API ${method} ${path.split("?")[0] || "/"} returned ${status}${describe(body)}`,
 		);
 		this.name = "NeonApiError";
 		this.status = status;
@@ -62,9 +74,11 @@ export interface NeonClientOptions {
 	now?: () => Date;
 }
 
-interface Branch {
+/** A branch of the project; `default` marks the root branch. */
+export interface Branch {
 	id: string;
 	name: string;
+	default: boolean;
 }
 
 /** A preview's branch after `ensureBranch`: `created` is false if it was reused. */
@@ -122,10 +136,50 @@ export function neonClient(options: NeonClientOptions) {
 
 	async function listBranches(): Promise<Branch[]> {
 		const { branches } = await call<{ branches: Branch[] }>("GET", "/branches");
-		return branches;
+		return branches.map(({ id, name, default: root }) => ({
+			id,
+			name,
+			default: root === true,
+		}));
+	}
+
+	/**
+	 * Creates `name` from the branch named `parent` among `branches`, with a
+	 * read-write compute, expiring at `expiresAt` if given. Returns its id.
+	 */
+	async function createFrom(
+		branches: Branch[],
+		{
+			name,
+			parent,
+			expiresAt,
+		}: { name: string; parent: string; expiresAt?: string },
+	): Promise<string> {
+		const parentBranch = branches.find((b) => b.name === parent);
+		if (!parentBranch) throw new Error(`Neon branch '${parent}' not found`);
+		const { branch } = await call<{ branch: { id: string } }>(
+			"POST",
+			"/branches",
+			{
+				branch: { name, parent_id: parentBranch.id, expires_at: expiresAt },
+				endpoints: [{ type: "read_write" }],
+			},
+		);
+		return branch.id;
 	}
 
 	return {
+		/** The region the project runs in, such as `aws-eu-central-1`. */
+		async region(): Promise<string> {
+			const { project } = await call<{ project: { region_id: string } }>(
+				"GET",
+				"",
+			);
+			return project.region_id;
+		},
+
+		listBranches,
+
 		async ensureBranch({
 			name,
 			parent,
@@ -142,13 +196,29 @@ export function neonClient(options: NeonClientOptions) {
 				});
 				return { id: existing.id, created: false };
 			}
-			const parentBranch = branches.find((b) => b.name === parent);
-			if (!parentBranch) throw new Error(`Neon branch '${parent}' not found`);
-			const { branch } = await call<{ branch: Branch }>("POST", "/branches", {
-				branch: { name, parent_id: parentBranch.id, expires_at: expiresAt },
-				endpoints: [{ type: "read_write" }],
-			});
-			return { id: branch.id, created: true };
+			const id = await createFrom(branches, { name, parent, expiresAt });
+			return { id, created: true };
+		},
+
+		/**
+		 * Creates `name` from `parent`, with its own compute and no expiry, as
+		 * the provisioning wizard does for test. Returns the new branch's id.
+		 */
+		async createBranch({
+			name,
+			parent,
+		}: {
+			name: string;
+			parent: string;
+		}): Promise<string> {
+			return createFrom(await listBranches(), { name, parent });
+		},
+
+		/** Renames the branch named `from` to `to`. */
+		async renameBranch(from: string, to: string): Promise<void> {
+			const branch = (await listBranches()).find((b) => b.name === from);
+			if (!branch) throw new Error(`Neon branch '${from}' not found`);
+			await call("PATCH", `/branches/${branch.id}`, { branch: { name: to } });
 		},
 
 		/**
@@ -236,8 +306,21 @@ export function failureAnnotation(
 	return `::error::Could not ${action} Neon branch ${name}: ${message}`;
 }
 
-const USAGE =
-	"Usage: node scripts/neon-branch.ts ensure <branch> --parent <parent> | delete <branch>";
+const USAGE = `Usage: node scripts/neon-branch.ts <command>
+  ensure <branch> --parent <parent> | delete <branch>
+  region | list | create <branch> --parent <parent>
+  rename <branch> <new-name> | uris <branch>`;
+
+/** How many arguments follow each command. */
+const ARITY: Record<string, number> = {
+	ensure: 1,
+	delete: 1,
+	region: 0,
+	list: 0,
+	create: 1,
+	rename: 2,
+	uris: 1,
+};
 
 async function main(argv: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({
@@ -245,11 +328,13 @@ async function main(argv: string[]): Promise<number> {
 		allowPositionals: true,
 		options: { parent: { type: "string" } },
 	});
-	const [command, name] = positionals;
+	const [command, name, newName] = positionals;
 	const { NEON_API_KEY, NEON_PROJECT_ID, GITHUB_OUTPUT } = process.env;
+	const takesParent = command === "ensure" || command === "create";
 	if (
-		positionals.length !== 2 ||
-		!(command === "delete" || (command === "ensure" && values.parent))
+		!Object.hasOwn(ARITY, command ?? "") ||
+		positionals.length !== 1 + ARITY[command] ||
+		takesParent !== Boolean(values.parent)
 	) {
 		console.error(USAGE);
 		return 2;
@@ -263,6 +348,11 @@ async function main(argv: string[]): Promise<number> {
 		return 2;
 	}
 	const neon = neonClient({ apiKey: NEON_API_KEY, projectId: NEON_PROJECT_ID });
+	const parent = values.parent as string;
+
+	if (command !== "ensure" && command !== "delete") {
+		return wizardCommand(neon, command, { name, newName, parent });
+	}
 
 	try {
 		if (command === "delete") {
@@ -275,7 +365,6 @@ async function main(argv: string[]): Promise<number> {
 			return 0;
 		}
 
-		const parent = values.parent as string;
 		const branch = await neon.ensureBranch({ name, parent });
 		console.log(
 			branch.created
@@ -293,6 +382,46 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	} catch (error) {
 		console.log(failureAnnotation(command, name, error));
+		return 1;
+	}
+}
+
+/**
+ * The provisioning wizard's commands. They print their result on stdout, as
+ * plain text or JSON for the wizard to read, and a failure on stderr.
+ */
+async function wizardCommand(
+	neon: ReturnType<typeof neonClient>,
+	command: string,
+	{ name, newName, parent }: { name: string; newName: string; parent: string },
+): Promise<number> {
+	try {
+		switch (command) {
+			case "region":
+				console.log(await neon.region());
+				break;
+			case "list":
+				console.log(JSON.stringify(await neon.listBranches()));
+				break;
+			case "create": {
+				const id = await neon.createBranch({ name, parent });
+				console.log(`Created Neon branch ${name} (${id}) from ${parent}.`);
+				break;
+			}
+			case "rename":
+				await neon.renameBranch(name, newName);
+				console.log(`Renamed Neon branch ${name} to ${newName}.`);
+				break;
+			case "uris": {
+				const branch = (await neon.listBranches()).find((b) => b.name === name);
+				if (!branch) throw new Error(`Neon branch '${name}' not found`);
+				console.log(JSON.stringify(await neon.connectionUris(branch.id)));
+				break;
+			}
+		}
+		return 0;
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : String(error));
 		return 1;
 	}
 }
