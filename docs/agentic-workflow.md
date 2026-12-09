@@ -10,13 +10,13 @@ Run `/claim <issue>`. Its verdict is final: what it checks, what it refuses and 
 
 ## 2. Work in a worktree, inside the Scope
 
-Start a worktree and name its branch as `/claim` says. The branch-name rule is [ADR 0002](adr/0002-trunk-based-human-merges.md); worktrees, ports and the read-the-issue-first rule are in [`CLAUDE.md`](../CLAUDE.md) (**Working rules**, **Worktrees**).
+Start a worktree and name its branch as `/claim` says. The branch-name rule is [ADR 0002](adr/0002-trunk-based-human-merges.md); worktrees, ports and what to read before exploring the code are in [`CLAUDE.md`](../CLAUDE.md) (**Working rules**, **Worktrees**).
 
-Read the issue, then this branch's handoff in `.claude/handoffs/` if there is one. Stay inside the issue's Scope. Files that almost every task touches have their own rules in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (**Shared files**). To stop mid-task, write a handoff with [`/handoff`](../.claude/skills/handoff/SKILL.md).
+Stay inside the issue's Scope. Files that almost every task touches have their own rules in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (**Shared files**). To stop mid-task, write a handoff with [`/handoff`](../.claude/skills/handoff/SKILL.md).
 
 ## 3. Meet the definition of done
 
-The list is in [`CLAUDE.md`](../CLAUDE.md) (**Definition of done**): `pnpm check`, a test for new behaviour ([`/tdd`](../.claude/skills/tdd/SKILL.md)), a Playwright spec for UI flows, and [`/verify`](../.claude/skills/verify/SKILL.md). [`/implement`](../.claude/skills/implement/SKILL.md) runs steps 3 and 4 for a ticket in one go.
+Every item of **Definition of done** in [`CLAUDE.md`](../CLAUDE.md) holds before the PR opens. The skills it names are [`/tdd`](../.claude/skills/tdd/SKILL.md) for tests and [`/verify`](../.claude/skills/verify/SKILL.md) for the check in the real app.
 
 ## 4. Open a PR
 

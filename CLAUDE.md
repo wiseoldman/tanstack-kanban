@@ -42,7 +42,7 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 
 ## Working rules
 
-One task from ticket to production, step by step, with links to each rule: `docs/agentic-workflow.md`.
+Unsure of the next step in a task, from ticket to production: `docs/agentic-workflow.md`.
 
 - One task = one GitHub issue = one short-lived branch (ideally in its own worktree) = one PR into `main`.
 - Branch names are `<prefix>/<kebab-case-description>`, prefix `feature/`, `fix/`, `hotfix/` or `chore/`. Releases are `vX.Y.Z` tags, so there is no `release/`. Bot branches (`dependabot/`, `claude/`) are exempt. CI checks every PR with `scripts/branch-name.ts`; details in ADR 0002.
