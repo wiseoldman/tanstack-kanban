@@ -21,6 +21,9 @@ test.describe("desktop", () => {
 	}) => {
 		await page.goto("/");
 		await expect(menuButton(page)).toBeHidden();
+		await expect(
+			nav(page).getByRole("link", { name: "Boards" }),
+		).toHaveAttribute("aria-current", "page");
 
 		for (const { link, path, heading } of pages) {
 			await nav(page).getByRole("link", { name: link }).click();
@@ -47,6 +50,14 @@ test.describe("phone", () => {
 	}) => {
 		await page.goto("/");
 		await expect(nav(page)).toBeHidden();
+
+		// Opened on the first page, the sheet marks Boards.
+		await menuButton(page).click();
+		await expect(
+			nav(page).getByRole("link", { name: "Boards" }),
+		).toHaveAttribute("aria-current", "page");
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toBeHidden();
 
 		for (const { link, path, heading } of pages) {
 			await menuButton(page).click();

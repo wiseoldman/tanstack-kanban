@@ -72,6 +72,14 @@ describe("AppShell", () => {
 		expect(
 			within(nav()).getByRole("link", { name: "Boards" }),
 		).not.toHaveAttribute("aria-current");
+		// The highlight follows the same rule.
+		expect(
+			within(nav()).getByRole("link", { name: "Templates" }),
+		).toHaveAttribute("data-active", "true");
+		expect(within(nav()).getByRole("link", { name: "Boards" })).toHaveAttribute(
+			"data-active",
+			"false",
+		);
 	});
 
 	it("moves the current mark when navigating", async () => {
