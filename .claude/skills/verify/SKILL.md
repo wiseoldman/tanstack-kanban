@@ -17,7 +17,7 @@ Run `pnpm check`. On failure, stop here: steps 2–3 are skipped, go to step 4's
 node .claude/skills/verify/server.ts start
 ```
 
-It prepares its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it) with `pnpm db:seed`, as `pnpm test:e2e` does for its own folder, so `/` lists the same seeded Boards. Then it builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port; "Refusing to seed a hosted database" means `DATABASE_URL` is set in the shell, so unset it) and go to step 4.
+It prepares its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it) with `pnpm db:seed`, as `pnpm test:e2e` does for its own folder, so it holds the same seed data: the seed User `seed@example.test` owns the fake Boards, and any new address starts with none. Then it builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port; "Refusing to seed a hosted database" means `DATABASE_URL` is set in the shell, so unset it) and go to step 4.
 
 ## 3. Browser check
 
@@ -39,6 +39,8 @@ For **each page**, in order:
 2. `browser_snapshot`: the page **renders** when the snapshot shows the content you expect, not an empty root, an error boundary or a 404.
 3. `browser_console_messages` with `level: "error"`: any entry fails the page.
 4. `browser_network_requests` with `static: false` (failed static requests are still listed): any response with status ≥ 400, or a failed request, fails the page.
+
+A **not-found page** is the one exception to 2–4: a URL for a record that is missing or isn't the User's (such as `/boards/<another User's id>`), checked on purpose. It passes when the snapshot shows the app's own not-found content inside the shell, the page's document answers 404, and the only error entries are that 404 itself: one console "Failed to load resource … 404" for the page URL and one 404 network entry for it. Any other error entry or status ≥ 400 still fails it. Report it as `pass  404 not-found, as designed`.
 5. `browser_take_screenshot` with `scale: "css"`, `fullPage: true` and `filename: ".verify/<page>.png"`: `<page>` is `index` for `/`, else the path without its leading `/` and with each other `/` → `-` (`/boards/42` → `boards-42`). Report the path the tool says it saved to.
 
 Every listed page gets all five checks, even after one fails. Then `browser_close`.

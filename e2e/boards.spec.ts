@@ -65,9 +65,9 @@ test("another User's Board, and a missing one, show not found", async ({
 		"/boards/00000000-0000-4000-8000-00000000abcd",
 		"/boards/not-a-board",
 	]) {
-		// A page that loaded fine: "not found" is its content, not an error.
+		// Missing and someone else's answer alike: a 404 with the page.
 		const response = await page.goto(path);
-		expect(response?.status()).toBe(200);
+		expect(response?.status()).toBe(404);
 		await expect(
 			page.getByRole("heading", { level: 1, name: "Board not found" }),
 		).toBeVisible();
