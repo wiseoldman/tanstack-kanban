@@ -9,8 +9,15 @@
  * only reports. `--force` is the owner's override for Scope overlaps only, and
  * comments on both sides; agents never pass it unless the human asks.
  */
-import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+
+import {
+	type ClaimGitHub,
+	ghGitHub,
+	type IssueSnapshot,
+	type ListedIssue,
+	PAGE_SIZE,
+} from "./claim-github.ts";
 
 const CLAIMABLE_LABELS = ["ready-for-agent", "ready-for-human"];
 const BACKTICKED = /`([^`\n]+)`/g;
@@ -135,17 +142,7 @@ function isInside(path: string, folder: string): boolean {
 	return path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
 }
 
-/** What `/claim` needs to know about an issue. */
-export interface IssueSnapshot {
-	number: number;
-	title: string;
-	state: "open" | "closed";
-	labels: string[];
-	assignees: string[];
-	/** Open native blockers (`issue_dependencies_summary.blocked_by`). */
-	openBlockers: number;
-	body: string;
-}
+export type { IssueSnapshot };
 
 /** An open pull request and the files it changes. */
 export interface PullSnapshot {
@@ -157,7 +154,7 @@ export interface PullSnapshot {
 export interface ClaimContext {
 	/** The issue to claim. */
 	issue: IssueSnapshot;
-	/** Every other open `in-progress` issue. */
+	/** Every other open `in-progress` issue: no PRs, and not `issue` itself. */
 	inProgress: IssueSnapshot[];
 	openPulls: PullSnapshot[];
 	/** The owner's override: claim despite Scope overlaps (and nothing else). */
@@ -202,10 +199,7 @@ export function checkClaim(context: ClaimContext): ClaimVerdict {
 	}
 	if (issue.labels.includes("touches-schema")) {
 		for (const other of context.inProgress) {
-			if (
-				other.number !== issue.number &&
-				other.labels.includes("touches-schema")
-			) {
+			if (other.labels.includes("touches-schema")) {
 				reasons.push(
 					`#${other.number} (${other.title}) is a \`touches-schema\` issue already in progress; only one at a time.`,
 				);
@@ -243,7 +237,6 @@ export function checkClaim(context: ClaimContext): ClaimVerdict {
 function findConflicts(scope: string[], context: ClaimContext): Conflict[] {
 	const conflicts: Conflict[] = [];
 	for (const other of context.inProgress) {
-		if (other.number === context.issue.number) continue;
 		const overlaps = findOverlaps(scope, parseScope(other.body) ?? []);
 		if (overlaps.length > 0) {
 			conflicts.push({
@@ -285,69 +278,41 @@ function sharedPaths(conflict: Conflict): string {
 		.join(", ");
 }
 
-// --- Command line: reads GitHub through `gh api` (REST only) ---------------
+// --- Command line: reads and writes GitHub through a `ClaimGitHub` --------
 
-const REPO = "repos/{owner}/{repo}";
-const PAGE = 100;
-
-interface GitHubIssue {
-	number: number;
-	title: string;
-	state: "open" | "closed";
-	labels: { name: string }[];
-	assignees: { login: string }[];
-	body: string | null;
-	pull_request?: unknown;
-	issue_dependencies_summary?: { blocked_by: number };
+/** Where claim prints: `log` for the verdict, `error` for failures. */
+export interface Output {
+	log(line: string): void;
+	error(line: string): void;
 }
 
-function gh<T>(...args: string[]): T {
-	const out = execFileSync("gh", ["api", ...args], {
-		encoding: "utf8",
-		stdio: ["ignore", "pipe", "inherit"],
-		maxBuffer: 64 * 1024 * 1024,
-	});
-	return JSON.parse(out) as T;
-}
-
-/** Every page of a list endpoint (`--paginate` can stop after one page). */
-function ghList<T>(path: string): T[] {
+/** Every page of a list, fetched until a page comes back short. */
+function allPages<T>(fetchPage: (page: number) => T[]): T[] {
 	const all: T[] = [];
 	for (let page = 1; ; page++) {
-		const sep = path.includes("?") ? "&" : "?";
-		const items = gh<T[]>(`${path}${sep}per_page=${PAGE}&page=${page}`);
+		const items = fetchPage(page);
 		all.push(...items);
-		if (items.length < PAGE) return all;
+		if (items.length < PAGE_SIZE) return all;
 	}
 }
 
-function snapshot(issue: GitHubIssue): IssueSnapshot {
-	return {
-		number: issue.number,
-		title: issue.title,
-		state: issue.state,
-		labels: issue.labels.map((label) => label.name),
-		assignees: issue.assignees.map((assignee) => assignee.login),
-		openBlockers: issue.issue_dependencies_summary?.blocked_by ?? 0,
-		body: issue.body ?? "",
-	};
+function snapshot({ isPullRequest: _, ...issue }: ListedIssue): IssueSnapshot {
+	return issue;
 }
 
-function loadContext(number: number, force: boolean): ClaimContext {
-	const issue = snapshot(gh<GitHubIssue>(`${REPO}/issues/${number}`));
-	const inProgress = ghList<GitHubIssue>(
-		`${REPO}/issues?state=open&labels=in-progress`,
-	)
-		.filter((other) => !other.pull_request && other.number !== number)
+function loadContext(
+	github: ClaimGitHub,
+	number: number,
+	force: boolean,
+): ClaimContext {
+	const issue = snapshot(github.issue(number));
+	// The one place PRs and the issue being claimed are left out.
+	const inProgress = allPages((page) => github.inProgress(page))
+		.filter((other) => !other.isPullRequest && other.number !== number)
 		.map(snapshot);
-	const openPulls = ghList<{ number: number; title: string }>(
-		`${REPO}/pulls?state=open`,
-	).map((pull) => ({
-		number: pull.number,
-		title: pull.title,
-		files: ghList<{ filename: string }>(
-			`${REPO}/pulls/${pull.number}/files`,
-		).map((file) => file.filename),
+	const openPulls = allPages((page) => github.openPulls(page)).map((pull) => ({
+		...pull,
+		files: allPages((page) => github.pullFiles(pull.number, page)),
 	}));
 	return { issue, inProgress, openPulls, force };
 }
@@ -362,25 +327,50 @@ function forcedComment(conflict: Conflict, claimed: number): string {
 	].join("\n");
 }
 
-function main(argv: string[]): number {
+/**
+ * Runs `/claim` with the command-line arguments `argv` and returns its exit
+ * code: 0 claimed (or claimable with `--check`), 1 refused, 2 bad arguments
+ * or a GitHub failure.
+ */
+export function runClaim(
+	argv: string[],
+	github: ClaimGitHub,
+	output: Output = console,
+): number {
 	const force = argv.includes("--force");
 	const checkOnly = argv.includes("--check");
 	const ref = argv.find((arg) => !arg.startsWith("--"));
 	const number = Number(ref?.replace(/^#/, ""));
 	if (!Number.isInteger(number) || number <= 0) {
-		console.error("Usage: node scripts/claim.ts <issue> [--check] [--force]");
+		output.error("Usage: node scripts/claim.ts <issue> [--check] [--force]");
 		return 2;
 	}
 
-	const context = loadContext(number, force);
+	try {
+		return claim(github, output, number, { force, checkOnly });
+	} catch (error) {
+		output.error(
+			`claim failed: ${error instanceof Error ? error.message : error}`,
+		);
+		return 2;
+	}
+}
+
+function claim(
+	github: ClaimGitHub,
+	output: Output,
+	number: number,
+	{ force, checkOnly }: { force: boolean; checkOnly: boolean },
+): number {
+	const context = loadContext(github, number, force);
 	const verdict = checkClaim(context);
 	const title = `#${number} ${context.issue.title}`;
 
 	if (!verdict.claim) {
-		console.log(`REFUSED: ${title} was not claimed.`);
-		for (const reason of verdict.reasons) console.log(`- ${reason}`);
+		output.log(`REFUSED: ${title} was not claimed.`);
+		for (const reason of verdict.reasons) output.log(`- ${reason}`);
 		if (verdict.conflicts.length > 0) {
-			console.log(
+			output.log(
 				"Pick another ticket from the frontier (claimable issues with no overlap).",
 			);
 		}
@@ -389,42 +379,24 @@ function main(argv: string[]): number {
 
 	const scope = verdict.scope.map((path) => `- ${path}`).join("\n");
 	if (checkOnly) {
-		console.log(`CLAIMABLE: ${title}\nScope:\n${scope}`);
+		output.log(`CLAIMABLE: ${title}\nScope:\n${scope}`);
 		for (const conflict of verdict.forcedConflicts) {
-			console.log(`--force would override: ${describeConflict(conflict)}`);
+			output.log(`--force would override: ${describeConflict(conflict)}`);
 		}
 		return 0;
 	}
 
-	const login = gh<{ login: string }>("user").login;
-	gh(
-		"-X",
-		"POST",
-		`${REPO}/issues/${number}/assignees`,
-		"-f",
-		`assignees[]=${login}`,
-	);
-	gh(
-		"-X",
-		"POST",
-		`${REPO}/issues/${number}/labels`,
-		"-f",
-		"labels[]=in-progress",
-	);
+	const login = github.currentUser();
+	github.assign(number, login);
+	github.addLabel(number, "in-progress");
 	for (const conflict of verdict.forcedConflicts) {
 		const body = forcedComment(conflict, number);
 		for (const target of [number, conflict.number]) {
-			gh(
-				"-X",
-				"POST",
-				`${REPO}/issues/${target}/comments`,
-				"-f",
-				`body=${body}`,
-			);
+			github.comment(target, body);
 		}
-		console.log(`FORCED past: ${describeConflict(conflict)}`);
+		output.log(`FORCED past: ${describeConflict(conflict)}`);
 	}
-	console.log(
+	output.log(
 		`CLAIMED: ${title}, assigned to @${login}, labelled \`in-progress\`.\nScope:\n${scope}`,
 	);
 	return 0;
@@ -434,12 +406,5 @@ if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-	try {
-		process.exitCode = main(process.argv.slice(2));
-	} catch (error) {
-		console.error(
-			`claim failed: ${error instanceof Error ? error.message : error}`,
-		);
-		process.exitCode = 2;
-	}
+	process.exitCode = runClaim(process.argv.slice(2), ghGitHub());
 }

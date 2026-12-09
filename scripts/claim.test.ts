@@ -6,7 +6,9 @@ import {
 	findOverlaps,
 	type IssueSnapshot,
 	parseScope,
+	runClaim,
 } from "./claim.ts";
+import { FakeGitHub, type ListedIssue } from "./claim-github.ts";
 
 function issue(overrides: Partial<IssueSnapshot> = {}): IssueSnapshot {
 	return {
@@ -286,5 +288,192 @@ describe("checkClaim", () => {
 				},
 			],
 		});
+	});
+});
+
+function listed(overrides: Partial<ListedIssue> = {}): ListedIssue {
+	return { ...issue(overrides), isPullRequest: false, ...overrides };
+}
+
+/** Runs claim against `github`, capturing what it prints and its exit code. */
+function run(github: FakeGitHub, ...argv: string[]) {
+	const stdout: string[] = [];
+	const stderr: string[] = [];
+	const code = runClaim(argv, github, {
+		log: (line) => stdout.push(line),
+		error: (line) => stderr.push(line),
+	});
+	return { code, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
+}
+
+describe("runClaim", () => {
+	test("claims a claimable issue: assigns the user, then labels it in-progress", () => {
+		const github = new FakeGitHub({ issues: [listed()], login: "agent" });
+
+		expect(run(github, "#21")).toEqual({
+			code: 0,
+			stdout: [
+				"CLAIMED: #21 /claim takes an issue safely, assigned to @agent, labelled `in-progress`.",
+				"Scope:",
+				"- scripts/claim.ts",
+				"- .claude/skills/claim/",
+			].join("\n"),
+			stderr: "",
+		});
+		expect(github.writes).toEqual([
+			{ kind: "assign", issue: 21, login: "agent" },
+			{ kind: "label", issue: 21, label: "in-progress" },
+		]);
+	});
+
+	const overlapping = listed({
+		number: 22,
+		title: "/verify",
+		labels: ["ready-for-agent", "in-progress"],
+		body: "## Scope\n\n`scripts/claim.ts`.",
+	});
+
+	test("refuses an overlapping issue with exit 1, writing nothing", () => {
+		const github = new FakeGitHub({ issues: [listed(), overlapping] });
+
+		expect(run(github, "21")).toEqual({
+			code: 1,
+			stdout: [
+				"REFUSED: #21 /claim takes an issue safely was not claimed.",
+				"- Scope overlaps #22 (/verify), which is `in-progress`: scripts/claim.ts.",
+				"Pick another ticket from the frontier (claimable issues with no overlap).",
+			].join("\n"),
+			stderr: "",
+		});
+		expect(github.writes).toEqual([]);
+	});
+
+	test("--check reports a claimable issue without claiming it", () => {
+		const github = new FakeGitHub({ issues: [listed()] });
+
+		expect(run(github, "21", "--check")).toEqual({
+			code: 0,
+			stdout: [
+				"CLAIMABLE: #21 /claim takes an issue safely",
+				"Scope:",
+				"- scripts/claim.ts",
+				"- .claude/skills/claim/",
+			].join("\n"),
+			stderr: "",
+		});
+		expect(github.writes).toEqual([]);
+	});
+
+	test("--check --force names the overlap it would override, without claiming", () => {
+		const github = new FakeGitHub({ issues: [listed(), overlapping] });
+
+		const { code, stdout } = run(github, "21", "--check", "--force");
+
+		expect(code).toBe(0);
+		expect(stdout).toContain(
+			"--force would override: Scope overlaps #22 (/verify), which is `in-progress`: scripts/claim.ts.",
+		);
+		expect(github.writes).toEqual([]);
+	});
+
+	test("--force claims, then comments on the claimed issue and the overlapping one", () => {
+		const github = new FakeGitHub({
+			issues: [listed(), overlapping],
+			login: "owner",
+		});
+		const comment = [
+			"#21 was claimed with `/claim --force` although its Scope overlaps #22.",
+			"",
+			"Shared: scripts/claim.ts",
+			"",
+			"The owner chose to override the overlap; coordinate changes to these paths.",
+		].join("\n");
+
+		const { code, stdout } = run(github, "21", "--force");
+
+		expect(code).toBe(0);
+		expect(stdout.split("\n").slice(0, 2)).toEqual([
+			"FORCED past: Scope overlaps #22 (/verify), which is `in-progress`: scripts/claim.ts.",
+			"CLAIMED: #21 /claim takes an issue safely, assigned to @owner, labelled `in-progress`.",
+		]);
+		expect(github.writes).toEqual([
+			{ kind: "assign", issue: 21, login: "owner" },
+			{ kind: "label", issue: 21, label: "in-progress" },
+			{ kind: "comment", issue: 21, body: comment },
+			{ kind: "comment", issue: 22, body: comment },
+		]);
+	});
+
+	test.each([[[]], [["--check"]], [["abc"]], [["0"]], [["#-3"]]])(
+		"exits 2 with the usage on bad arguments %j, before touching GitHub",
+		(argv) => {
+			const github = new FakeGitHub({ issues: [] });
+
+			expect(run(github, ...argv)).toEqual({
+				code: 2,
+				stdout: "",
+				stderr: "Usage: node scripts/claim.ts <issue> [--check] [--force]",
+			});
+		},
+	);
+
+	test("exits 2 when GitHub fails, writing nothing", () => {
+		const github = new FakeGitHub({ issues: [] });
+
+		expect(run(github, "21")).toEqual({
+			code: 2,
+			stdout: "",
+			stderr: "claim failed: gh: Not Found (HTTP 404) for issue 21",
+		});
+		expect(github.writes).toEqual([]);
+	});
+
+	test("an in-progress PR and the issue itself never count as overlaps", () => {
+		const github = new FakeGitHub({
+			issues: [
+				listed({ labels: ["ready-for-agent", "in-progress"] }),
+				{ ...overlapping, number: 50, isPullRequest: true },
+			],
+		});
+
+		const { code, stdout } = run(github, "21", "--check");
+
+		expect(code).toBe(1);
+		expect(stdout).toContain("already `in-progress`");
+		expect(stdout).not.toContain("Scope overlaps");
+	});
+
+	test("reads every page: overlaps on page 2 of issues, pulls and a pull's files", () => {
+		const elsewhere = (number: number) =>
+			listed({
+				number,
+				labels: ["in-progress"],
+				body: "## Scope\n\n`docs/elsewhere.md`.",
+			});
+		const pulls = Array.from({ length: 101 }, (_, i) => ({
+			number: 1000 + i,
+			title: `PR ${1000 + i}`,
+			files: ["README.md"],
+		}));
+		pulls[100].files = [
+			...Array.from({ length: 100 }, (_, i) => `src/file-${i}.ts`),
+			".claude/skills/claim/SKILL.md",
+		];
+		const github = new FakeGitHub({
+			issues: [
+				listed(),
+				...Array.from({ length: 100 }, (_, i) => elsewhere(100 + i)),
+				{ ...overlapping, number: 300 },
+			],
+			pulls,
+		});
+
+		const { code, stdout } = run(github, "21", "--check");
+
+		expect(code).toBe(1);
+		expect(stdout).toContain("Scope overlaps #300 (/verify)");
+		expect(stdout).toContain(
+			"Scope overlaps PR #1100 (PR 1100), which is open: .claude/skills/claim/ ↔ .claude/skills/claim/SKILL.md.",
+		);
 	});
 });
