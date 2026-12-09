@@ -35,6 +35,17 @@ describe("AddColumnDialog", () => {
 		expect(onAdd).not.toHaveBeenCalled();
 	});
 
+	it("takes a name of at most 40 characters", async () => {
+		const onAdd = vi.fn(async () => {});
+		render(<AddColumnDialog onAdd={onAdd} />);
+
+		await openDialog();
+		await userEvent.type(screen.getByLabelText("Name"), "x".repeat(45));
+		await userEvent.type(screen.getByLabelText("Name"), "{Enter}");
+
+		expect(onAdd).toHaveBeenCalledExactlyOnceWith("x".repeat(40));
+	});
+
 	it("stays open, says so and keeps the name when adding fails", async () => {
 		render(
 			<AddColumnDialog

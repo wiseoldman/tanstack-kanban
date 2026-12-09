@@ -44,9 +44,9 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description">;
 /**
  * `/boards/<id>`: a header with the Board's name, which renames on click, Add
  * column and Delete board, and below it the Columns side by side to rename,
- * delete and drag into order, each with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
- * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
- * isn't one of the Board's Cards is ignored.
+ * delete and drag into order, each with its Cards to add and drag. Clicking
+ * a Card asks `onOpenCard` to open it; the open Card (`openCardId`) shows in
+ * the Card dialog, and an id that isn't one of the Board's Cards is ignored.
  */
 export function BoardPage({
 	board,

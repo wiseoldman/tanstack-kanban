@@ -6,6 +6,7 @@ import {
 	Dialog,
 	DialogClose,
 	DialogContent,
+	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
@@ -69,6 +70,9 @@ export function AddColumnDialog({
 				<form onSubmit={submit} className="grid gap-4">
 					<DialogHeader>
 						<DialogTitle>Add column</DialogTitle>
+						<DialogDescription>
+							It goes at the end of the board.
+						</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-2">
 						<Label htmlFor={nameId}>Name</Label>
