@@ -47,6 +47,26 @@ async function addColumns(page: Page, names: string[]) {
 }
 
 /**
+ * Holds every save half a second, so what the page shows while one is under
+ * way can be watched. `saved` resolves when the next save has answered.
+ */
+async function slowSaves(page: Page) {
+	await page.route("**/_serverFn/**", async (route) => {
+		if (route.request().method() === "POST") {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
+		await route.continue();
+	});
+	return {
+		saved: page.waitForResponse(
+			(response) =>
+				response.url().includes("/_serverFn/") &&
+				response.request().method() === "POST",
+		),
+	};
+}
+
+/**
  * Presses an arrow key during a keyboard drag, once the page has painted.
  * dnd-kit measures the Columns in the frames after a pick-up or a move, and
  * ignores an arrow that comes before: a person is never that quick.
@@ -202,12 +222,7 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 		(window as unknown as { orders: string[] }).orders = orders;
 	});
 	// A slow save, so anything shown while it is under way is seen.
-	await page.route("**/_serverFn/**", async (route) => {
-		if (route.request().method() === "POST") {
-			await new Promise((resolve) => setTimeout(resolve, 500));
-		}
-		await route.continue();
-	});
+	const { saved } = await slowSaves(page);
 
 	await page.getByRole("button", { name: "Move column To do" }).focus();
 	await page.keyboard.press("Space");
@@ -218,11 +233,6 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 	await expect(
 		page.getByText("Column To do is over position 2 of 3.", { exact: true }),
 	).toBeAttached();
-	const saved = page.waitForResponse(
-		(response) =>
-			response.url().includes("/_serverFn/") &&
-			response.request().method() === "POST",
-	);
 	await page.keyboard.press("Space");
 	await saved;
 	await page.waitForLoadState("networkidle");
@@ -257,19 +267,9 @@ for (const by of ["mouse", "keyboard"] as const) {
 			(window as unknown as { seen: string[] }).seen = seen;
 		});
 		// A slow save, so the frames after the drop are all watched.
-		await page.route("**/_serverFn/**", async (route) => {
-			if (route.request().method() === "POST") {
-				await new Promise((resolve) => setTimeout(resolve, 500));
-			}
-			await route.continue();
-		});
+		const { saved } = await slowSaves(page);
 
 		const handle = page.getByRole("button", { name: "Move column Done" });
-		const saved = page.waitForResponse(
-			(response) =>
-				response.url().includes("/_serverFn/") &&
-				response.request().method() === "POST",
-		);
 		if (by === "mouse") {
 			const target = page.getByRole("button", { name: "Move column To do" });
 			const from = await handle.boundingBox();
@@ -300,7 +300,10 @@ for (const by of ["mouse", "keyboard"] as const) {
 			() => (window as unknown as { seen: string[] }).seen,
 		);
 		expect(seen.length).toBeGreaterThan(10);
-		expect(seen.filter((opacity) => Number(opacity) > 0)).toEqual(seen);
+		const hidden = seen.filter(
+			(opacity) => opacity === "removed" || Number(opacity) === 0,
+		);
+		expect(hidden).toEqual([]);
 	});
 }
 

@@ -120,7 +120,7 @@ export function ColumnList({
 	 * animates into place, and a Column has no preview to show meanwhile.
 	 * It stays set after the drop, so a Card's drop animation can finish.
 	 */
-	const [cardDrag, setCardDrag] = useState(false);
+	const [lastDragWasCard, setLastDragWasCard] = useState(false);
 
 	const nameOf = (columnId: string | number) =>
 		columns.find((column) => column.id === columnId)?.name ?? "column";
@@ -198,7 +198,7 @@ export function ColumnList({
 	};
 
 	function onDragStart({ active }: DragStartEvent) {
-		setCardDrag(isCard(active));
+		setLastDragWasCard(isCard(active));
 		if (!isCard(active)) return;
 		setDragged(cards);
 		setActiveCard(cardOf(active.id) ?? null);
@@ -285,7 +285,7 @@ export function ColumnList({
 					<li className="shrink-0 list-none">{children}</li>
 				</ol>
 			</SortableContext>
-			{cardDrag && (
+			{lastDragWasCard && (
 				<DragOverlay>
 					{activeCard ? <CardPreview card={activeCard} /> : null}
 				</DragOverlay>
