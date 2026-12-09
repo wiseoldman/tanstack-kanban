@@ -1,9 +1,11 @@
 import { Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
 import { CardDialog } from "#/features/cards/CardDialog";
-import type { Card, CardChanges } from "#/features/cards/schema";
+import { NewCardDialog } from "#/features/cards/NewCardDialog";
+import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
 import { useCardOrder } from "#/features/cards/use-card-order";
 import {
 	activeFilter,
@@ -35,8 +37,11 @@ export interface BoardActions {
 	renameColumn: (columnId: string, name: string) => Promise<void>;
 	deleteColumn: (columnId: string) => Promise<void>;
 	moveColumn: (columnId: string, toIndex: number) => Promise<void>;
-	/** Adds a Card at the bottom of the Column. */
-	addCard: (columnId: string, title: string) => Promise<void>;
+	/**
+	 * Adds a Card at the bottom of its Column, with its description and
+	 * Labels: all of it is saved, or none of it.
+	 */
+	addCard: (card: NewCard) => Promise<void>;
 	updateCard: (cardId: string, changes: CardChanges) => Promise<void>;
 	/** Moves a Card to `toIndex` among the Cards of `columnId`. */
 	moveCard: (
@@ -45,12 +50,15 @@ export interface BoardActions {
 		toIndex: number,
 	) => Promise<void>;
 	deleteCard: (cardId: string) => Promise<void>;
-	/** Adds a Label to the Board, and puts it on the Card when one is given. */
+	/**
+	 * Adds a Label to the Board, and puts it on the Card when one is given.
+	 * Resolves with the new Label's id.
+	 */
 	createLabel: (
 		name: string,
 		color: LabelColor,
 		cardId?: string,
-	) => Promise<void>;
+	) => Promise<string>;
 	updateLabel: (
 		labelId: string,
 		changes: { name?: string; color?: LabelColor },
@@ -108,6 +116,8 @@ export function BoardPage({
 		toast.error("Couldn't move the card, so it's back where it was."),
 	);
 	const openCard = cardOrder.cards.find((card) => card.id === openCardId);
+	/** The Column whose Add card opened the New card dialog, while it is open. */
+	const [addingTo, setAddingTo] = useState<string | null>(null);
 	const filter = activeFilter(labelFilter, labels);
 	const shownCards = filterCards(cardOrder.cards, filter);
 
@@ -180,7 +190,9 @@ export function BoardPage({
 					<LabelsPanel
 						labels={labels}
 						actions={{
-							create: (name, color) => actions.createLabel(name, color),
+							create: async (name, color) => {
+								await actions.createLabel(name, color);
+							},
 							update: actions.updateLabel,
 							delete: actions.deleteLabel,
 						}}
@@ -204,10 +216,23 @@ export function BoardPage({
 				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
 				onMoveCard={dropCard}
 				onOpenCard={onOpenCard}
-				onAddCard={actions.addCard}
+				onAddCard={setAddingTo}
 				onRename={actions.renameColumn}
 				onDelete={deleteColumn}
 			/>
+			{addingTo !== null && (
+				<NewCardDialog
+					columnId={addingTo}
+					columns={order.columns}
+					labels={labels}
+					actions={{
+						create: actions.addCard,
+						createLabel: (name) =>
+							actions.createLabel(name, nextLabelColor(labels)),
+						close: () => setAddingTo(null),
+					}}
+				/>
+			)}
 			{openCard && (
 				<CardDialog
 					key={openCard.id}
@@ -217,8 +242,13 @@ export function BoardPage({
 					labelActions={{
 						add: (labelId) => actions.addCardLabel(openCard.id, labelId),
 						remove: (labelId) => actions.removeCardLabel(openCard.id, labelId),
-						create: (name) =>
-							actions.createLabel(name, nextLabelColor(labels), openCard.id),
+						create: async (name) => {
+							await actions.createLabel(
+								name,
+								nextLabelColor(labels),
+								openCard.id,
+							);
+						},
 					}}
 					actions={{
 						update: (changes) => actions.updateCard(openCard.id, changes),

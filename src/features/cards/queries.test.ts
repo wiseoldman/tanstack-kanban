@@ -9,6 +9,7 @@ import {
 	deleteBoard,
 	deleteColumn,
 } from "#/features/board/queries";
+import { createLabel, listCardLabels } from "#/features/labels/queries";
 
 import {
 	addCard,
@@ -93,6 +94,87 @@ describe("Card queries", () => {
 			addCard(db, ada, todo, { title: "x".repeat(201) }),
 		).rejects.toThrow("A Card title is at most 200 characters");
 		expect(await shown()).toEqual(["To do: Dig beds"]);
+	});
+
+	describe("adding with a description and Labels", () => {
+		let weeds: string;
+		let bugs: string;
+
+		async function labelOn(boardId: string, ownerId: string, name: string) {
+			const created = await createLabel(db, ownerId, boardId, {
+				name,
+				color: "green",
+			});
+			if (!created) throw new Error("no Label");
+			return created.id;
+		}
+
+		/** The Board's Cards' Labels, as "title: label id". */
+		const tagged = async () => {
+			const titles = new Map(
+				(await listCards(db, ada, garden)).map((c) => [c.id, c.title]),
+			);
+			return (await listCardLabels(db, ada, garden)).map(
+				(row) => `${titles.get(row.cardId)}: ${row.labelId}`,
+			);
+		};
+
+		beforeEach(async () => {
+			weeds = await labelOn(garden, ada, "Weeds");
+			bugs = await labelOn(garden, ada, "Bugs");
+		});
+
+		it("saves the description and the Labels with the Card", async () => {
+			const created = await addCard(db, ada, done, {
+				title: "Dig beds",
+				description: "Front and back.",
+				labelIds: [weeds, bugs, weeds],
+			});
+
+			expect(created).toMatchObject({
+				title: "Dig beds",
+				description: "Front and back.",
+				columnId: done,
+			});
+			expect(await shown()).toEqual(["Done: Dig beds"]);
+			expect((await tagged()).sort()).toEqual(
+				[`Dig beds: ${weeds}`, `Dig beds: ${bugs}`].sort(),
+			);
+		});
+
+		it("creates nothing when a Label isn't on the Column's Board", async () => {
+			const shed = (await createBoard(db, ada, { name: "Shed" })).id;
+			const tools = await labelOn(shed, ada, "Tools");
+			const bobs = (await createBoard(db, bob, { name: "Bob's" })).id;
+			const bobsLabel = await labelOn(bobs, bob, "Bob's");
+
+			for (const other of [tools, bobsLabel, "not-a-uuid"]) {
+				expect(
+					await addCard(db, ada, todo, {
+						title: "Dig beds",
+						labelIds: [weeds, other],
+					}),
+				).toBeUndefined();
+			}
+			expect(await shown()).toEqual([]);
+			expect(await tagged()).toEqual([]);
+		});
+
+		it("creates nothing in another User's Column, or with a too long description", async () => {
+			expect(
+				await addCard(db, bob, todo, { title: "Bob's", labelIds: [weeds] }),
+			).toBeUndefined();
+			await expect(
+				addCard(db, ada, todo, {
+					title: "Dig beds",
+					description: "x".repeat(10_001),
+					labelIds: [weeds],
+				}),
+			).rejects.toThrow("A Card description is at most 10000 characters");
+
+			expect(await shown()).toEqual([]);
+			expect(await tagged()).toEqual([]);
+		});
 	});
 
 	it("edits a Card's title and description, apart or together", async () => {

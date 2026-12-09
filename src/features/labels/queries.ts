@@ -155,6 +155,25 @@ export async function removeCardLabel(
 	return true;
 }
 
+/**
+ * True when every one of these Labels is on the Board (with none, true). The
+ * caller checks that the Board is the User's.
+ */
+export async function allOnBoard(
+	db: Db,
+	boardId: string,
+	labelIds: ReadonlyArray<string>,
+): Promise<boolean> {
+	const unique = [...new Set(labelIds)];
+	if (unique.length === 0) return true;
+	if (!unique.every(isUuid)) return false;
+	const found = await db
+		.select({ id: label.id })
+		.from(label)
+		.where(and(eq(label.boardId, boardId), inArray(label.id, unique)));
+	return found.length === unique.length;
+}
+
 /** The User's Label with this id, or undefined if it is missing or not theirs. */
 async function findLabel(
 	db: Db,
