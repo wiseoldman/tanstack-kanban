@@ -43,6 +43,13 @@
 			"when": 1796839492102,
 			"tag": "0005_create_card",
 			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1796845843627,
+			"tag": "0006_create_label",
+			"breakpoints": true
 		}
 	]
 }

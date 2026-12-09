@@ -5,6 +5,15 @@ import { Button } from "#/components/ui/button";
 import { CardDialog } from "#/features/cards/CardDialog";
 import type { Card, CardChanges } from "#/features/cards/schema";
 import { useCardOrder } from "#/features/cards/use-card-order";
+import {
+	activeFilter,
+	filterCards,
+	unfilteredIndex,
+} from "#/features/labels/filter";
+import type { LabelView } from "#/features/labels/LabelChip";
+import { LabelFilter } from "#/features/labels/LabelFilter";
+import { LabelsPanel, nextLabelColor } from "#/features/labels/LabelsPanel";
+import type { LabelColor } from "#/features/labels/label-text";
 
 import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
@@ -36,34 +45,61 @@ export interface BoardActions {
 		toIndex: number,
 	) => Promise<void>;
 	deleteCard: (cardId: string) => Promise<void>;
+	/** Adds a Label to the Board, and puts it on the Card when one is given. */
+	createLabel: (
+		name: string,
+		color: LabelColor,
+		cardId?: string,
+	) => Promise<void>;
+	updateLabel: (
+		labelId: string,
+		changes: { name?: string; color?: LabelColor },
+	) => Promise<void>;
+	/** Deletes the Label for good, taking it off every Card. */
+	deleteLabel: (labelId: string) => Promise<void>;
+	addCardLabel: (cardId: string, labelId: string) => Promise<void>;
+	removeCardLabel: (cardId: string, labelId: string) => Promise<void>;
 }
 
 /** A Card as the board view needs it: shown in its Column, or open. */
-type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description">;
+type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
+	/** The ids of the Labels it carries. */
+	labelIds: ReadonlyArray<string>;
+};
 
 /**
  * `/boards/<id>`: a header with the Board's name, which renames on click, Add
- * column and Delete board, and below it the Columns side by side to rename,
- * delete and drag into order, each with its Cards to add and drag. Clicking
- * a Card asks `onOpenCard` to open it; the open Card (`openCardId`) shows in
- * the Card dialog, and an id that isn't one of the Board's Cards is ignored.
+ * column and Delete board, then the Labels panel and the Label filter; below
+ * it the Columns side by side to rename, delete and drag into order, each
+ * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
+ * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
+ * isn't one of the Board's Cards is ignored. `labelFilter` holds the chosen
+ * Labels' ids: only Cards carrying any of them show, and ids that aren't the
+ * Board's Labels are ignored.
  */
 export function BoardPage({
 	board,
 	columns,
 	cards,
+	labels = [],
 	actions,
 	openCardId,
 	onOpenCard,
+	labelFilter = [],
+	onLabelFilterChange = () => {},
 }: {
 	board: Pick<Board, "name">;
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardOnBoard>;
+	/** The Board's Labels, by name. */
+	labels?: ReadonlyArray<LabelView>;
 	actions: BoardActions;
 	openCardId?: string;
 	/** Opens a Card, or with null closes the one open. */
 	onOpenCard: (cardId: string | null) => void;
+	labelFilter?: ReadonlyArray<string>;
+	onLabelFilterChange?: (labelIds: string[]) => void;
 }) {
 	const order = useColumnOrder(columns, actions.moveColumn, () =>
 		toast.error("Couldn't move the column, so it's back where it was."),
@@ -72,9 +108,20 @@ export function BoardPage({
 		toast.error("Couldn't move the card, so it's back where it was."),
 	);
 	const openCard = cardOrder.cards.find((card) => card.id === openCardId);
+	const filter = activeFilter(labelFilter, labels);
+	const shownCards = filterCards(cardOrder.cards, filter);
 
 	function moveCard(cardId: string, columnId: string, toIndex: number) {
 		void cardOrder.move(cardId, columnId, toIndex);
+	}
+
+	/** A drop among the shown Cards, placed among all of them. */
+	function dropCard(cardId: string, columnId: string, toIndex: number) {
+		moveCard(
+			cardId,
+			columnId,
+			unfilteredIndex(cardOrder.cards, shownCards, cardId, columnId, toIndex),
+		);
 	}
 
 	/** Moves a Card below the last one in `columnId`. */
@@ -104,27 +151,44 @@ export function BoardPage({
 
 	return (
 		<div className="flex min-h-0 w-full flex-1 flex-col">
-			<header className="flex items-center gap-4 px-4 py-6 md:px-8 md:py-8">
-				<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
-					<InlineName
-						name={board.name}
-						label="Board name"
-						maxLength={BOARD_NAME_MAX_LENGTH}
-						onRename={actions.renameBoard}
+			<header className="flex flex-col gap-3 px-4 py-6 md:px-8 md:py-8">
+				<div className="flex items-center gap-4">
+					<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
+						<InlineName
+							name={board.name}
+							label="Board name"
+							maxLength={BOARD_NAME_MAX_LENGTH}
+							onRename={actions.renameBoard}
+						/>
+					</h1>
+					<div className="flex shrink-0 items-center gap-2">
+						<AddColumnDialog onAdd={actions.addColumn} />
+						<ConfirmDelete
+							title="Delete this board?"
+							description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
+							onConfirm={deleteBoard}
+							trigger={
+								<Button variant="outline">
+									<Trash2Icon aria-hidden="true" />
+									Delete board
+								</Button>
+							}
+						/>
+					</div>
+				</div>
+				<div className="flex flex-wrap items-center gap-2">
+					<LabelsPanel
+						labels={labels}
+						actions={{
+							create: (name, color) => actions.createLabel(name, color),
+							update: actions.updateLabel,
+							delete: actions.deleteLabel,
+						}}
 					/>
-				</h1>
-				<div className="flex shrink-0 items-center gap-2">
-					<AddColumnDialog onAdd={actions.addColumn} />
-					<ConfirmDelete
-						title="Delete this board?"
-						description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
-						onConfirm={deleteBoard}
-						trigger={
-							<Button variant="outline">
-								<Trash2Icon aria-hidden="true" />
-								Delete board
-							</Button>
-						}
+					<LabelFilter
+						labels={labels}
+						chosen={filter}
+						onChange={onLabelFilterChange}
 					/>
 				</div>
 			</header>
@@ -135,9 +199,10 @@ export function BoardPage({
 			)}
 			<ColumnList
 				columns={order.columns}
-				cards={cardOrder.cards}
+				cards={shownCards}
+				labels={labels}
 				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
-				onMoveCard={moveCard}
+				onMoveCard={dropCard}
 				onOpenCard={onOpenCard}
 				onAddCard={actions.addCard}
 				onRename={actions.renameColumn}
@@ -148,6 +213,13 @@ export function BoardPage({
 					key={openCard.id}
 					card={openCard}
 					columns={order.columns}
+					labels={labels}
+					labelActions={{
+						add: (labelId) => actions.addCardLabel(openCard.id, labelId),
+						remove: (labelId) => actions.removeCardLabel(openCard.id, labelId),
+						create: (name) =>
+							actions.createLabel(name, nextLabelColor(labels), openCard.id),
+					}}
 					actions={{
 						update: (changes) => actions.updateCard(openCard.id, changes),
 						moveTo: (columnId) => moveCardToBottom(openCard.id, columnId),

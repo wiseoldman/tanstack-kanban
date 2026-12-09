@@ -1,0 +1,226 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { signIn } from "./helpers/auth";
+
+// Labels on the board view (#115): manage them in the Labels panel, put
+// them on Cards from the Card dialog's picker (creating one there too), see
+// them as chips, and filter the board by them through `?labels=`. Runs at
+// both viewports; each test signs in as its own new User.
+
+/** Clicks `button` until `opened` shows: a click before hydration is lost. */
+async function clickUntil(button: Locator, opened: Locator) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** Signs in as a new User, creates a Board with one Column of Cards, opens it. */
+async function openNewBoard(page: Page, titles: string[]) {
+	await signIn(page);
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), dialog);
+	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+
+	const addColumn = page.getByRole("dialog", { name: "Add column" });
+	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
+	await addColumn.getByLabel("Name").fill("To do");
+	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(addColumn).toBeHidden();
+
+	const panel = page.getByRole("listitem", { name: "To do", exact: true });
+	await panel.getByRole("button", { name: "Add card" }).click();
+	const input = panel.getByRole("textbox", { name: "Card title" });
+	for (const title of titles) {
+		await input.fill(title);
+		await input.press("Enter");
+		await expect(cards(page).last()).toHaveText(title);
+	}
+	await input.press("Escape");
+}
+
+/** The Card buttons in To do, top to bottom. */
+const cards = (page: Page) =>
+	page
+		.getByRole("list", { name: "Cards in To do", exact: true })
+		.getByRole("button");
+
+const card = (page: Page, title: string) =>
+	cards(page).filter({ hasText: title });
+
+/** Opens the Labels panel from the board header. */
+async function openLabelsPanel(page: Page): Promise<Locator> {
+	const sheet = page.getByRole("dialog", { name: "Labels" });
+	await clickUntil(
+		page.getByRole("button", { name: "Labels", exact: true }),
+		sheet,
+	);
+	return sheet;
+}
+
+async function addLabel(sheet: Locator, name: string) {
+	await sheet.getByRole("textbox", { name: "New label" }).fill(name);
+	await sheet.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(
+		sheet.getByRole("listitem", { name, exact: true }),
+	).toBeVisible();
+}
+
+/**
+ * Escape closes the open picker, then the Card dialog. The picker must be
+ * gone first: while it animates out it takes the second Escape too.
+ */
+async function closePopoverThenDialog(page: Page) {
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("listbox")).toBeHidden();
+	await page.keyboard.press("Escape");
+}
+
+const boardLabels = (sheet: Locator) =>
+	sheet.getByRole("list", { name: "Board labels" }).getByRole("listitem");
+
+test("manages Labels in the Labels panel", async ({ page }) => {
+	await openNewBoard(page, ["Dig beds"]);
+	const sheet = await openLabelsPanel(page);
+	await expect(sheet.getByText("No labels yet.")).toBeVisible();
+
+	await addLabel(sheet, "Weeds");
+	await addLabel(sheet, "Bugs");
+	await addLabel(sheet, "Later");
+	await expect(boardLabels(sheet)).toHaveText(["Bugs", "Later", "Weeds"]);
+
+	// A name the Board already has, in any case, is refused.
+	await sheet.getByRole("textbox", { name: "New label" }).fill("weeds");
+	await sheet.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(sheet.getByRole("alert")).toHaveText(
+		"There's already a label named “weeds”.",
+	);
+	await sheet.getByRole("textbox", { name: "New label" }).fill("");
+
+	// Rename by clicking the name.
+	const later = sheet.getByRole("listitem", { name: "Later", exact: true });
+	await later.getByRole("button", { name: "Later", exact: true }).click();
+	await sheet.getByRole("textbox", { name: "Label name" }).fill("Someday");
+	await sheet.getByRole("textbox", { name: "Label name" }).press("Enter");
+	await expect(boardLabels(sheet)).toHaveText(["Bugs", "Someday", "Weeds"]);
+
+	// Recolour from the swatch. New Labels take the next unused colour.
+	await sheet.getByRole("button", { name: "Colour of Bugs: Green" }).click();
+	await page.getByRole("menuitemradio", { name: "Pink" }).click();
+	await expect(
+		sheet.getByRole("button", { name: "Colour of Bugs: Pink" }),
+	).toBeVisible();
+
+	// Delete after confirming.
+	await sheet.getByRole("button", { name: "Delete label Someday" }).click();
+	const confirm = page.getByRole("alertdialog");
+	await expect(confirm).toContainText("Delete the label “Someday”?");
+	await confirm.getByRole("button", { name: "Delete" }).click();
+	await expect(boardLabels(sheet)).toHaveText(["Bugs", "Weeds"]);
+
+	await page.reload();
+	const reopened = await openLabelsPanel(page);
+	await expect(boardLabels(reopened)).toHaveText(["Bugs", "Weeds"]);
+	await expect(
+		reopened.getByRole("button", { name: "Colour of Bugs: Pink" }),
+	).toBeVisible();
+});
+
+test("labels Cards from the picker, shows chips, and filters the board by them", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["Dig beds", "Sow peas", "Buy seeds"]);
+	const sheet = await openLabelsPanel(page);
+	await addLabel(sheet, "Weeds");
+	await addLabel(sheet, "Urgent");
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	// Pick an existing Label for Dig beds, and create one from the picker.
+	await card(page, "Dig beds").click();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	await dialog.getByRole("button", { name: "Labels" }).click();
+	await page.getByRole("option", { name: "Weeds" }).click();
+	await expect(dialog).toContainText("Weeds");
+	await page
+		.getByRole("combobox", { name: "Find or create a label" })
+		.fill("Slugs");
+	await page.getByRole("option", { name: "Create “Slugs”" }).click();
+	await expect(dialog).toContainText("Slugs");
+	await expect(
+		page.getByRole("option", { name: "Slugs", exact: true }),
+	).toHaveAttribute("data-checked", "true");
+	await closePopoverThenDialog(page);
+	await expect(dialog).toBeHidden();
+
+	await card(page, "Buy seeds").click();
+	const buy = page.getByRole("dialog", { name: "Buy seeds" });
+	await buy.getByRole("button", { name: "Labels" }).click();
+	await page.getByRole("option", { name: "Urgent" }).click();
+	await expect(buy).toContainText("Urgent");
+	await closePopoverThenDialog(page);
+	await expect(buy).toBeHidden();
+
+	// Chips on the Cards.
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugsWeeds",
+		"Sow peas",
+		"Buy seedsUrgent",
+	]);
+
+	// Filter by Weeds or Urgent: it survives a reload.
+	const filter = page.getByRole("button", { name: "Filter by label" });
+	await filter.click();
+	await page.getByRole("option", { name: "Weeds" }).click();
+	await page.getByRole("option", { name: "Urgent" }).click();
+	await page.keyboard.press("Escape");
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugsWeeds",
+		"Buy seedsUrgent",
+	]);
+	await expect(page).toHaveURL(/\?labels=[0-9a-f-]{36}(%2C|,)[0-9a-f-]{36}$/);
+
+	await page.reload();
+	await expect(filter).toHaveText("Filter (2)");
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugsWeeds",
+		"Buy seedsUrgent",
+	]);
+
+	// An unknown id in the link is ignored.
+	await page.goto(`${page.url()}%2Cnot-a-label`);
+	await expect(filter).toHaveText("Filter (2)");
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugsWeeds",
+		"Buy seedsUrgent",
+	]);
+
+	await clickUntil(
+		page.getByRole("button", { name: "Clear filter" }),
+		cards(page).filter({ hasText: "Sow peas" }),
+	);
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugsWeeds",
+		"Sow peas",
+		"Buy seedsUrgent",
+	]);
+	await expect(page).not.toHaveURL(/labels=/);
+
+	// Deleting a Label takes it off every Card.
+	const panel = await openLabelsPanel(page);
+	await panel.getByRole("button", { name: "Delete label Weeds" }).click();
+	await page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(boardLabels(panel)).toHaveText(["Slugs", "Urgent"]);
+	await page.keyboard.press("Escape");
+	await expect(cards(page)).toHaveText([
+		"Dig bedsSlugs",
+		"Sow peas",
+		"Buy seedsUrgent",
+	]);
+});

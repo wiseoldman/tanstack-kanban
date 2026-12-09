@@ -22,6 +22,11 @@ import {
 import { Input } from "#/components/ui/input";
 import { Textarea } from "#/components/ui/textarea";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
+import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
+import {
+	LabelPicker,
+	type LabelPickerActions,
+} from "#/features/labels/LabelPicker";
 
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
@@ -44,18 +49,29 @@ export interface CardActions {
 /**
  * One Card, over the board: its title and plain-text description, each
  * saved when the User leaves the box (Enter too, for the title) or closes
- * the dialog, Move to another Column, and Delete after confirming. A blank
- * title is never saved; the old one comes back.
+ * the dialog, its Labels as chips with Labels to add, remove or create
+ * them, Move to another Column, and Delete after confirming. A blank title
+ * is never saved; the old one comes back.
  */
 export function CardDialog({
 	card,
 	columns,
+	labels = [],
 	actions,
+	labelActions,
 }: {
-	card: Pick<Card, "id" | "columnId" | "title" | "description">;
+	card: Pick<Card, "id" | "columnId" | "title" | "description"> & {
+		/** The ids of the Labels it carries. */
+		labelIds?: ReadonlyArray<string>;
+	};
 	columns: ReadonlyArray<{ id: string; name: string }>;
+	/** The Board's Labels. */
+	labels?: ReadonlyArray<LabelView>;
 	actions: CardActions;
+	/** Without them, the dialog offers no label picker. */
+	labelActions?: LabelPickerActions;
 }) {
+	const labelIds = card.labelIds ?? [];
 	const column = columns.find((c) => c.id === card.columnId);
 	const title = useSavedField({
 		saved: card.title,
@@ -109,6 +125,16 @@ export function CardDialog({
 					onBlur={() => void description.commit()}
 					className="min-h-32"
 				/>
+				{labelActions && (
+					<div className="flex flex-wrap items-center gap-2">
+						<LabelPicker
+							labels={labels}
+							carried={labelIds}
+							actions={labelActions}
+						/>
+						<LabelChips labels={labels} ids={labelIds} />
+					</div>
+				)}
 				<DialogFooter className="sm:justify-between">
 					<MoveTo
 						columnId={card.columnId}

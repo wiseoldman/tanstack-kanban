@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
 
@@ -144,5 +144,78 @@ describe("CardDialog", () => {
 		await user.click(screen.getByRole("button", { name: "Close" }));
 
 		expect(actions.close).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("CardDialog's label picker", () => {
+	// cmdk measures and scrolls its list, which jsdom can't do.
+	beforeAll(() => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		Element.prototype.scrollIntoView = () => {};
+	});
+
+	const labels = [
+		{ id: "bugs", name: "Bugs", color: "red" as const },
+		{ id: "weeds", name: "Weeds", color: "green" as const },
+	];
+
+	function renderWithLabels() {
+		const labelActions = {
+			add: vi.fn(async () => {}),
+			remove: vi.fn(async () => {}),
+			create: vi.fn(async () => {}),
+		};
+		render(
+			<CardDialog
+				card={{ ...card, labelIds: ["weeds"] }}
+				columns={columns}
+				labels={labels}
+				actions={actions()}
+				labelActions={labelActions}
+			/>,
+		);
+		return { labelActions, user: userEvent.setup() };
+	}
+
+	it("shows the Card's Labels, and adds and removes them", async () => {
+		const { labelActions, user } = renderWithLabels();
+
+		expect(screen.getByRole("dialog")).toHaveTextContent("Weeds");
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		expect(screen.getByRole("option", { name: "Weeds" })).toHaveAttribute(
+			"data-checked",
+			"true",
+		);
+		await user.click(screen.getByRole("option", { name: "Bugs" }));
+		await user.click(screen.getByRole("option", { name: "Weeds" }));
+
+		expect(labelActions.add).toHaveBeenCalledWith("bugs");
+		expect(labelActions.remove).toHaveBeenCalledWith("weeds");
+	});
+
+	it("offers to create a Label for a new name, but not for one the Board has", async () => {
+		const { labelActions, user } = renderWithLabels();
+
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		const find = screen.getByRole("combobox", {
+			name: "Find or create a label",
+		});
+		await user.type(find, "bugs");
+		expect(
+			screen.queryByRole("option", { name: /Create/ }),
+		).not.toBeInTheDocument();
+
+		await user.clear(find);
+		await user.type(find, " Slugs ");
+		await user.click(screen.getByRole("option", { name: "Create “Slugs”" }));
+
+		expect(labelActions.create).toHaveBeenCalledWith("Slugs");
 	});
 });
