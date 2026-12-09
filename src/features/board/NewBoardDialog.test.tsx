@@ -1,8 +1,25 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NewBoardDialog } from "./NewBoardDialog";
+
+// Radix's Switch measures itself, which jsdom can't do.
+beforeAll(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+	);
+});
+
+const templates = [
+	{ id: "basic", name: "Basic", summary: "3 columns · no labels" },
+	{ id: "software", name: "Software", summary: "5 columns · 3 labels" },
+];
 
 async function openDialog() {
 	await userEvent.click(screen.getByRole("button", { name: "New" }));
@@ -54,6 +71,46 @@ describe("NewBoardDialog", () => {
 		await openDialog();
 
 		expect(screen.getByLabelText("Name")).toHaveValue("");
+	});
+
+	it("starts blank, with Use template off", async () => {
+		const onCreate = vi.fn(async () => {});
+		render(<NewBoardDialog onCreate={onCreate} templates={templates} />);
+
+		await openDialog();
+		expect(
+			screen.getByRole("switch", { name: "Use template" }),
+		).not.toBeChecked();
+		expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+		await userEvent.type(screen.getByLabelText("Name"), "Garden{Enter}");
+
+		expect(onCreate).toHaveBeenCalledExactlyOnceWith("Garden");
+	});
+
+	it("with Use template on, creates the Board from the chosen Template", async () => {
+		const onCreate = vi.fn(async () => {});
+		render(<NewBoardDialog onCreate={onCreate} templates={templates} />);
+
+		await openDialog();
+		await userEvent.click(screen.getByRole("switch", { name: "Use template" }));
+		expect(screen.getByRole("radio", { name: /Basic/ })).toBeChecked();
+		await userEvent.click(screen.getByRole("radio", { name: /Software/ }));
+		await userEvent.type(screen.getByLabelText("Name"), "App{Enter}");
+
+		expect(onCreate).toHaveBeenCalledExactlyOnceWith("App", "software");
+	});
+
+	it("turns Use template off again when opened again", async () => {
+		render(<NewBoardDialog onCreate={async () => {}} templates={templates} />);
+
+		await openDialog();
+		await userEvent.click(screen.getByRole("switch", { name: "Use template" }));
+		await userEvent.type(screen.getByLabelText("Name"), "App{Enter}");
+		await openDialog();
+
+		expect(
+			screen.getByRole("switch", { name: "Use template" }),
+		).not.toBeChecked();
 	});
 
 	it("stays open and says so when creating fails", async () => {

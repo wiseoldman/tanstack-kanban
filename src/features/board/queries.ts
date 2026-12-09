@@ -276,7 +276,8 @@ const columnOrder = [
 	asc(boardColumn.id),
 ];
 
-function boardName(raw: string): string {
+/** A Board's name as `createBoard` stores it: trimmed, and throws when blank or too long. */
+export function boardName(raw: string): string {
 	return cleanName(raw, "Board", BOARD_NAME_MAX_LENGTH);
 }
 
