@@ -1,75 +1,102 @@
-import { CopyPlusIcon } from "lucide-react";
-import { useId } from "react";
+import { BookmarkPlusIcon, CopyPlusIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "#/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "#/components/ui/dialog";
-import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
-import { BOARD_NAME_MAX_LENGTH } from "#/features/board/board-name";
-import { useBoardNameDialog } from "#/features/board/use-board-name-dialog";
+import { cn } from "#/lib/utils";
+
+import { NameDialog } from "./NameDialog";
+
+/**
+ * A header button's text, which a phone hides to leave room for the name
+ * beside it: the button keeps it as its accessible name.
+ */
+const PHONE_HIDDEN = "sr-only sm:not-sr-only";
 
 /**
  * The Use template button and its dialog: asks for the new Board's name and
  * hands it, trimmed, to `onUse`. Closes when that resolves; stays open with
- * an error if it rejects.
+ * an error if it rejects. `compact` shows only the icon on a phone, for a
+ * header with other buttons.
  */
 export function UseTemplateDialog({
 	templateName,
 	onUse,
+	compact = false,
 }: {
 	templateName: string;
 	onUse: (name: string) => Promise<void>;
+	compact?: boolean;
 }) {
-	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
-		useBoardNameDialog(onUse);
-	const nameId = useId();
-
 	return (
-		<Dialog open={open} onOpenChange={changeOpen}>
-			<DialogTrigger asChild>
+		<NameDialog
+			trigger={
 				<Button>
 					<CopyPlusIcon aria-hidden="true" />
-					Use template
+					<span className={cn(compact && PHONE_HIDDEN)}>Use template</span>
 				</Button>
-			</DialogTrigger>
-			<DialogContent>
-				<form onSubmit={submit} className="grid gap-4">
-					<DialogHeader>
-						<DialogTitle>New board from {templateName}</DialogTitle>
-						<DialogDescription>
-							A board with a copy of this template's columns, cards and labels.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="grid gap-2">
-						<Label htmlFor={nameId}>Board name</Label>
-						<Input
-							id={nameId}
-							value={name}
-							onChange={(event) => setName(event.target.value)}
-							maxLength={BOARD_NAME_MAX_LENGTH}
-							autoComplete="off"
-						/>
-					</div>
-					{failed && (
-						<p role="alert" className="text-destructive text-sm">
-							Couldn't create the board. Try again.
-						</p>
-					)}
-					<DialogFooter>
-						<Button type="submit" disabled={!canSubmit}>
-							Create board
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+			}
+			title={`New board from ${templateName}`}
+			description="A board with a copy of this template's columns, cards and labels."
+			nameLabel="Board name"
+			submitLabel="Create board"
+			failed="Couldn't create the board. Try again."
+			onSubmit={onUse}
+		/>
+	);
+}
+
+/**
+ * The Make template button in a Board's header, only its icon on a phone,
+ * and its dialog: asks for the new Template's name and hands it, trimmed,
+ * to `onMake`.
+ */
+export function MakeTemplateDialog({
+	boardName,
+	onMake,
+}: {
+	boardName: string;
+	onMake: (name: string) => Promise<void>;
+}) {
+	return (
+		<NameDialog
+			trigger={
+				<Button variant="outline">
+					<BookmarkPlusIcon aria-hidden="true" />
+					<span className={PHONE_HIDDEN}>Make template</span>
+				</Button>
+			}
+			title={`New template from ${boardName}`}
+			description="A template with a copy of this board's columns, cards and labels. Later changes to either don't reach the other."
+			nameLabel="Template name"
+			submitLabel="Create template"
+			failed="Couldn't create the template. Try again."
+			onSubmit={onMake}
+		/>
+	);
+}
+
+/**
+ * The New button on the Templates page and its dialog: asks for an empty
+ * Template's name and hands it, trimmed, to `onCreate`.
+ */
+export function NewTemplateDialog({
+	onCreate,
+}: {
+	onCreate: (name: string) => Promise<void>;
+}) {
+	return (
+		<NameDialog
+			trigger={
+				<Button>
+					<PlusIcon aria-hidden="true" />
+					New
+				</Button>
+			}
+			title="New template"
+			description="An empty template, with no columns or labels yet."
+			nameLabel="Name"
+			submitLabel="Create"
+			failed="Couldn't create the template. Try again."
+			onSubmit={onCreate}
+		/>
 	);
 }

@@ -30,7 +30,7 @@ describe("Label queries", () => {
 
 	/** The Board's Labels as "name (colour)", in order. */
 	const shown = async (boardId = garden, ownerId = ada) =>
-		(await listLabels(db, ownerId, boardId)).map(
+		(await listLabels(db, ownerId, { boardId: boardId })).map(
 			(l) => `${l.name} (${l.color})`,
 		);
 
@@ -43,44 +43,94 @@ describe("Label queries", () => {
 
 	describe("createLabel", () => {
 		it("adds a trimmed Label to the Board, listed by name", async () => {
-			await createLabel(db, ada, garden, { name: " Weeds ", color: "green" });
-			await createLabel(db, ada, garden, { name: "bugs", color: "red" });
+			await createLabel(
+				db,
+				ada,
+				{ boardId: garden },
+				{ name: " Weeds ", color: "green" },
+			);
+			await createLabel(
+				db,
+				ada,
+				{ boardId: garden },
+				{ name: "bugs", color: "red" },
+			);
 
 			expect(await shown()).toEqual(["bugs (red)", "Weeds (green)"]);
 		});
 
 		it("rejects blank names, long names, unknown colours and repeated names", async () => {
-			await createLabel(db, ada, garden, { name: "Weeds", color: "green" });
+			await createLabel(
+				db,
+				ada,
+				{ boardId: garden },
+				{ name: "Weeds", color: "green" },
+			);
 
 			await expect(
-				createLabel(db, ada, garden, { name: "  ", color: "green" }),
+				createLabel(
+					db,
+					ada,
+					{ boardId: garden },
+					{ name: "  ", color: "green" },
+				),
 			).rejects.toThrow("needs a name");
 			await expect(
-				createLabel(db, ada, garden, { name: "x".repeat(41), color: "green" }),
+				createLabel(
+					db,
+					ada,
+					{ boardId: garden },
+					{ name: "x".repeat(41), color: "green" },
+				),
 			).rejects.toThrow("at most 40");
 			await expect(
-				createLabel(db, ada, garden, {
-					name: "Rain",
-					color: "brown" as "green",
-				}),
+				createLabel(
+					db,
+					ada,
+					{ boardId: garden },
+					{
+						name: "Rain",
+						color: "brown" as "green",
+					},
+				),
 			).rejects.toThrow("isn't a Label colour");
 			await expect(
-				createLabel(db, ada, garden, { name: "WEEDS", color: "red" }),
+				createLabel(
+					db,
+					ada,
+					{ boardId: garden },
+					{ name: "WEEDS", color: "red" },
+				),
 			).rejects.toThrow("already has a label");
 			expect(await shown()).toEqual(["Weeds (green)"]);
 		});
 
 		it("lets two Boards use the same name", async () => {
 			const kitchen = (await createBoard(db, ada, { name: "Kitchen" })).id;
-			await createLabel(db, ada, garden, { name: "Urgent", color: "red" });
-			await createLabel(db, ada, kitchen, { name: "Urgent", color: "orange" });
+			await createLabel(
+				db,
+				ada,
+				{ boardId: garden },
+				{ name: "Urgent", color: "red" },
+			);
+			await createLabel(
+				db,
+				ada,
+				{ boardId: kitchen },
+				{ name: "Urgent", color: "orange" },
+			);
 
 			expect(await shown(kitchen)).toEqual(["Urgent (orange)"]);
 		});
 
 		it("does nothing on another User's Board", async () => {
 			expect(
-				await createLabel(db, bob, garden, { name: "Mine", color: "blue" }),
+				await createLabel(
+					db,
+					bob,
+					{ boardId: garden },
+					{ name: "Mine", color: "blue" },
+				),
 			).toBeUndefined();
 			expect(await shown()).toEqual([]);
 			expect(await shown(garden, bob)).toEqual([]);
@@ -127,7 +177,9 @@ describe("Label queries", () => {
 		let water: string;
 
 		beforeEach(async () => {
-			todo = (await addColumn(db, ada, garden, { name: "To do" }))?.id ?? "";
+			todo =
+				(await addColumn(db, ada, { boardId: garden }, { name: "To do" }))
+					?.id ?? "";
 			sow = (await addCard(db, ada, todo, { title: "Sow" }))?.id ?? "";
 			water = (await addCard(db, ada, todo, { title: "Water" }))?.id ?? "";
 		});
@@ -135,13 +187,16 @@ describe("Label queries", () => {
 		/** Each Card's Label names, as "Card: names". */
 		const carried = async (boardId = garden, ownerId = ada) => {
 			const names = new Map(
-				(await listLabels(db, ada, garden)).map((l) => [l.id, l.name]),
+				(await listLabels(db, ada, { boardId: garden })).map((l) => [
+					l.id,
+					l.name,
+				]),
 			);
 			const titles = new Map([
 				[sow, "Sow"],
 				[water, "Water"],
 			]);
-			return (await listCardLabels(db, ownerId, boardId))
+			return (await listCardLabels(db, ownerId, { boardId: boardId }))
 				.map((row) => `${titles.get(row.cardId)}: ${names.get(row.labelId)}`)
 				.sort();
 		};
@@ -168,12 +223,17 @@ describe("Label queries", () => {
 		it("rejects a Label from another Board", async () => {
 			const kitchen = (await createBoard(db, ada, { name: "Kitchen" })).id;
 			const elsewhere = (
-				await createLabel(db, ada, kitchen, { name: "Dishes", color: "blue" })
+				await createLabel(
+					db,
+					ada,
+					{ boardId: kitchen },
+					{ name: "Dishes", color: "blue" },
+				)
 			)?.id;
 
 			expect(await addCardLabel(db, ada, sow, elsewhere ?? "")).toBe(false);
-			expect(await listCardLabels(db, ada, garden)).toEqual([]);
-			expect(await listCardLabels(db, ada, kitchen)).toEqual([]);
+			expect(await listCardLabels(db, ada, { boardId: garden })).toEqual([]);
+			expect(await listCardLabels(db, ada, { boardId: kitchen })).toEqual([]);
 		});
 
 		it("doesn't let another User label, unlabel or read a Card", async () => {
@@ -182,7 +242,7 @@ describe("Label queries", () => {
 
 			expect(await addCardLabel(db, bob, water, weeds)).toBe(false);
 			expect(await removeCardLabel(db, bob, sow, weeds)).toBe(false);
-			expect(await listCardLabels(db, bob, garden)).toEqual([]);
+			expect(await listCardLabels(db, bob, { boardId: garden })).toEqual([]);
 			expect(await addCardLabel(db, ada, "nope", weeds)).toBe(false);
 			expect(await carried()).toEqual(["Sow: Weeds"]);
 		});
@@ -217,7 +277,12 @@ describe("Label queries", () => {
 		name: string,
 		color: Parameters<typeof createLabel>[3]["color"],
 	): Promise<string> {
-		const created = await createLabel(db, ada, garden, { name, color });
+		const created = await createLabel(
+			db,
+			ada,
+			{ boardId: garden },
+			{ name, color },
+		);
 		if (!created) throw new Error("no Label");
 		return created.id;
 	}

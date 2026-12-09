@@ -76,10 +76,36 @@ export const templateChoices = BUILTIN_TEMPLATES.map((template) => ({
 
 /** "5 columns · 3 labels", for lists and pickers. */
 export function describeContents(contents: TemplateContents): string {
+	return describeCounts(contents.columns.length, contents.labels.length);
+}
+
+/** "5 columns · 3 labels" for a Template with that many of each. */
+export function describeCounts(columns: number, labels: number): string {
 	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-	const labels = contents.labels.length;
 	return [
-		count(contents.columns.length, "column"),
+		count(columns, "column"),
 		labels ? count(labels, "label") : "no labels",
 	].join(" · ");
+}
+
+/**
+ * What the New dialog offers: the built-in Templates, then the User's own
+ * (`own`, newest first).
+ */
+export function allTemplateChoices(
+	own: ReadonlyArray<{
+		id: string;
+		name: string;
+		columnCount: number;
+		labelCount: number;
+	}>,
+) {
+	return [
+		...templateChoices,
+		...own.map((template) => ({
+			id: template.id,
+			name: template.name,
+			summary: describeCounts(template.columnCount, template.labelCount),
+		})),
+	];
 }

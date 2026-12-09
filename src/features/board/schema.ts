@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
 	bigint,
+	check,
 	index,
 	pgTable,
 	text,
@@ -8,8 +10,9 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
-// Relative `.ts` import so Node can load this file directly (the seed script).
+// Relative `.ts` imports so Node can load this file directly (the seed script).
 import { user } from "../auth/schema.ts";
+import { template } from "../templates/schema.ts";
 
 /** A named surface owned by one User that holds Columns, and their Cards (GLOSSARY.md). */
 export const board = pgTable(
@@ -47,22 +50,26 @@ export type Board = typeof board.$inferSelect;
 export type NewBoard = typeof board.$inferInsert;
 
 /**
- * An ordered stage on a Board (GLOSSARY.md). Called `board_column` in the
- * database because `column` is an SQL keyword. Deleting the Board deletes
+ * An ordered stage on a Board or a Template (GLOSSARY.md): exactly one of
+ * `boardId` and `templateId` is set. Called `board_column` in the database
+ * because `column` is an SQL keyword. Deleting the Board or Template deletes
  * its Columns.
  */
 export const boardColumn = pgTable(
 	"board_column",
 	{
 		id: uuid("id").primaryKey().defaultRandom(),
-		boardId: uuid("board_id")
-			.notNull()
-			.references(() => board.id, { onDelete: "cascade" }),
+		boardId: uuid("board_id").references(() => board.id, {
+			onDelete: "cascade",
+		}),
+		templateId: uuid("template_id").references(() => template.id, {
+			onDelete: "cascade",
+		}),
 		name: text("name").notNull(),
 		/**
 		 * A fractional key from `keyBetween` (position.ts): the Board's Columns
 		 * sort by it byte by byte, so a move rewrites only the moved Column.
-		 * Unique per Board, so two writes that pick the same key fail instead
+		 * Unique per Board or Template, so two writes that pick the same key fail instead
 		 * of leaving an order the database can't tell apart.
 		 */
 		position: text("position").notNull(),
@@ -76,6 +83,14 @@ export const boardColumn = pgTable(
 	},
 	(t) => [
 		unique("board_column_board_id_position_key").on(t.boardId, t.position),
+		unique("board_column_template_id_position_key").on(
+			t.templateId,
+			t.position,
+		),
+		check(
+			"board_column_board_or_template_check",
+			sql`num_nonnulls(${t.boardId}, ${t.templateId}) = 1`,
+		),
 	],
 );
 

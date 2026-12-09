@@ -131,7 +131,7 @@ describe("Column queries", () => {
 	let garden: string;
 
 	const names = async (boardId = garden, ownerId = ada) =>
-		(await listColumns(db, ownerId, boardId)).map((c) => c.name);
+		(await listColumns(db, ownerId, { boardId: boardId })).map((c) => c.name);
 
 	beforeEach(async () => {
 		db = await openMemoryDb();
@@ -141,13 +141,18 @@ describe("Column queries", () => {
 	});
 
 	it("a new Board has no Columns", async () => {
-		expect(await listColumns(db, ada, garden)).toEqual([]);
+		expect(await listColumns(db, ada, { boardId: garden })).toEqual([]);
 	});
 
 	it("adds Columns at the end, in the order they were added", async () => {
-		const todo = await addColumn(db, ada, garden, { name: "To do" });
-		await addColumn(db, ada, garden, { name: "Doing" });
-		await addColumn(db, ada, garden, { name: "Done" });
+		const todo = await addColumn(
+			db,
+			ada,
+			{ boardId: garden },
+			{ name: "To do" },
+		);
+		await addColumn(db, ada, { boardId: garden }, { name: "Doing" });
+		await addColumn(db, ada, { boardId: garden }, { name: "Done" });
 
 		expect(todo).toMatchObject({ name: "To do", boardId: garden });
 		expect(await names()).toEqual(["To do", "Doing", "Done"]);
@@ -157,33 +162,40 @@ describe("Column queries", () => {
 		// Both read the same last position before either writes: the second
 		// write meets the unique position and must try again, not fail.
 		await Promise.all([
-			addColumn(db, ada, garden, { name: "One" }),
-			addColumn(db, ada, garden, { name: "Two" }),
-			addColumn(db, ada, garden, { name: "Three" }),
+			addColumn(db, ada, { boardId: garden }, { name: "One" }),
+			addColumn(db, ada, { boardId: garden }, { name: "Two" }),
+			addColumn(db, ada, { boardId: garden }, { name: "Three" }),
 		]);
 
 		expect((await names()).sort()).toEqual(["One", "Three", "Two"]);
 	});
 
 	it("trims a Column's name and refuses a blank or too long one", async () => {
-		await addColumn(db, ada, garden, { name: "  To do " });
+		await addColumn(db, ada, { boardId: garden }, { name: "  To do " });
 
-		await expect(addColumn(db, ada, garden, { name: " " })).rejects.toThrow(
-			"A Column needs a name",
-		);
 		await expect(
-			addColumn(db, ada, garden, { name: "x".repeat(41) }),
+			addColumn(db, ada, { boardId: garden }, { name: " " }),
+		).rejects.toThrow("A Column needs a name");
+		await expect(
+			addColumn(db, ada, { boardId: garden }, { name: "x".repeat(41) }),
 		).rejects.toThrow("A Column name is at most 40 characters");
 		expect(await names()).toEqual(["To do"]);
 	});
 
 	it("never adds to, lists or changes another User's Columns", async () => {
-		const todo = await addColumn(db, ada, garden, { name: "To do" });
-		await addColumn(db, ada, garden, { name: "Done" });
+		const todo = await addColumn(
+			db,
+			ada,
+			{ boardId: garden },
+			{ name: "To do" },
+		);
+		await addColumn(db, ada, { boardId: garden }, { name: "Done" });
 		if (!todo) throw new Error("no Column");
 
-		expect(await listColumns(db, bob, garden)).toEqual([]);
-		expect(await addColumn(db, bob, garden, { name: "Bob's" })).toBeUndefined();
+		expect(await listColumns(db, bob, { boardId: garden })).toEqual([]);
+		expect(
+			await addColumn(db, bob, { boardId: garden }, { name: "Bob's" }),
+		).toBeUndefined();
 		expect(
 			await renameColumn(db, bob, todo.id, { name: "Bob's" }),
 		).toBeUndefined();
@@ -196,15 +208,22 @@ describe("Column queries", () => {
 	it("finds no Column, or Board, for ids that don't exist", async () => {
 		const missing = "00000000-0000-4000-8000-00000000abcd";
 
-		expect(await listColumns(db, ada, "not-a-uuid")).toEqual([]);
-		expect(await addColumn(db, ada, missing, { name: "x" })).toBeUndefined();
+		expect(await listColumns(db, ada, { boardId: "not-a-uuid" })).toEqual([]);
+		expect(
+			await addColumn(db, ada, { boardId: missing }, { name: "x" }),
+		).toBeUndefined();
 		expect(await renameColumn(db, ada, missing, { name: "x" })).toBeUndefined();
 		expect(await moveColumn(db, ada, "not-a-uuid", 0)).toBeUndefined();
 		expect(await deleteColumn(db, ada, missing)).toBe(false);
 	});
 
 	it("renames a Column, with the same name rules", async () => {
-		const todo = await addColumn(db, ada, garden, { name: "To do" });
+		const todo = await addColumn(
+			db,
+			ada,
+			{ boardId: garden },
+			{ name: "To do" },
+		);
 		if (!todo) throw new Error("no Column");
 
 		const renamed = await renameColumn(db, ada, todo.id, { name: " Backlog " });
@@ -217,9 +236,14 @@ describe("Column queries", () => {
 	});
 
 	it("deletes a Column and keeps the others in order", async () => {
-		await addColumn(db, ada, garden, { name: "To do" });
-		const doing = await addColumn(db, ada, garden, { name: "Doing" });
-		await addColumn(db, ada, garden, { name: "Done" });
+		await addColumn(db, ada, { boardId: garden }, { name: "To do" });
+		const doing = await addColumn(
+			db,
+			ada,
+			{ boardId: garden },
+			{ name: "Doing" },
+		);
+		await addColumn(db, ada, { boardId: garden }, { name: "Done" });
 		if (!doing) throw new Error("no Column");
 
 		expect(await deleteColumn(db, ada, doing.id)).toBe(true);
@@ -233,7 +257,7 @@ describe("Column queries", () => {
 
 		beforeEach(async () => {
 			for (const name of ["A", "B", "C", "D"]) {
-				const column = await addColumn(db, ada, garden, { name });
+				const column = await addColumn(db, ada, { boardId: garden }, { name });
 				if (!column) throw new Error("no Column");
 				ids[name] = column.id;
 			}
@@ -262,11 +286,11 @@ describe("Column queries", () => {
 		});
 
 		it("rewrites only the moved Column", async () => {
-			const before = await listColumns(db, ada, garden);
+			const before = await listColumns(db, ada, { boardId: garden });
 
 			const moved = await move("D", 1);
 
-			const after = await listColumns(db, ada, garden);
+			const after = await listColumns(db, ada, { boardId: garden });
 			expect(after.map((c) => c.name)).toEqual(["A", "D", "B", "C"]);
 			expect(after.filter((c) => c.name !== "D")).toEqual(
 				before.filter((c) => c.name !== "D"),
@@ -294,7 +318,7 @@ describe("Column queries", () => {
 
 		it("adds after the last Column, however the Columns were moved", async () => {
 			await move("D", 0);
-			await addColumn(db, ada, garden, { name: "E" });
+			await addColumn(db, ada, { boardId: garden }, { name: "E" });
 
 			expect(await names()).toEqual(["D", "A", "B", "C", "E"]);
 		});
@@ -329,8 +353,8 @@ describe("Board rename and delete", () => {
 	it("deletes the User's Board with its Columns", async () => {
 		const garden = await createBoard(db, ada, { name: "Garden" });
 		const kept = await createBoard(db, ada, { name: "Kept" });
-		await addColumn(db, ada, garden.id, { name: "To do" });
-		await addColumn(db, ada, kept.id, { name: "Kept column" });
+		await addColumn(db, ada, { boardId: garden.id }, { name: "To do" });
+		await addColumn(db, ada, { boardId: kept.id }, { name: "Kept column" });
 
 		expect(await deleteBoard(db, ada, garden.id)).toBe(true);
 

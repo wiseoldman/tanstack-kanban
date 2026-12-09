@@ -1,0 +1,330 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { signIn } from "./helpers/auth";
+
+// A User's own Templates (#117): New on /templates, editing one in the board
+// view, Make template from a Board, Use template, the New dialog's picker,
+// and deleting. Runs at both viewports; each test signs in as its own new
+// User.
+
+const TEMPLATE_URL = /\/templates\/[0-9a-f-]{36}$/;
+const BOARD_URL = /\/boards\/[0-9a-f-]{36}$/;
+
+/** Clicks `button` until `opened` shows: a click before hydration is lost. */
+async function clickUntil(button: Locator, opened: Locator) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** The Column names on the page, left to right. */
+const columnNames = (page: Page) =>
+	page
+		.getByRole("list", { name: "Columns" })
+		.getByRole("heading", { level: 2 });
+
+/** The Card buttons in `column`, top to bottom. */
+const cardsIn = (page: Page, column: string) =>
+	page
+		.getByRole("list", { name: `Cards in ${column}`, exact: true })
+		.getByRole("button");
+
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/** The User's own Templates on /templates. */
+const ownTemplates = (page: Page) =>
+	page.getByRole("list", { name: "Your templates" });
+
+/** Fills in and submits a one-name dialog opened by `button`. */
+async function nameIt(
+	page: Page,
+	button: string,
+	dialogName: string,
+	name: string,
+	submit: string,
+) {
+	const dialog = page.getByRole("dialog", { name: dialogName });
+	await clickUntil(
+		page.getByRole("button", { name: button, exact: true }),
+		dialog,
+	);
+	await dialog.getByRole("textbox").fill(name);
+	await dialog.getByRole("button", { name: submit, exact: true }).click();
+	await expect(dialog).toBeHidden();
+}
+
+async function addColumn(page: Page, name: string) {
+	const dialog = page.getByRole("dialog", { name: "Add column" });
+	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
+	await dialog.getByLabel("Name").fill(name);
+	await dialog.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(columnNames(page).last()).toHaveText(name);
+}
+
+async function addCard(page: Page, column: string, title: string) {
+	const dialog = page.getByRole("dialog", { name: "New card" });
+	await clickUntil(
+		page
+			.getByRole("listitem", { name: column, exact: true })
+			.getByRole("button", { name: "Add card" }),
+		dialog,
+	);
+	const titleBox = dialog.getByRole("textbox", { name: "Title" });
+	await titleBox.fill(title);
+	await titleBox.press("Enter");
+	await expect(dialog).toBeHidden();
+	await expect(cardsIn(page, column).last()).toHaveText(title);
+}
+
+async function addLabel(page: Page, name: string) {
+	const sheet = page.getByRole("dialog", { name: "Labels" });
+	await clickUntil(
+		page.getByRole("button", { name: "Labels", exact: true }),
+		sheet,
+	);
+	await sheet.getByRole("textbox", { name: "New label" }).fill(name);
+	await sheet.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(
+		sheet.getByRole("listitem", { name, exact: true }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+}
+
+/** Puts the Label on the Card through the Card dialog's picker. */
+async function labelCard(page: Page, title: string, label: string) {
+	await page.getByRole("button", { name: title }).click();
+	const dialog = page.getByRole("dialog", { name: title });
+	await dialog.getByRole("button", { name: "Labels" }).click();
+	await page.getByRole("option", { name: label }).click();
+	await expect(dialog).toContainText(label);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("listbox")).toBeHidden();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+}
+
+/** Presses an arrow key during a keyboard drag, once the page has painted. */
+async function arrow(page: Page, key: "ArrowLeft" | "ArrowRight") {
+	await page.evaluate(
+		() =>
+			new Promise((painted) =>
+				requestAnimationFrame(() => requestAnimationFrame(painted)),
+			),
+	);
+	await page.keyboard.press(key);
+}
+
+/** Creates an empty Template from New on /templates; it opens. */
+async function newTemplate(page: Page, name: string) {
+	await nameIt(page, "New", "New template", name, "Create");
+	await expect(page).toHaveURL(TEMPLATE_URL);
+	await expect(heading(page)).toHaveText(name);
+}
+
+test("New makes an empty Template, which edits like a Board and makes Boards", async ({
+	page,
+	isMobile,
+}) => {
+	await signIn(page, { path: "/templates" });
+	await expect(page.getByText("None yet.", { exact: false })).toBeVisible();
+
+	await newTemplate(page, "Sprint");
+	await expect(page).toHaveTitle("Sprint · Templates · TanStack Kanban");
+	await expect(page.getByText("No columns yet.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Make template" })).toHaveCount(
+		0,
+	);
+
+	await addColumn(page, "To do");
+	await addColumn(page, "Done");
+	await addCard(page, "To do", "Plan");
+	await addLabel(page, "Bug");
+	await labelCard(page, "Plan", "Bug");
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug"]);
+
+	if (!isMobile) {
+		// Columns drag like a Board's: Space, arrow, Space.
+		await page.getByRole("button", { name: "Move column Done" }).focus();
+		await page.keyboard.press("Space");
+		await expect(
+			page.getByText("Column Done is over position 2 of 2.", { exact: true }),
+		).toBeAttached();
+		await arrow(page, "ArrowLeft");
+		await expect(
+			page.getByText("Column Done is over position 1 of 2.", { exact: true }),
+		).toBeAttached();
+		await page.keyboard.press("Space");
+		await expect(columnNames(page)).toHaveText(["Done", "To do"]);
+	}
+
+	await page.getByRole("button", { name: "Sprint", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Template name" });
+	await nameBox.fill("Weekly");
+	await nameBox.press("Enter");
+	await expect(heading(page)).toHaveText("Weekly");
+
+	await page.reload();
+	await expect(heading(page)).toHaveText("Weekly");
+	const columns = isMobile ? ["To do", "Done"] : ["Done", "To do"];
+	await expect(columnNames(page)).toHaveText(columns);
+
+	await page.goto("/templates");
+	await expect(ownTemplates(page).getByRole("link")).toHaveText([
+		/Weekly\s*2 columns · 1 label/,
+	]);
+	await ownTemplates(page)
+		.getByRole("link", { name: /Weekly/ })
+		.click();
+	await expect(page).toHaveURL(TEMPLATE_URL);
+
+	await nameIt(
+		page,
+		"Use template",
+		"New board from Weekly",
+		"Week 1",
+		"Create board",
+	);
+	await expect(page).toHaveURL(BOARD_URL);
+	await expect(heading(page)).toHaveText("Week 1");
+	await expect(columnNames(page)).toHaveText(columns);
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug"]);
+});
+
+test("Make template copies a Board into a new Template that the New dialog offers", async ({
+	page,
+}) => {
+	await signIn(page);
+	const newBoard = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), newBoard);
+	await newBoard.getByLabel("Name").fill("App");
+	await newBoard.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name: "App" }).click();
+	await expect(page).toHaveURL(BOARD_URL);
+	await addColumn(page, "Doing");
+	await addCard(page, "Doing", "Login");
+	await addLabel(page, "Bug");
+	await labelCard(page, "Login", "Bug");
+
+	await nameIt(
+		page,
+		"Make template",
+		"New template from App",
+		"Flow",
+		"Create template",
+	);
+	await expect(page).toHaveURL(TEMPLATE_URL);
+	await expect(heading(page)).toHaveText("Flow");
+	await expect(columnNames(page)).toHaveText(["Doing"]);
+	await expect(cardsIn(page, "Doing")).toHaveText(["LoginBug"]);
+
+	// The New dialog lists own Templates after the built-in ones.
+	await page.goto("/");
+	await clickUntil(page.getByRole("button", { name: "New" }), newBoard);
+	await newBoard.getByRole("switch", { name: "Use template" }).click();
+	await expect(newBoard.getByRole("radio")).toHaveCount(3);
+	await expect(
+		newBoard.locator("label").filter({ has: page.getByRole("radio") }),
+	).toHaveText([/Basic/, /Software Development/, /Flow\s*1 column · 1 label/]);
+	await newBoard.getByRole("radio", { name: /Flow/ }).check();
+	await newBoard.getByLabel("Name").fill("App 2");
+	await newBoard.getByRole("button", { name: "Create" }).click();
+	await expect(newBoard).toBeHidden();
+	await page.getByRole("main").getByRole("link", { name: "App 2" }).click();
+	await expect(columnNames(page)).toHaveText(["Doing"]);
+	await expect(cardsIn(page, "Doing")).toHaveText(["LoginBug"]);
+});
+
+test("deletes a Template after confirming, leaving Boards made from it", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/templates" });
+	await newTemplate(page, "Temp");
+	await addColumn(page, "Only");
+	await nameIt(
+		page,
+		"Use template",
+		"New board from Temp",
+		"Kept",
+		"Create board",
+	);
+	await expect(page).toHaveURL(BOARD_URL);
+	const board = page.url();
+
+	await page.goto("/templates");
+	await ownTemplates(page).getByRole("link", { name: /Temp/ }).click();
+	await expect(heading(page)).toHaveText("Temp");
+	const confirm = page.getByRole("alertdialog", {
+		name: "Delete this template?",
+	});
+	await clickUntil(
+		page.getByRole("button", { name: "Delete template" }),
+		confirm,
+	);
+	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await expect(heading(page)).toHaveText("Temp");
+
+	await clickUntil(
+		page.getByRole("button", { name: "Delete template" }),
+		confirm,
+	);
+	await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect(page).toHaveURL("/templates");
+	await expect(page.getByText("None yet.", { exact: false })).toBeVisible();
+
+	await page.goto(board);
+	await expect(heading(page)).toHaveText("Kept");
+	await expect(columnNames(page)).toHaveText(["Only"]);
+});
+
+test("on a phone, Board and Template headers keep the name and every button on-screen", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "phone layout only");
+	const width = page.viewportSize()?.width ?? 0;
+
+	/** The page's name shows, and each named button fits the screen. */
+	async function fits(name: string, buttons: string[]) {
+		await expect(heading(page)).toBeVisible();
+		await expect(heading(page)).toContainText(name);
+		for (const label of buttons) {
+			const box = await page
+				.getByRole("button", { name: label, exact: true })
+				.boundingBox();
+			if (!box) throw new Error(`${label} not on screen`);
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+		}
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth > window.innerWidth,
+			),
+		).toBe(false);
+	}
+
+	await signIn(page, { path: "/templates" });
+	await newTemplate(page, "Sprint");
+	await fits("Sprint", ["Add column", "Use template", "Delete template"]);
+
+	await nameIt(
+		page,
+		"Use template",
+		"New board from Sprint",
+		"Board",
+		"Create board",
+	);
+	await expect(page).toHaveURL(BOARD_URL);
+	await fits("Board", ["Add column", "Make template", "Delete board"]);
+});
+
+test("an unknown Template is not found", async ({ page }) => {
+	await signIn(page, {
+		path: "/templates/00000000-0000-4000-8000-000000000000",
+	});
+	await expect(
+		page.getByRole("heading", { name: "Template not found" }),
+	).toBeVisible();
+});

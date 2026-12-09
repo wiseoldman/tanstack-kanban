@@ -1,10 +1,17 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, like the
 // Board queries it builds on.
 import type { Db } from "../../db.ts";
-import { findBoard, isUuid } from "../board/queries.ts";
-import { board, boardColumn } from "../board/schema.ts";
+import {
+	type Holder,
+	heldBy,
+	holderOf,
+	isUuid,
+	ownedBy,
+	ownsHolder,
+} from "../board/holder.ts";
+import { boardColumn } from "../board/schema.ts";
 import { card } from "../cards/schema.ts";
 import {
 	isLabelColor,
@@ -14,42 +21,45 @@ import {
 import { cardLabel, type Label, label } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only Labels on that
-// User's Boards: another User's Label behaves exactly like a missing one.
+// User's Boards and Templates: another User's Label behaves exactly like a missing one.
 // Like the Board queries, none uses a transaction.
 
-/** The Board's Labels by name: [] when the Board is missing or not the User's. */
+/**
+ * The Labels of a Board or Template by name: [] when it is missing or not
+ * the User's.
+ */
 export async function listLabels(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 ): Promise<Label[]> {
-	if (!(await findBoard(db, ownerId, boardId))) return [];
+	if (!(await ownsHolder(db, ownerId, holder))) return [];
 	return db
 		.select()
 		.from(label)
-		.where(eq(label.boardId, boardId))
+		.where(heldBy(label, holder))
 		.orderBy(...labelOrder);
 }
 
 /**
- * A new Label on the User's Board, or undefined when the Board is missing or
- * not theirs. Names are trimmed; blank ones, ones over
- * LABEL_NAME_MAX_LENGTH, ones the Board already has (in any case) and
- * colours outside LABEL_COLORS throw.
+ * A new Label on the User's Board or Template, or undefined when it is
+ * missing or not theirs. Names are trimmed; blank ones, ones over
+ * LABEL_NAME_MAX_LENGTH, ones it already has (in any case) and colours
+ * outside LABEL_COLORS throw.
  */
 export async function createLabel(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 	values: { name: string; color: LabelColor },
 ): Promise<Label | undefined> {
 	const name = labelName(values.name);
 	const color = labelColor(values.color);
-	if (!(await findBoard(db, ownerId, boardId))) return undefined;
-	await assertNameFree(db, boardId, name);
+	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
+	await assertNameFree(db, holder, name);
 	const [created] = await db
 		.insert(label)
-		.values({ boardId, name, color })
+		.values({ ...holder, name, color })
 		.returning();
 	return created;
 }
@@ -72,7 +82,7 @@ export async function updateLabel(
 	if (!found) return undefined;
 	if (Object.keys(changes).length === 0) return found;
 	if (changes.name !== undefined) {
-		await assertNameFree(db, found.boardId, changes.name, found.id);
+		await assertNameFree(db, holderOf(found), changes.name, found.id);
 	}
 	const [updated] = await db
 		.update(label)
@@ -94,38 +104,33 @@ export async function deleteLabel(
 	if (!isUuid(labelId)) return false;
 	const deleted = await db
 		.delete(label)
-		.where(
-			and(
-				eq(label.id, labelId),
-				inArray(label.boardId, ownedBoardIds(ownerId)),
-			),
-		)
+		.where(and(eq(label.id, labelId), ownedBy(label, ownerId)))
 		.returning({ id: label.id });
 	return deleted.length > 0;
 }
 
 /**
- * Which of the Board's Cards carry which of its Labels: [] when the Board is
- * missing or not the User's.
+ * Which of the Cards of a Board or Template carry which of its Labels: []
+ * when it is missing or not the User's.
  */
 export async function listCardLabels(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 ): Promise<Array<{ cardId: string; labelId: string }>> {
-	if (!(await findBoard(db, ownerId, boardId))) return [];
+	if (!(await ownsHolder(db, ownerId, holder))) return [];
 	return db
 		.select({ cardId: cardLabel.cardId, labelId: cardLabel.labelId })
 		.from(cardLabel)
 		.innerJoin(label, eq(cardLabel.labelId, label.id))
-		.where(eq(label.boardId, boardId))
+		.where(heldBy(label, holder))
 		.orderBy(...labelOrder, cardLabel.cardId);
 }
 
 /**
  * Puts the Label on the Card, and says whether it is there now. False when
  * either is missing or not the User's, or the Label belongs to another Board
- * than the Card's.
+ * or Template than the Card's.
  */
 export async function addCardLabel(
 	db: Db,
@@ -156,12 +161,12 @@ export async function removeCardLabel(
 }
 
 /**
- * True when every one of these Labels is on the Board (with none, true). The
- * caller checks that the Board is the User's.
+ * True when every one of these Labels is on the Board or Template (with
+ * none, true). The caller checks that it is the User's.
  */
-export async function allOnBoard(
+export async function allLabelsOn(
 	db: Db,
-	boardId: string,
+	holder: Holder,
 	labelIds: ReadonlyArray<string>,
 ): Promise<boolean> {
 	const unique = [...new Set(labelIds)];
@@ -170,7 +175,7 @@ export async function allOnBoard(
 	const found = await db
 		.select({ id: label.id })
 		.from(label)
-		.where(and(eq(label.boardId, boardId), inArray(label.id, unique)));
+		.where(and(heldBy(label, holder), inArray(label.id, unique)));
 	return found.length === unique.length;
 }
 
@@ -184,16 +189,14 @@ async function findLabel(
 	const [found] = await db
 		.select()
 		.from(label)
-		.where(
-			and(
-				eq(label.id, labelId),
-				inArray(label.boardId, ownedBoardIds(ownerId)),
-			),
-		);
+		.where(and(eq(label.id, labelId), ownedBy(label, ownerId)));
 	return found;
 }
 
-/** True when the Card and the Label are both on the same one of the User's Boards. */
+/**
+ * True when the Card and the Label are both on the same one of the User's
+ * Boards or Templates.
+ */
 async function sameBoard(
 	db: Db,
 	ownerId: string,
@@ -205,28 +208,32 @@ async function sameBoard(
 		.select({ id: card.id })
 		.from(card)
 		.innerJoin(boardColumn, eq(card.columnId, boardColumn.id))
-		.innerJoin(label, eq(label.boardId, boardColumn.boardId))
+		.innerJoin(
+			label,
+			or(
+				eq(label.boardId, boardColumn.boardId),
+				eq(label.templateId, boardColumn.templateId),
+			),
+		)
 		.where(
 			and(
 				eq(card.id, cardId),
 				eq(label.id, labelId),
-				inArray(boardColumn.boardId, ownedBoardIds(ownerId)),
+				ownedBy(boardColumn, ownerId),
 			),
 		);
 	return found !== undefined;
 }
 
-/** The User's Boards' ids. */
-function ownedBoardIds(ownerId: string) {
-	return sql`(select ${board.id} from ${board} where ${board.ownerId} = ${ownerId})`;
-}
-
 const labelOrder = [sql`lower(${label.name}) collate "C"`, asc(label.id)];
 
-/** Throws when the Board has a Label with this name, whatever its case. */
+/**
+ * Throws when the Board or Template has a Label with this name, whatever its
+ * case.
+ */
 async function assertNameFree(
 	db: Db,
-	boardId: string,
+	holder: Holder,
 	name: string,
 	exceptId?: string,
 ): Promise<void> {
@@ -234,13 +241,11 @@ async function assertNameFree(
 		.select({ id: label.id })
 		.from(label)
 		.where(
-			and(
-				eq(label.boardId, boardId),
-				sql`lower(${label.name}) = lower(${name})`,
-			),
+			and(heldBy(label, holder), sql`lower(${label.name}) = lower(${name})`),
 		);
 	if (taken && taken.id !== exceptId) {
-		throw new Error(`This board already has a label named “${name}”`);
+		const where = "boardId" in holder ? "board" : "template";
+		throw new Error(`This ${where} already has a label named “${name}”`);
 	}
 }
 
