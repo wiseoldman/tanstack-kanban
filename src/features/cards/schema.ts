@@ -1,0 +1,38 @@
+import { pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
+// Relative `.ts` import so Node can load this file directly (the seed script).
+import { boardColumn } from "../board/schema.ts";
+
+/**
+ * A single piece of work, in exactly one Column at a position (GLOSSARY.md).
+ * Deleting the Column, or its Board, deletes its Cards.
+ */
+export const card = pgTable(
+	"card",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		columnId: uuid("column_id")
+			.notNull()
+			.references(() => boardColumn.id, { onDelete: "cascade" }),
+		title: text("title").notNull(),
+		/** Plain text; "" when there is none. */
+		description: text("description").notNull().default(""),
+		/**
+		 * A fractional key from `keyBetween` (board/position.ts): the Column's
+		 * Cards sort by it byte by byte, so a move rewrites only the moved Card.
+		 * Unique per Column, so two writes that pick the same key fail instead
+		 * of leaving an order the database can't tell apart.
+		 */
+		position: text("position").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+	},
+	(t) => [unique("card_column_id_position_key").on(t.columnId, t.position)],
+);
+
+export type Card = typeof card.$inferSelect;

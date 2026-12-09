@@ -1,0 +1,99 @@
+import { useDndContext } from "@dnd-kit/core";
+import {
+	SortableContext,
+	useSortable,
+	verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+import { cn } from "#/lib/utils";
+
+import type { Card } from "./schema";
+
+export type CardView = Pick<Card, "id" | "columnId" | "title">;
+
+/** What a drag carries, so the board can tell a Card from a Column. */
+export interface CardDragData {
+	type: "card";
+	columnId: string;
+}
+
+/**
+ * One Column's Cards, top to bottom, each a button that opens the Card and
+ * drags it. Must sit inside the board's DndContext (board/ColumnList.tsx),
+ * which does the moving.
+ */
+export function CardList({
+	columnName,
+	cards,
+	onOpen,
+}: {
+	columnName: string;
+	cards: ReadonlyArray<CardView>;
+	onOpen: (cardId: string) => void;
+}) {
+	return (
+		<SortableContext
+			items={cards.map((card) => card.id)}
+			strategy={verticalListSortingStrategy}
+		>
+			<ol
+				aria-label={`Cards in ${columnName}`}
+				className="flex min-h-2 flex-col gap-2 px-2"
+			>
+				{cards.map((card) => (
+					<CardItem key={card.id} card={card} onOpen={() => onOpen(card.id)} />
+				))}
+			</ol>
+		</SortableContext>
+	);
+}
+
+function CardItem({ card, onOpen }: { card: CardView; onOpen: () => void }) {
+	// While a Column is dragged, Cards are not places to drop it.
+	const columnDragged = useDndContext().active?.data.current?.type === "column";
+	const data: CardDragData = { type: "card", columnId: card.columnId };
+	const {
+		attributes,
+		listeners,
+		setNodeRef,
+		transform,
+		transition,
+		isDragging,
+	} = useSortable({
+		id: card.id,
+		data,
+		disabled: { droppable: columnDragged },
+	});
+
+	return (
+		<li
+			ref={setNodeRef}
+			style={{ transform: CSS.Translate.toString(transform), transition }}
+			className="list-none"
+		>
+			<button
+				type="button"
+				onClick={onOpen}
+				className={cn(
+					"w-full cursor-pointer touch-manipulation rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+					"break-words",
+					isDragging && "opacity-40",
+				)}
+				{...attributes}
+				{...listeners}
+			>
+				{card.title}
+			</button>
+		</li>
+	);
+}
+
+/** How a dragged Card looks under the pointer. */
+export function CardPreview({ card }: { card: CardView }) {
+	return (
+		<div className="w-60 cursor-grabbing rounded-md border bg-card px-3 py-2 text-sm shadow-lg md:w-68">
+			{card.title}
+		</div>
+	);
+}
