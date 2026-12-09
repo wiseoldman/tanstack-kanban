@@ -1,0 +1,3 @@
+# The owner is the only code owner. With "Require review from Code Owners"
+# on in the `main` ruleset, an approval from claude[bot] alone can't satisfy it.
+* @wiseoldman
