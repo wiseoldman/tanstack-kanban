@@ -1,0 +1,95 @@
+name: Claude mention
+
+# Mentioning @claude in an issue, a PR, a PR review or a review comment gets
+# a reply from Claude, on the owner's subscription (CLAUDE_CODE_OAUTH_TOKEN).
+# On a PR it can also push commits to the PR's branch. Usage and the checks
+# behind it: docs/agents/claude-mention.md.
+#
+# These events run the workflow file on the default branch, so a change to
+# this file takes effect only once it is merged to main.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened]
+
+# Nothing by default; the job below asks for what it needs.
+permissions: {}
+
+jobs:
+  claude:
+    name: claude
+    # Two gates keep a stranger's @claude from running Claude on this public
+    # repo. This `if:` skips the job unless the author is the owner or a
+    # collaborator, so no runner starts and no secret is read. The action
+    # then checks that the actor has write access, which also turns away
+    # read-only collaborators. Bots never pass: allowed_bots is left empty.
+    # Each event carries the text and its author in a different field. They
+    # are tried comment first: a comment event also carries its issue, and
+    # it is the comment's author who must pass, not the issue's.
+    if: >-
+      contains(fromJSON('["OWNER", "COLLABORATOR"]'),
+        github.event.comment.author_association ||
+        github.event.review.author_association ||
+        github.event.issue.author_association) &&
+      (
+        contains(github.event.comment.body || github.event.review.body, '@claude') ||
+        (github.event_name == 'issues' &&
+          (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One run per issue or PR at a time, in the order they were asked, and a
+    # running reply is never cancelled: `queue: max` keeps every waiting run
+    # instead of replacing the pending one, so no mention is dropped.
+    concurrency:
+      group: claude-mention-${{ github.event.issue.number || github.event.pull_request.number }}
+      queue: max
+    # This is GitHub's own token, which only checkout uses. The action asks
+    # the Claude GitHub App for its own token (contents, issues and pull
+    # requests: write) and replies and pushes with that.
+    permissions:
+      # Check out the repo.
+      contents: read
+      # Exchange an OIDC token for the Claude GitHub App's token.
+      id-token: write
+      # Read CI results on PRs.
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Keep GitHub's token out of .git/config, where Claude's shell
+          # could read it. The action sets up git with the App's token.
+          persist-credentials: false
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # The only secret this job sees. No github_token is passed, so the
+          # action uses the Claude GitHub App's token, and its pushes trigger
+          # CI on the PR.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          additional_permissions: |
+            actions: read
+          # The main ruleset is the hard boundary for main: no direct push,
+          # no force push, and a PR needs an approving review. These deny
+          # rules keep Claude from merging (directly, or by approving a PR
+          # and merging through the API) and from force-pushing PR branches.
+          # They are a guard, not a boundary: see the doc.
+          claude_args: >-
+            --disallowedTools
+            "Bash(gh pr merge *)"
+            "Bash(gh pr review *)"
+            "Bash(gh api *)"
+            "Bash(git push *--force*)"
+            "Bash(git push *-f*)"
+            "Bash(git push *+*)"
+            "Bash(git push *--mirror*)"
+            "Bash(git push *--delete*)"
+            "Bash(git push *main*)"
+            --append-system-prompt
+            "Follow CLAUDE.md like any other agent in this repo. Never merge, approve or request changes on a pull request, never push to main, and never force-push."
