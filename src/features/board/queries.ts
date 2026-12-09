@@ -125,21 +125,23 @@ export async function addColumn(
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
 	if (!(await findBoard(db, ownerId, boardId))) return undefined;
-	const [last] = await db
-		.select({ position: boardColumn.position })
-		.from(boardColumn)
-		.where(eq(boardColumn.boardId, boardId))
-		.orderBy(sql`${boardColumn.position} collate "C" desc`)
-		.limit(1);
-	const [created] = await db
-		.insert(boardColumn)
-		.values({
-			boardId,
-			name,
-			position: keyBetween(last?.position ?? null, null),
-		})
-		.returning();
-	return created;
+	return retryOnTakenPosition(async () => {
+		const [last] = await db
+			.select({ position: boardColumn.position })
+			.from(boardColumn)
+			.where(eq(boardColumn.boardId, boardId))
+			.orderBy(sql`${boardColumn.position} collate "C" desc`)
+			.limit(1);
+		const [created] = await db
+			.insert(boardColumn)
+			.values({
+				boardId,
+				name,
+				position: keyBetween(last?.position ?? null, null),
+			})
+			.returning();
+		return created;
+	});
 }
 
 /**
@@ -191,32 +193,63 @@ export async function moveColumn(
 	toIndex: number,
 ): Promise<Column | undefined> {
 	if (!UUID.test(columnId)) return undefined;
-	const [moved] = await db
-		.select()
-		.from(boardColumn)
-		.where(ownedColumn(ownerId, columnId));
-	if (!moved) return undefined;
-	const others = (
-		await db
+	return retryOnTakenPosition(async () => {
+		const [moved] = await db
 			.select()
 			.from(boardColumn)
-			.where(eq(boardColumn.boardId, moved.boardId))
-			.orderBy(...columnOrder)
-	).filter((column) => column.id !== columnId);
-	const at = Math.max(0, Math.min(Math.trunc(toIndex) || 0, others.length));
-	const before = others[at - 1]?.position ?? null;
-	const after = others[at]?.position ?? null;
-	const inPlace =
-		(before === null || before < moved.position) &&
-		(after === null || moved.position < after);
-	if (inPlace) return moved;
-	const [updated] = await db
-		.update(boardColumn)
-		.set({ position: keyBetween(before, after) })
-		.where(eq(boardColumn.id, columnId))
-		.returning();
-	return updated;
+			.where(ownedColumn(ownerId, columnId));
+		if (!moved) return undefined;
+		const others = (
+			await db
+				.select()
+				.from(boardColumn)
+				.where(eq(boardColumn.boardId, moved.boardId))
+				.orderBy(...columnOrder)
+		).filter((column) => column.id !== columnId);
+		const at = Math.max(0, Math.min(Math.trunc(toIndex) || 0, others.length));
+		const before = others[at - 1]?.position ?? null;
+		const after = others[at]?.position ?? null;
+		const inPlace =
+			(before === null || before < moved.position) &&
+			(after === null || moved.position < after);
+		if (inPlace) return moved;
+		const [updated] = await db
+			.update(boardColumn)
+			.set({ position: keyBetween(before, after) })
+			.where(eq(boardColumn.id, columnId))
+			.returning();
+		return updated;
+	});
 }
+
+/**
+ * Runs `write`, a read of the neighbours' positions then a write of one,
+ * again when another write took that position in between (two tabs, two
+ * quick adds): with no transactions, the unique `(board_id, position)` is
+ * what catches the race, and a fresh read picks a free key.
+ */
+async function retryOnTakenPosition<T>(write: () => Promise<T>): Promise<T> {
+	const attempts = 5;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await write();
+		} catch (error) {
+			if (attempt >= attempts || !positionTaken(error)) throw error;
+		}
+	}
+}
+
+/** True for a unique violation of `board_column_board_id_position_key`. */
+function positionTaken(error: unknown): boolean {
+	// Drizzle wraps the driver's error, PGlite's and Neon's alike, in `cause`.
+	for (let e: unknown = error; e instanceof Error; e = e.cause) {
+		const { code, constraint } = e as { code?: string; constraint?: string };
+		if (code === "23505" && constraint === POSITION_KEY) return true;
+	}
+	return false;
+}
+
+const POSITION_KEY = "board_column_board_id_position_key";
 
 /** The Column with this id, if it is on one of the User's Boards. */
 function ownedColumn(ownerId: string, columnId: string) {

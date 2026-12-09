@@ -153,6 +153,18 @@ describe("Column queries", () => {
 		expect(await names()).toEqual(["To do", "Doing", "Done"]);
 	});
 
+	it("adds Columns at the same time, both at the end", async () => {
+		// Both read the same last position before either writes: the second
+		// write meets the unique position and must try again, not fail.
+		await Promise.all([
+			addColumn(db, ada, garden, { name: "One" }),
+			addColumn(db, ada, garden, { name: "Two" }),
+			addColumn(db, ada, garden, { name: "Three" }),
+		]);
+
+		expect((await names()).sort()).toEqual(["One", "Three", "Two"]);
+	});
+
 	it("trims a Column's name and refuses a blank or too long one", async () => {
 		await addColumn(db, ada, garden, { name: "  To do " });
 
@@ -268,6 +280,16 @@ describe("Column queries", () => {
 			for (let i = 0; i < 30; i++) await move(i % 2 ? "C" : "D", 1);
 
 			expect(await names()).toEqual(["A", "C", "D", "B"]);
+		});
+
+		it("moves two Columns to the same place at the same time", async () => {
+			// Both pick the key between A and B; the second must try again.
+			await Promise.all([move("C", 1), move("D", 1)]);
+
+			const after = await names();
+			expect(after.slice(0, 1)).toEqual(["A"]);
+			expect(after.slice(1, 3).sort()).toEqual(["C", "D"]);
+			expect(after.slice(3)).toEqual(["B"]);
 		});
 
 		it("adds after the last Column, however the Columns were moved", async () => {
