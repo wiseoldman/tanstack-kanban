@@ -389,7 +389,23 @@ REPO_OWNER="${REPO%%/*}"
 [[ "$GH_LOGIN" == "$REPO_OWNER" ]] || die "gh is logged in as $GH_LOGIN, but only the owner ($REPO_OWNER) can do this"
 ok "gh logged in as $GH_LOGIN, the repo owner"
 note "Values you paste are kept in $ENV_FILE (gitignored, mode 0600) so a re-run can resume."
+# Hosting is set up once its three environments hold their secrets. Re-checking
+# it needs every Neon and Vercel key again, so offer to go straight to the repo settings.
+hosting_done=1
+for env in preview test production; do
+  [[ -n "$(gh secret list --env "$env" --repo "$REPO" --json name --jq '.[0].name' 2>/dev/null || true)" ]] || hosting_done=0
+done
+skip_hosting=0
+if (( hosting_done )); then
+  ok "hosting is already set up: the preview, test and production environments hold secrets"
+  if confirm "Skip the Neon, Vercel and environment stages and go to the repo settings?"; then
+    skip_hosting=1
+    _STAGE_INDEX=10   # the next stage shows as 11/15
+  fi
+fi
 pause
+
+if (( ! skip_hosting )); then   # hosting stages 2–10; closed before the rulesets stage
 
 stage "Neon: create the project in Frankfurt"
 open_url "https://console.neon.tech/app/projects"
@@ -533,6 +549,8 @@ env_secret production VERCEL_TOKEN "$VERCEL_TOKEN"
 env_secret production VERCEL_ORG_ID "$VERCEL_ORG_ID"
 env_secret production VERCEL_PROJECT_ID "$VERCEL_PRODUCTION_PROJECT_ID"
 pause
+
+fi   # end of the hosting stages skipped by Preflight
 
 stage "GitHub: rulesets for main and v* tags"
 say "main: changes land only through a squash-merged PR that passes the 'check' CI job"
