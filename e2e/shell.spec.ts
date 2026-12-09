@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { signIn } from "./helpers/auth";
+
 // The app shell's navigation, at both viewports (playwright.config.ts runs
 // every spec in a desktop and a phone project). Read-only.
 
@@ -8,6 +10,11 @@ const pages = [
 	{ link: "Settings", path: "/settings", heading: "Settings" },
 	{ link: "Boards", path: "/", heading: "TanStack Kanban" },
 ] as const;
+
+// Every page is behind sign-in now.
+test.beforeEach(async ({ page }) => {
+	await signIn(page);
+});
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const menuButton = (page: Page) =>

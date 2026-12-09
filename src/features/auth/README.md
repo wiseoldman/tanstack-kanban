@@ -1,3 +1,14 @@
 # auth
 
-Sign-up, sign-in, sessions and route guards. Nothing here yet: auth arrives in a later phase.
+Sign-in with magic links, sessions and the route guard (ADR 0004).
+
+- `schema.ts`: Better Auth's `user`, `session`, `account` and `verification` tables.
+- `auth.ts`: `createAuth()` (Better Auth on our Postgres, magic-link plugin) and `getSessionUser()`. Unit tests run it on in-memory PGlite.
+- `settings.ts`: auth config from `process.env` at request time. Locally links go to the outbox; a Vercel deploy needs `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `RESEND_FROM`.
+- `sender.ts`, `outbox.ts`, `outbox-endpoint.ts`: the Resend and outbox senders, and `GET /api/dev/outbox?email=…`, which answers 404 on every Vercel deploy.
+- `server.ts`: `getAuth()`, the app's instance. Server-only.
+- `auth.functions.ts`: `getCurrentUser` for the guard, and the `requireUser` middleware that every server function reading a User's data must use.
+- `guard.ts`: the root route's `beforeLoad`, and `safeRedirect()`.
+- `SignInPage.tsx`, `UserMenu.tsx`, `auth-client.ts`: the UI and Better Auth's browser client.
+
+Routes: `src/routes/sign-in.tsx`, `src/routes/api/auth/$.ts` (Better Auth's endpoints), `src/routes/api/dev/outbox.ts`.

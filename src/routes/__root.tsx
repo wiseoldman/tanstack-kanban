@@ -1,8 +1,17 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
-import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import {
+	createRootRoute,
+	HeadContent,
+	Scripts,
+	useRouter,
+} from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import type { ReactNode } from "react";
 
+import { getCurrentUser } from "#/features/auth/auth.functions";
+import { authClient } from "#/features/auth/auth-client";
+import { guard, SIGN_IN_PATH } from "#/features/auth/guard";
+import { UserMenu } from "#/features/auth/UserMenu";
 import { AppShell } from "#/features/shell/AppShell";
 
 import appCss from "../styles.css?url";
@@ -14,6 +23,9 @@ import appCss from "../styles.css?url";
 declare const __BUILD_SHA__: string | undefined;
 
 export const Route = createRootRoute({
+	// Every page is guarded: signed out, it redirects to /sign-in. The User
+	// goes on the router context for the pages under it.
+	beforeLoad: ({ location }) => guard(location, () => getCurrentUser()),
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -33,13 +45,29 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+	const user = Route.useRouteContext({ select: (context) => context.user });
+	const router = useRouter();
+
+	async function signOut() {
+		await authClient().signOut();
+		await router.navigate({ to: SIGN_IN_PATH });
+		await router.invalidate();
+	}
+
 	return (
 		<html lang="en">
 			<head>
 				<HeadContent />
 			</head>
 			<body className="bg-slate-50 font-sans text-slate-900 antialiased">
-				<AppShell>{children}</AppShell>
+				{/* Signed out, the only page is sign-in, which has no shell. */}
+				{user ? (
+					<AppShell userMenu={<UserMenu user={user} onSignOut={signOut} />}>
+						{children}
+					</AppShell>
+				) : (
+					children
+				)}
 				<TanStackDevtools
 					config={{ position: "bottom-right" }}
 					plugins={[

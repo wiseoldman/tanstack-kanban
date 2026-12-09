@@ -25,6 +25,14 @@ Drive the URL with the `playwright` MCP tools (`mcp__playwright__*`). If they ar
 
 **Pages**: `/`, plus every page the diff touches. Find them from `git diff --name-only origin/main...HEAD` (after `git fetch origin main`) plus `git status --short`: each changed `src/routes/` file is its page; for a changed `src/features/` file, find the routes that render it. Where the change is a UI flow (a form, a button, a drag), follow that flow the way a user would, and check its result is on the page.
 
+**Sign in first.** Every page but `/sign-in` redirects there when signed out. Sign in through the outbox, as a person would with their inbox:
+
+1. `browser_navigate` to `<URL>/sign-in`, type a new address such as `verify-<random>@example.test` into **Email**, and click **Email me a sign-in link**. The page must say "Check your email"; if not, fail this step.
+2. `browser_navigate` to `<URL>/api/dev/outbox?email=<that address>`. It answers `{"url": "…"}`; a 404 means no link was sent, which fails this step.
+3. `browser_navigate` to that `url`. It must land on `/` signed in, with the User menu in the sidebar.
+
+Then `/sign-in` itself is checked signed out only if the diff touches it: sign out from the User menu first, and check it last.
+
 For **each page**, in order:
 
 1. `browser_navigate` to it.

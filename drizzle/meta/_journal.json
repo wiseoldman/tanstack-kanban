@@ -15,6 +15,13 @@
 			"when": 1796771561850,
 			"tag": "0001_board_created_seq",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1796827371924,
+			"tag": "0002_create_auth",
+			"breakpoints": true
 		}
 	]
 }

@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+import { signIn } from "./helpers/auth";
+
 const FAVICON_PATH = "/favicon.svg";
+
+// Every page is behind sign-in now.
+test.beforeEach(async ({ page }) => {
+	await signIn(page);
+});
 
 test("home page loads", async ({ page }) => {
 	await page.goto("/");

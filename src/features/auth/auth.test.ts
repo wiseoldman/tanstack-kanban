@@ -1,0 +1,114 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Db, openMemoryDb } from "#/db";
+
+import { type Auth, createAuth, getSessionUser } from "./auth";
+import { latestLinkFor, type OutboxEntry } from "./outbox";
+import { outboxSender } from "./sender";
+
+const BASE_URL = "http://localhost:3000";
+
+describe("auth (magic link)", () => {
+	let db: Db;
+	let sent: OutboxEntry[];
+	let auth: Auth;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		sent = [];
+		auth = createAuth({
+			db,
+			secret: "test-secret-0123456789abcdefghijklmnop",
+			baseURL: BASE_URL,
+			sender: outboxSender(sent),
+		});
+		vi.spyOn(console, "log").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	async function requestLink(email: string, callbackURL = "/") {
+		await auth.api.signInMagicLink({
+			body: {
+				email,
+				callbackURL,
+				errorCallbackURL: "/sign-in",
+			},
+			headers: new Headers(),
+		});
+		const entry = latestLinkFor(email, sent);
+		if (!entry) throw new Error(`no link sent to ${email}`);
+		return entry.url;
+	}
+
+	/** Opens a link like a browser: returns where it redirects and the cookie. */
+	async function openLink(url: string) {
+		const response = await auth.handler(new Request(url));
+		const cookie = response.headers
+			.getSetCookie()
+			.map((c) => c.split(";")[0])
+			.join("; ");
+		return { location: response.headers.get("location"), cookie };
+	}
+
+	const userFor = (cookie: string) =>
+		getSessionUser(auth, new Headers({ cookie }));
+
+	it("signs in from the link and creates a User named after the email", async () => {
+		const url = await requestLink("Ada.Lovelace@example.com", "/settings");
+
+		const { location, cookie } = await openLink(url);
+
+		expect(location).toBe(`${BASE_URL}/settings`);
+		expect(await userFor(cookie)).toEqual({
+			id: expect.any(String),
+			email: "ada.lovelace@example.com",
+			name: "ada.lovelace",
+		});
+	});
+
+	it("reuses the User on a later sign-in", async () => {
+		const first = await openLink(await requestLink("grace@example.com"));
+		const second = await openLink(await requestLink("grace@example.com"));
+
+		const firstUser = await userFor(first.cookie);
+		const secondUser = await userFor(second.cookie);
+
+		expect(secondUser?.id).toBe(firstUser?.id);
+		expect(second.cookie).not.toBe(first.cookie);
+	});
+
+	it("refuses a link that was already used", async () => {
+		const url = await requestLink("alan@example.com");
+		await openLink(url);
+
+		const again = await openLink(url);
+
+		expect(again.location).toBe(`${BASE_URL}/sign-in?error=INVALID_TOKEN`);
+		expect(again.cookie).toBe("");
+	});
+
+	it("refuses a link after 15 minutes", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const url = await requestLink("edsger@example.com");
+
+		vi.advanceTimersByTime(15 * 60 * 1000 + 1000);
+		const late = await openLink(url);
+
+		expect(late.location).toBe(`${BASE_URL}/sign-in?error=INVALID_TOKEN`);
+		expect(late.cookie).toBe("");
+	});
+
+	it("has no User without a session, or after signing out", async () => {
+		expect(await getSessionUser(auth, new Headers())).toBeNull();
+
+		const { cookie } = await openLink(await requestLink("barbara@example.com"));
+		await auth.api.signOut({ headers: new Headers({ cookie }) });
+
+		expect(await userFor(cookie)).toBeNull();
+	});
+});
