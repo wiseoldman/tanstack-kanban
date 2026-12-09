@@ -114,7 +114,9 @@ test("creates a Card with a description and Labels in another Column, from the N
 	await expect(dialog).toBeHidden();
 
 	const created = cards(page, "Done").last();
+	// At the bottom of Done, below the Card already there.
 	await expect(cards(page, "Done")).toHaveCount(2);
+	await expect(cards(page, "Done").first()).toHaveText("Buy seeds");
 	await expect(created).toContainText("Dig beds");
 	await expect(created).toContainText("Weeds");
 	await expect(created).toContainText("Slugs");

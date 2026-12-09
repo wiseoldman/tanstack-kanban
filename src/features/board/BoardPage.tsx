@@ -4,8 +4,8 @@ import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
 import { CardDialog } from "#/features/cards/CardDialog";
-import { type NewCard, NewCardDialog } from "#/features/cards/NewCardDialog";
-import type { Card, CardChanges } from "#/features/cards/schema";
+import { NewCardDialog } from "#/features/cards/NewCardDialog";
+import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
 import { useCardOrder } from "#/features/cards/use-card-order";
 import {
 	activeFilter,

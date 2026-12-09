@@ -121,6 +121,28 @@ describe("NewCardDialog", () => {
 		expect(createButton()).toBeEnabled();
 	});
 
+	it("can't be cancelled while the Card is being saved", async () => {
+		let finish = () => {};
+		const { actions: saving, user } = renderDialog(
+			actions({
+				create: vi.fn(
+					() =>
+						new Promise<void>((resolve) => {
+							finish = resolve;
+						}),
+				),
+			}),
+		);
+
+		await user.type(titleBox(), "Dig beds{Enter}");
+		await user.keyboard("{Escape}");
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(saving.close).not.toHaveBeenCalled();
+
+		finish();
+		await vi.waitFor(() => expect(saving.close).toHaveBeenCalledOnce());
+	});
+
 	describe("with Labels", () => {
 		// cmdk measures and scrolls its list, which jsdom can't do.
 		beforeAll(() => {
@@ -158,6 +180,28 @@ describe("NewCardDialog", () => {
 				description: "Front\nand back.",
 				labelIds: ["weeds"],
 			});
+		});
+
+		it("keeps the Labels picked when the save fails", async () => {
+			const create = vi
+				.fn<NewCardDialogActions["create"]>()
+				.mockRejectedValueOnce(new Error("offline"))
+				.mockResolvedValueOnce();
+			const { user } = renderDialog(actions({ create }));
+
+			await user.type(titleBox(), "Dig beds");
+			await user.click(screen.getByRole("button", { name: "Labels" }));
+			await user.click(screen.getByRole("option", { name: "Weeds" }));
+			await user.keyboard("{Escape}");
+			await user.click(createButton());
+			expect(
+				screen.getByRole("dialog", { name: "New card" }),
+			).toHaveTextContent("Weeds");
+
+			await user.click(createButton());
+			expect(create).toHaveBeenLastCalledWith(
+				expect.objectContaining({ labelIds: ["weeds"] }),
+			);
 		});
 
 		it("adds a Label created from the picker to the Board at once, and picks it", async () => {

@@ -21,14 +21,7 @@ import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
 } from "./card-text";
-
-/** A Card as the New card dialog hands it over, to be created in one go. */
-export interface NewCard {
-	columnId: string;
-	title: string;
-	description: string;
-	labelIds: string[];
-}
+import type { NewCard } from "./schema";
 
 /** What the New card dialog can do. */
 export interface NewCardDialogActions {
@@ -92,7 +85,9 @@ export function NewCardDialog({
 	}
 
 	return (
-		<Dialog open onOpenChange={(open) => open || actions.close()}>
+		// Closing while the Card is being saved would hide a Card that still
+		// appears, so it waits for the save.
+		<Dialog open onOpenChange={(open) => open || busy || actions.close()}>
 			<DialogContent className="sm:max-w-lg">
 				<form onSubmit={submit} className="grid gap-4">
 					<DialogHeader>
@@ -151,16 +146,16 @@ export function NewCardDialog({
 							// the system picker.
 							className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
 						>
-							{columns.map((c) => (
-								<option key={c.id} value={c.id}>
-									{c.name}
+							{columns.map((option) => (
+								<option key={option.id} value={option.id}>
+									{option.name}
 								</option>
 							))}
 						</select>
 					</div>
 					<DialogFooter>
 						<DialogClose asChild>
-							<Button type="button" variant="outline">
+							<Button type="button" variant="outline" disabled={busy}>
 								Cancel
 							</Button>
 						</DialogClose>

@@ -6,7 +6,8 @@ import type { Db } from "../../db.ts";
 import { keyBetween } from "../board/position.ts";
 import { findBoard, isUuid, retryOnTakenPosition } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
-import { cardLabel, label } from "../labels/schema.ts";
+import { allOnBoard } from "../labels/queries.ts";
+import { cardLabel } from "../labels/schema.ts";
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
@@ -252,21 +253,6 @@ async function ownedColumnBoard(
 			),
 		);
 	return found?.boardId;
-}
-
-/** True when every one of these Labels is on the Board. */
-async function allOnBoard(
-	db: Db,
-	boardId: string,
-	labelIds: ReadonlyArray<string>,
-): Promise<boolean> {
-	if (labelIds.length === 0) return true;
-	if (!labelIds.every(isUuid)) return false;
-	const found = await db
-		.select({ id: label.id })
-		.from(label)
-		.where(and(eq(label.boardId, boardId), inArray(label.id, [...labelIds])));
-	return found.length === labelIds.length;
 }
 
 /** Trimmed; throws when blank or too long. */
