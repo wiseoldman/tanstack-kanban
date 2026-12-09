@@ -23,7 +23,7 @@ npx skills@latest add mattpocock/skills -a claude-code --copy
 - `/handoff`: save the session's state for the next agent.
 - `/teach`: learn a concept step by step. It writes lessons into the folder you run it from, so run it from a separate learning folder outside this repo (for example `~/projects/tanstack-learning`), not from the repo root.
 
-Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`, `dependabot.md`), not in the skills. Edit those files rather than the skills when the setup changes.
+Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`, `dependabot.md`, `claude-mention.md`), not in the skills. Edit those files rather than the skills when the setup changes.
 
 ## Local skills
 
