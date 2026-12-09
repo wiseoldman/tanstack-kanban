@@ -1,0 +1,321 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { signIn } from "./helpers/auth";
+
+// Cards on the board view (#113): add them, drag them within and across
+// Columns, and open one in the Card dialog (also from a `?card=` link) to
+// edit it, Move it to another Column or delete it. Each test signs in as its
+// own new User.
+
+/** Clicks `button` until `opened` shows: a click before hydration is lost. */
+async function clickUntil(button: Locator, opened: Locator) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** Signs in as a new User, creates a Board with these Columns and opens it. */
+async function openNewBoard(page: Page, columns: string[]) {
+	await signIn(page);
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), dialog);
+	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+
+	const input = page.getByRole("textbox", { name: "Column name" });
+	await clickUntil(page.getByRole("button", { name: "Add column" }), input);
+	for (const name of columns) {
+		await input.fill(name);
+		await input.press("Enter");
+		await expect(column(page, name)).toBeVisible();
+	}
+	await input.press("Escape");
+}
+
+const column = (page: Page, name: string) =>
+	page.getByRole("listitem", { name, exact: true });
+
+/** The Card buttons in a Column, top to bottom. */
+const cards = (page: Page, columnName: string) =>
+	page
+		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
+		.getByRole("button");
+
+async function addCards(page: Page, columnName: string, titles: string[]) {
+	const panel = column(page, columnName);
+	await panel.getByRole("button", { name: "Add card" }).click();
+	const input = panel.getByRole("textbox", { name: "Card title" });
+	for (const title of titles) {
+		await input.fill(title);
+		await input.press("Enter");
+		await expect(cards(page, columnName).last()).toHaveText(title);
+	}
+	await input.press("Escape");
+}
+
+/** Drags `from` with the mouse and drops it on the middle of `to`. */
+async function drag(page: Page, from: Locator, to: Locator) {
+	const a = await from.boundingBox();
+	const b = await to.boundingBox();
+	if (!a || !b) throw new Error("not on screen");
+	await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 20 });
+	// Let the board settle on the place under the pointer before dropping.
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 1, {
+		steps: 2,
+	});
+	await page.mouse.up();
+}
+
+test.describe("on a desktop", () => {
+	test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+	test("adds Cards to the bottom of a Column, and they stay after a reload", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
+
+		await addCards(page, "To do", ["Dig beds", "Sow peas"]);
+		await addCards(page, "Done", ["Buy seeds"]);
+
+		await page.reload();
+		await expect(cards(page, "To do")).toHaveText(["Dig beds", "Sow peas"]);
+		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+	});
+
+	test("drags Cards within a Column and into another, and the order stays after a reload", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Doing", "Done"]);
+		await addCards(page, "To do", ["A", "B", "C"]);
+		await addCards(page, "Done", ["X"]);
+
+		// Within the Column: C to the top.
+		await drag(
+			page,
+			cards(page, "To do").filter({ hasText: "C" }),
+			cards(page, "To do").filter({ hasText: "A" }),
+		);
+		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+
+		// Into another Column with Cards: A onto X.
+		await drag(
+			page,
+			cards(page, "To do").filter({ hasText: "A" }),
+			cards(page, "Done").filter({ hasText: "X" }),
+		);
+		await expect(cards(page, "To do")).toHaveText(["C", "B"]);
+		await expect(cards(page, "Done")).toHaveText(["A", "X"]);
+
+		// Into an empty Column.
+		await drag(
+			page,
+			cards(page, "To do").filter({ hasText: "B" }),
+			column(page, "Doing"),
+		);
+		await expect(cards(page, "Doing")).toHaveText(["B"]);
+
+		const after = {
+			todo: await cards(page, "To do").allTextContents(),
+			done: await cards(page, "Done").allTextContents(),
+		};
+		await page.reload();
+		await expect(cards(page, "To do")).toHaveText(after.todo);
+		await expect(cards(page, "Doing")).toHaveText(["B"]);
+		await expect(cards(page, "Done")).toHaveText(after.done);
+	});
+
+	test("moves Cards with the keyboard, within a Column and into the next", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
+		await addCards(page, "To do", ["A", "B", "C"]);
+		await addCards(page, "Done", ["X"]);
+
+		const announced = (text: string) =>
+			expect(page.getByText(text, { exact: true })).toBeAttached();
+		await cards(page, "To do").filter({ hasText: "A" }).focus();
+		await page.keyboard.press("Space");
+		await announced("Card A is over position 1 of 3 in column To do.");
+		await nextFrame(page);
+		await page.keyboard.press("ArrowDown");
+		await announced("Card A is over position 2 of 3 in column To do.");
+		await page.keyboard.press("Space");
+
+		await expect(cards(page, "To do")).toHaveText(["B", "A", "C"]);
+
+		// C, at the bottom of To do, rightwards into Done.
+		await cards(page, "To do").filter({ hasText: "C" }).focus();
+		await page.keyboard.press("Space");
+		await announced("Card C is over position 3 of 3 in column To do.");
+		await nextFrame(page);
+		await page.keyboard.press("ArrowRight");
+		await expect(
+			page.getByText(/^Card C is over .*column Done\.$/),
+		).toBeAttached();
+		await nextFrame(page);
+		await page.keyboard.press("Space");
+
+		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cards(page, "Done")).toContainText(["C"]);
+		const done = await cards(page, "Done").allTextContents();
+		await page.waitForLoadState("networkidle");
+		await page.reload();
+		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cards(page, "Done")).toHaveText(done);
+	});
+
+	test("opens a Card from its link, edits it, moves it and deletes it", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
+		await addCards(page, "To do", ["Dig beds", "Sow peas"]);
+		await addCards(page, "Done", ["Buy seeds"]);
+
+		// Clicking a Card opens it, and puts it in the URL.
+		const dialog = page.getByRole("dialog");
+		await cards(page, "To do").filter({ hasText: "Dig beds" }).click();
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\?card=[0-9a-f-]{36}$/);
+		const link = page.url();
+
+		// Edit the title and the description.
+		await dialog.getByRole("textbox", { name: "Title" }).fill("Dig two beds");
+		await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
+		await dialog
+			.getByRole("textbox", { name: "Description" })
+			.fill("Front and back.\nUse the fork.");
+		await dialog.getByRole("textbox", { name: "Title" }).focus();
+		// The dialog is named after its Card: the saved title renames it.
+		await expect(
+			page.getByRole("dialog", { name: "Dig two beds" }),
+		).toBeVisible();
+
+		// Close it, then open the link afresh: the same Card, as saved.
+		await dialog.getByRole("button", { name: "Close" }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page).not.toHaveURL(/card=/);
+		await page.goto(link);
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(
+			"Dig two beds",
+		);
+		await expect(
+			dialog.getByRole("textbox", { name: "Description" }),
+		).toHaveValue("Front and back.\nUse the fork.");
+
+		// Move to the bottom of Done.
+		await dialog.getByRole("button", { name: "Move to" }).click();
+		const moved = saved(page);
+		await page.getByRole("menuitemradio", { name: "Done" }).click();
+		await moved;
+		await expect(dialog).toContainText("In Done");
+		await dialog.getByRole("button", { name: "Close" }).click();
+		await expect(cards(page, "Done")).toHaveText(["Buy seeds", "Dig two beds"]);
+		await expect(cards(page, "To do")).toHaveText(["Sow peas"]);
+
+		// Delete, after confirming.
+		await page.goto(link);
+		await dialog.getByRole("button", { name: "Delete card" }).click();
+		await page
+			.getByRole("alertdialog", { name: "Delete this card?" })
+			.getByRole("button", { name: "Delete" })
+			.click();
+		await expect(dialog).toBeHidden();
+		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+
+		// The deleted Card's link now opens nothing.
+		await page.goto(link);
+		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+		await expect(dialog).toBeHidden();
+	});
+
+	test("ignores a link to a Card that isn't on the Board", async ({ page }) => {
+		await openNewBoard(page, ["To do"]);
+		await addCards(page, "To do", ["Dig beds"]);
+
+		await page.goto(`${page.url()}?card=00000000-0000-4000-8000-00000000abcd`);
+		await expect(cards(page, "To do")).toHaveText(["Dig beds"]);
+		await expect(page.getByRole("dialog")).toBeHidden();
+	});
+
+	test("a failed move rolls back and says so", async ({ page }) => {
+		await openNewBoard(page, ["To do"]);
+		await addCards(page, "To do", ["A", "B"]);
+
+		await page.route("**/_serverFn/**", (route) =>
+			route.request().method() === "POST"
+				? route.fulfill({ status: 500, body: "down" })
+				: route.continue(),
+		);
+		await drag(
+			page,
+			cards(page, "To do").filter({ hasText: "B" }),
+			cards(page, "To do").filter({ hasText: "A" }),
+		);
+
+		await expect(
+			page.getByText("Couldn't move the card, so it's back where it was."),
+		).toBeVisible();
+		await expect(cards(page, "To do")).toHaveText(["A", "B"]);
+	});
+});
+
+test.describe("on a phone", () => {
+	test.skip(({ isMobile }) => !isMobile, "phone layout");
+
+	test("adds a Card, opens it, edits it and moves it to another Column", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
+		await addCards(page, "To do", ["Dig beds"]);
+
+		const dialog = page.getByRole("dialog");
+		await cards(page, "To do").first().tap();
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\?card=/);
+
+		await dialog.getByRole("textbox", { name: "Title" }).fill("Dig deep");
+		await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
+		await expect(page.getByRole("dialog", { name: "Dig deep" })).toBeVisible();
+
+		await dialog.getByRole("button", { name: "Move to" }).tap();
+		const moved = saved(page);
+		await page.getByRole("menuitemradio", { name: "Done" }).tap();
+		await moved;
+		await expect(dialog).toContainText("In Done");
+
+		await page.reload();
+		await expect(dialog).toBeVisible();
+		await expect(dialog).toContainText("In Done");
+		await dialog.getByRole("button", { name: "Close" }).tap();
+		await expect(cards(page, "Done")).toHaveText(["Dig deep"]);
+		await expect(cards(page, "To do")).toHaveCount(0);
+	});
+});
+
+/**
+ * Resolves when the next save answers: an optimistic move shows before its
+ * save is done, so leaving the page at once could cut it off.
+ */
+function saved(page: Page) {
+	return page.waitForResponse(
+		(response) =>
+			response.url().includes("/_serverFn/") &&
+			response.request().method() === "POST",
+	);
+}
+
+/** Waits two frames: dnd-kit measures after a pick-up, and ignores keys before. */
+function nextFrame(page: Page) {
+	return page.evaluate(
+		() =>
+			new Promise((painted) =>
+				requestAnimationFrame(() => requestAnimationFrame(painted)),
+			),
+	);
+}

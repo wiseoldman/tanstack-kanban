@@ -11,7 +11,7 @@ import {
 // Relative `.ts` import so Node can load this file directly (the seed script).
 import { user } from "../auth/schema.ts";
 
-/** A named surface owned by one User that holds Columns (GLOSSARY.md). Cards come later. */
+/** A named surface owned by one User that holds Columns, and their Cards (GLOSSARY.md). */
 export const board = pgTable(
 	"board",
 	{

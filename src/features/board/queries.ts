@@ -35,7 +35,7 @@ export async function findBoard(
 	boardId: string,
 ): Promise<Board | undefined> {
 	// The id comes from the URL: anything but a UUID would make Postgres throw.
-	if (!UUID.test(boardId)) return undefined;
+	if (!isUuid(boardId)) return undefined;
 	const [found] = await db
 		.select()
 		.from(board)
@@ -72,7 +72,7 @@ export async function renameBoard(
 	values: { name: string },
 ): Promise<Board | undefined> {
 	const name = boardName(values.name);
-	if (!UUID.test(boardId)) return undefined;
+	if (!isUuid(boardId)) return undefined;
 	const [renamed] = await db
 		.update(board)
 		.set({ name })
@@ -82,15 +82,15 @@ export async function renameBoard(
 }
 
 /**
- * Deletes the User's Board for good, with its Columns (the foreign key
- * cascades), and says whether there was one to delete.
+ * Deletes the User's Board for good, with its Columns and their Cards (the
+ * foreign keys cascade), and says whether there was one to delete.
  */
 export async function deleteBoard(
 	db: Db,
 	ownerId: string,
 	boardId: string,
 ): Promise<boolean> {
-	if (!UUID.test(boardId)) return false;
+	if (!isUuid(boardId)) return false;
 	const deleted = await db
 		.delete(board)
 		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
@@ -125,7 +125,7 @@ export async function addColumn(
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
 	if (!(await findBoard(db, ownerId, boardId))) return undefined;
-	return retryOnTakenPosition(async () => {
+	return retryOnTakenPosition(POSITION_KEY, async () => {
 		const [last] = await db
 			.select({ position: boardColumn.position })
 			.from(boardColumn)
@@ -155,7 +155,7 @@ export async function renameColumn(
 	values: { name: string },
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
-	if (!UUID.test(columnId)) return undefined;
+	if (!isUuid(columnId)) return undefined;
 	const [renamed] = await db
 		.update(boardColumn)
 		.set({ name })
@@ -166,14 +166,14 @@ export async function renameColumn(
 
 /**
  * Deletes the User's Column, and says whether there was one to delete. Its
- * Cards go with it, once there are Cards.
+ * Cards go with it (the foreign key cascades).
  */
 export async function deleteColumn(
 	db: Db,
 	ownerId: string,
 	columnId: string,
 ): Promise<boolean> {
-	if (!UUID.test(columnId)) return false;
+	if (!isUuid(columnId)) return false;
 	const deleted = await db
 		.delete(boardColumn)
 		.where(ownedColumn(ownerId, columnId))
@@ -192,8 +192,8 @@ export async function moveColumn(
 	columnId: string,
 	toIndex: number,
 ): Promise<Column | undefined> {
-	if (!UUID.test(columnId)) return undefined;
-	return retryOnTakenPosition(async () => {
+	if (!isUuid(columnId)) return undefined;
+	return retryOnTakenPosition(POSITION_KEY, async () => {
 		const [moved] = await db
 			.select()
 			.from(boardColumn)
@@ -225,26 +225,33 @@ export async function moveColumn(
 /**
  * Runs `write`, a read of the neighbours' positions then a write of one,
  * again when another write took that position in between (two tabs, two
- * quick adds): with no transactions, the unique `(board_id, position)` is
- * what catches the race, and a fresh read picks a free key.
+ * quick adds): with no transactions, a unique `(parent, position)`
+ * constraint, named `constraint`, is what catches the race, and a fresh
+ * read picks a free key. Cards use it too.
  */
-async function retryOnTakenPosition<T>(write: () => Promise<T>): Promise<T> {
+export async function retryOnTakenPosition<T>(
+	constraint: string,
+	write: () => Promise<T>,
+): Promise<T> {
 	const attempts = 5;
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await write();
 		} catch (error) {
-			if (attempt >= attempts || !positionTaken(error)) throw error;
+			if (attempt >= attempts || !positionTaken(error, constraint)) throw error;
 		}
 	}
 }
 
-/** True for a unique violation of `board_column_board_id_position_key`. */
-function positionTaken(error: unknown): boolean {
+/** True for a unique violation of `constraint`. */
+function positionTaken(error: unknown, constraint: string): boolean {
 	// Drizzle wraps the driver's error, PGlite's and Neon's alike, in `cause`.
 	for (let e: unknown = error; e instanceof Error; e = e.cause) {
-		const { code, constraint } = e as { code?: string; constraint?: string };
-		if (code === "23505" && constraint === POSITION_KEY) return true;
+		const { code, constraint: name } = e as {
+			code?: string;
+			constraint?: string;
+		};
+		if (code === "23505" && name === constraint) return true;
 	}
 	return false;
 }
@@ -285,6 +292,11 @@ function cleanName(raw: string, what: string, max: number): string {
 		throw new Error(`A ${what} name is at most ${max} characters`);
 	}
 	return name;
+}
+
+/** True for a UUID: anything else as an id would make Postgres throw. */
+export function isUuid(id: string): boolean {
+	return UUID.test(id);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

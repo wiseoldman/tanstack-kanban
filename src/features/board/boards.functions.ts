@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
+import { listCards } from "#/features/cards/queries";
 
 import {
 	addColumn,
@@ -26,8 +27,9 @@ export const getBoards = createServerFn({ method: "GET" })
 	.handler(async ({ context }) => listBoards(await getDb(), context.user.id));
 
 /**
- * One of the User's Boards with its Columns in order, for the board view, or
- * null when it is missing or someone else's.
+ * One of the User's Boards with its Columns in order and its Cards (Column
+ * by Column, in order), for the board view, or null when it is missing or
+ * someone else's.
  */
 export const getBoard = createServerFn({ method: "GET" })
 	.middleware([requireUser])
@@ -38,8 +40,11 @@ export const getBoard = createServerFn({ method: "GET" })
 		const db = await getDb();
 		const board = await findBoard(db, context.user.id, data.boardId);
 		if (!board) return null;
-		const columns = await listColumns(db, context.user.id, board.id);
-		return { board, columns };
+		const [columns, cards] = await Promise.all([
+			listColumns(db, context.user.id, board.id),
+			listCards(db, context.user.id, board.id),
+		]);
+		return { board, columns, cards };
 	});
 
 /** Creates a blank Board for the User from the New dialog. */
@@ -65,7 +70,7 @@ export const renameBoardFn = createServerFn({ method: "POST" })
 		),
 	);
 
-/** Deletes the Board and its Columns for good. */
+/** Deletes the Board, its Columns and their Cards for good. */
 export const deleteBoardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { boardId: string }) => ({
@@ -105,7 +110,7 @@ export const renameColumnFn = createServerFn({ method: "POST" })
 		),
 	);
 
-/** Deletes a Column for good, with its Cards once there are Cards. */
+/** Deletes a Column for good, with its Cards. */
 export const deleteColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { columnId: string }) => ({

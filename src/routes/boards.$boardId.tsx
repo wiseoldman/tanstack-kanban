@@ -14,8 +14,21 @@ import {
 	renameBoardFn,
 	renameColumnFn,
 } from "#/features/board/boards.functions";
+import {
+	addCardFn,
+	deleteCardFn,
+	moveCardFn,
+	updateCardFn,
+} from "#/features/cards/cards.functions";
+
+/** `?card=<id>` opens that Card over the board; an unknown id is ignored. */
+interface BoardSearch {
+	card?: string;
+}
 
 export const Route = createFileRoute("/boards/$boardId")({
+	validateSearch: (search: Record<string, unknown>): BoardSearch =>
+		typeof search.card === "string" && search.card ? { card: search.card } : {},
 	loader: async ({ params }) => {
 		const view = await getBoard({ data: { boardId: params.boardId } });
 		// Another User's Board comes back null too, so it is a 404 just like a
@@ -37,7 +50,9 @@ export const Route = createFileRoute("/boards/$boardId")({
 });
 
 function BoardRoute() {
-	const { board, columns } = Route.useLoaderData();
+	const { board, columns, cards } = Route.useLoaderData();
+	const { card: openCardId } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const router = useRouter();
 	const boardId = board.id;
 
@@ -68,7 +83,35 @@ function BoardRoute() {
 		deleteColumn: (columnId) => saved(deleteColumnFn({ data: { columnId } })),
 		moveColumn: (columnId, toIndex) =>
 			saved(moveColumnFn({ data: { columnId, toIndex } })),
+		addCard: (columnId, title) =>
+			saved(addCardFn({ data: { columnId, title } })),
+		updateCard: (cardId, changes) =>
+			saved(updateCardFn({ data: { cardId, ...changes } })),
+		moveCard: (cardId, columnId, toIndex) =>
+			saved(moveCardFn({ data: { cardId, columnId, toIndex } })),
+		deleteCard: (cardId) => saved(deleteCardFn({ data: { cardId } })),
 	};
 
-	return <BoardPage board={board} columns={columns} actions={actions} />;
+	/**
+	 * Opening a Card adds a history entry, so Back closes it; closing replaces
+	 * its entry, so Back never opens the Card again.
+	 */
+	function openCard(cardId: string | null) {
+		void navigate({
+			search: (previous) => ({ ...previous, card: cardId ?? undefined }),
+			replace: cardId === null,
+			resetScroll: false,
+		});
+	}
+
+	return (
+		<BoardPage
+			board={board}
+			columns={columns}
+			cards={cards}
+			actions={actions}
+			openCardId={openCardId}
+			onOpenCard={openCard}
+		/>
+	);
 }

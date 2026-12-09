@@ -2,6 +2,9 @@ import { Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
+import { CardDialog } from "#/features/cards/CardDialog";
+import type { Card, CardChanges } from "#/features/cards/schema";
+import { useCardOrder } from "#/features/cards/use-card-order";
 
 import { AddColumn } from "./AddColumn";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
@@ -23,24 +26,69 @@ export interface BoardActions {
 	renameColumn: (columnId: string, name: string) => Promise<void>;
 	deleteColumn: (columnId: string) => Promise<void>;
 	moveColumn: (columnId: string, toIndex: number) => Promise<void>;
+	/** Adds a Card at the bottom of the Column. */
+	addCard: (columnId: string, title: string) => Promise<void>;
+	updateCard: (cardId: string, changes: CardChanges) => Promise<void>;
+	/** Moves a Card to `toIndex` among the Cards of `columnId`. */
+	moveCard: (
+		cardId: string,
+		columnId: string,
+		toIndex: number,
+	) => Promise<void>;
+	deleteCard: (cardId: string) => Promise<void>;
 }
+
+/** A Card as the board view needs it: shown in its Column, or open. */
+type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description">;
 
 /**
  * `/boards/<id>`: the Board's name, which renames on click, Delete board, and
- * its Columns side by side to add, rename, delete and drag into order.
+ * its Columns side by side to add, rename, delete and drag into order, each
+ * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
+ * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
+ * isn't one of the Board's Cards is ignored.
  */
 export function BoardPage({
 	board,
 	columns,
+	cards,
 	actions,
+	openCardId,
+	onOpenCard,
 }: {
 	board: Pick<Board, "name">;
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
+	/** The Board's Cards, Column by Column, in order. */
+	cards: ReadonlyArray<CardOnBoard>;
 	actions: BoardActions;
+	openCardId?: string;
+	/** Opens a Card, or with null closes the one open. */
+	onOpenCard: (cardId: string | null) => void;
 }) {
 	const order = useColumnOrder(columns, actions.moveColumn, () =>
 		toast.error("Couldn't move the column, so it's back where it was."),
 	);
+	const cardOrder = useCardOrder(cards, actions.moveCard, () =>
+		toast.error("Couldn't move the card, so it's back where it was."),
+	);
+	const openCard = cardOrder.cards.find((card) => card.id === openCardId);
+
+	function moveCard(cardId: string, columnId: string, toIndex: number) {
+		void cardOrder.move(cardId, columnId, toIndex);
+	}
+
+	/** Moves a Card below the last one in `columnId`. */
+	function moveCardToBottom(cardId: string, columnId: string) {
+		const below = cardOrder.cards.filter(
+			(card) => card.columnId === columnId && card.id !== cardId,
+		);
+		moveCard(cardId, columnId, below.length);
+	}
+
+	async function deleteCard(cardId: string) {
+		await actions.deleteCard(cardId);
+		onOpenCard(null);
+	}
 
 	function deleteBoard() {
 		actions
@@ -67,7 +115,7 @@ export function BoardPage({
 				</h1>
 				<ConfirmDelete
 					title="Delete this board?"
-					description={`“${board.name}” and all its columns are deleted for good. This can't be undone.`}
+					description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
 					onConfirm={deleteBoard}
 					trigger={
 						<Button variant="outline">
@@ -84,12 +132,29 @@ export function BoardPage({
 			)}
 			<ColumnList
 				columns={order.columns}
+				cards={cardOrder.cards}
 				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
+				onMoveCard={moveCard}
+				onOpenCard={onOpenCard}
+				onAddCard={actions.addCard}
 				onRename={actions.renameColumn}
 				onDelete={deleteColumn}
 			>
 				<AddColumn onAdd={actions.addColumn} />
 			</ColumnList>
+			{openCard && (
+				<CardDialog
+					key={openCard.id}
+					card={openCard}
+					columns={order.columns}
+					actions={{
+						update: (changes) => actions.updateCard(openCard.id, changes),
+						moveTo: (columnId) => moveCardToBottom(openCard.id, columnId),
+						delete: () => deleteCard(openCard.id),
+						close: () => onOpenCard(null),
+					}}
+				/>
+			)}
 		</div>
 	);
 }

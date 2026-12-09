@@ -1,8 +1,23 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
+
+// jsdom has no matchMedia, which the board reads to tell a phone from a
+// wider screen (Cards drag between Columns only on wider screens).
+beforeEach(() => {
+	vi.stubGlobal("innerWidth", 1280);
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: false,
+		media: query,
+		addEventListener: () => {},
+		removeEventListener: () => {},
+	}));
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 const board = { id: "garden", name: "Garden" };
 const columns = [
@@ -19,14 +34,47 @@ function actions(overrides: Partial<BoardActions> = {}): BoardActions {
 		renameColumn: vi.fn(async () => {}),
 		deleteColumn: vi.fn(async () => {}),
 		moveColumn: vi.fn(async () => {}),
+		addCard: vi.fn(async () => {}),
+		updateCard: vi.fn(async () => {}),
+		moveCard: vi.fn(async () => {}),
+		deleteCard: vi.fn(async () => {}),
 		...overrides,
 	};
 }
 
-function renderPage(given = actions(), shown = columns) {
-	render(<BoardPage board={board} columns={shown} actions={given} />);
-	return { actions: given, user: userEvent.setup() };
+const cards = [
+	{ id: "dig", columnId: "todo", title: "Dig beds", description: "" },
+	{ id: "sow", columnId: "todo", title: "Sow peas", description: "" },
+	{ id: "buy", columnId: "done", title: "Buy seeds", description: "Peas." },
+];
+
+function renderPage(
+	given = actions(),
+	shown = columns,
+	{ openCardId }: { openCardId?: string } = {},
+) {
+	const onOpenCard = vi.fn();
+	render(
+		<BoardPage
+			board={board}
+			columns={shown}
+			cards={cards}
+			actions={given}
+			openCardId={openCardId}
+			onOpenCard={onOpenCard}
+		/>,
+	);
+	return { actions: given, onOpenCard, user: userEvent.setup() };
 }
+
+/**
+ * The titles of the Cards shown in the named Column, also while a dialog
+ * hides the board from assistive technology.
+ */
+const cardTitles = (column: string) =>
+	within(screen.getByRole("list", { name: `Cards in ${column}`, hidden: true }))
+		.queryAllByRole("button", { hidden: true })
+		.map((b) => b.textContent);
 
 const columnHeadings = () =>
 	screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
@@ -151,6 +199,115 @@ describe("BoardPage", () => {
 		expect(
 			screen.getByRole("button", { name: "Move column Doing" }),
 		).toBeInTheDocument();
+	});
+});
+
+describe("BoardPage Cards", () => {
+	it("shows each Column's Cards in order", () => {
+		renderPage();
+
+		expect(cardTitles("To do")).toEqual(["Dig beds", "Sow peas"]);
+		expect(cardTitles("Doing")).toEqual([]);
+		expect(cardTitles("Done")).toEqual(["Buy seeds"]);
+	});
+
+	it("adds Cards to the bottom of a Column, one after another", async () => {
+		const { actions, user } = renderPage();
+
+		const doing = screen.getByRole("listitem", { name: "Doing" });
+		await user.click(within(doing).getByRole("button", { name: "Add card" }));
+		const input = within(doing).getByRole("textbox", { name: "Card title" });
+		await user.type(input, " Weed {Enter}");
+		await user.type(input, "Water{Enter}");
+
+		expect(actions.addCard).toHaveBeenNthCalledWith(1, "doing", "Weed");
+		expect(actions.addCard).toHaveBeenNthCalledWith(2, "doing", "Water");
+		expect(input).toHaveValue("");
+	});
+
+	it("opens a Card when it is clicked", async () => {
+		const { onOpenCard, user } = renderPage();
+
+		await user.click(screen.getByRole("button", { name: "Sow peas" }));
+
+		expect(onOpenCard).toHaveBeenCalledWith("sow");
+	});
+
+	it("shows the open Card in a dialog, and closes it", async () => {
+		const { onOpenCard, user } = renderPage(actions(), columns, {
+			openCardId: "buy",
+		});
+
+		const dialog = screen.getByRole("dialog", { name: "Buy seeds" });
+		expect(
+			within(dialog).getByRole("textbox", { name: "Description" }),
+		).toHaveValue("Peas.");
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+		expect(onOpenCard).toHaveBeenCalledWith(null);
+	});
+
+	it("ignores an open Card id that isn't on the Board", () => {
+		renderPage(actions(), columns, { openCardId: "missing" });
+
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	});
+
+	it("saves edits made in the dialog", async () => {
+		const given = actions();
+		const { user } = renderPage(given, columns, {
+			openCardId: "dig",
+		});
+
+		const title = screen.getByRole("textbox", { name: "Title" });
+		await user.clear(title);
+		await user.type(title, "Dig deep{Enter}");
+
+		expect(given.updateCard).toHaveBeenCalledWith("dig", {
+			title: "Dig deep",
+		});
+	});
+
+	it("moves the open Card to the bottom of the Column picked in Move to, at once", async () => {
+		const given = actions({
+			moveCard: vi.fn(() => new Promise<void>(() => {})),
+		});
+		const { user } = renderPage(given, columns, { openCardId: "dig" });
+
+		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
+
+		expect(given.moveCard).toHaveBeenCalledWith("dig", "done", 1);
+		expect(cardTitles("Done")).toEqual(["Buy seeds", "Dig beds"]);
+		expect(cardTitles("To do")).toEqual(["Sow peas"]);
+		expect(screen.getByRole("dialog")).toHaveTextContent("In Done");
+	});
+
+	it("deletes the open Card after confirming, and closes the dialog", async () => {
+		const given = actions();
+		const { onOpenCard, user } = renderPage(given, columns, {
+			openCardId: "dig",
+		});
+
+		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await user.click(
+			within(screen.getByRole("alertdialog")).getByRole("button", {
+				name: "Delete",
+			}),
+		);
+
+		expect(given.deleteCard).toHaveBeenCalledWith("dig");
+		expect(onOpenCard).toHaveBeenCalledWith(null);
+	});
+
+	it("gives each Column a list of its Cards to drag", () => {
+		renderPage();
+
+		// dnd-kit marks a sortable Card with its instructions for the keyboard.
+		expect(screen.getByRole("button", { name: "Dig beds" })).toHaveAttribute(
+			"aria-roledescription",
+			"sortable",
+		);
 	});
 });
 
