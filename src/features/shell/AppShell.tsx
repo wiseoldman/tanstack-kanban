@@ -25,7 +25,10 @@ export function AppShell({
 		// the shortcut nor a trigger can collapse it. Phones use the Sheet.
 		<SidebarProvider open onOpenChange={() => {}}>
 			<AppSidebar userMenu={userMenu} />
-			<SidebarInset>
+			{/* min-w-0: as a flex item the page would otherwise grow to its
+			    widest content, so a wide Board scrolls the whole document
+			    sideways instead of its own Columns list. */}
+			<SidebarInset className="min-w-0">
 				<header className="flex h-12 items-center border-border border-b px-2 md:hidden">
 					<SidebarTrigger aria-label="Open menu" />
 				</header>
