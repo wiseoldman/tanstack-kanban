@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import {
 	type ClaimGitHub,
 	ghGitHub,
+	type IssueSnapshot,
 	type ListedIssue,
 	PAGE_SIZE,
 } from "./claim-github.ts";
@@ -141,17 +142,7 @@ function isInside(path: string, folder: string): boolean {
 	return path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
 }
 
-/** What `/claim` needs to know about an issue. */
-export interface IssueSnapshot {
-	number: number;
-	title: string;
-	state: "open" | "closed";
-	labels: string[];
-	assignees: string[];
-	/** Open native blockers (`issue_dependencies_summary.blocked_by`). */
-	openBlockers: number;
-	body: string;
-}
+export type { IssueSnapshot };
 
 /** An open pull request and the files it changes. */
 export interface PullSnapshot {

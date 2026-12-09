@@ -5,9 +5,19 @@
  */
 import { execFileSync } from "node:child_process";
 
-import type { IssueSnapshot } from "./claim.ts";
-
 export const PAGE_SIZE = 100;
+
+/** What `/claim` needs to know about an issue. */
+export interface IssueSnapshot {
+	number: number;
+	title: string;
+	state: "open" | "closed";
+	labels: string[];
+	assignees: string[];
+	/** Open native blockers (`issue_dependencies_summary.blocked_by`). */
+	openBlockers: number;
+	body: string;
+}
 
 /** An issue as the issues endpoint lists it, which includes pull requests. */
 export interface ListedIssue extends IssueSnapshot {
@@ -58,9 +68,9 @@ function gh<T>(...args: string[]): T {
 	return JSON.parse(out) as T;
 }
 
-function page(path: string, number: number): string {
+function pagedPath(path: string, page: number): string {
 	const sep = path.includes("?") ? "&" : "?";
-	return `${path}${sep}per_page=${PAGE_SIZE}&page=${number}`;
+	return `${path}${sep}per_page=${PAGE_SIZE}&page=${page}`;
 }
 
 function listed(issue: RestIssue): ListedIssue {
@@ -82,17 +92,17 @@ export function ghGitHub(): ClaimGitHub {
 		gh("-X", "POST", `${REPO}/${path}`, "-f", field);
 	return {
 		issue: (number) => listed(gh<RestIssue>(`${REPO}/issues/${number}`)),
-		inProgress: (number) =>
+		inProgress: (page) =>
 			gh<RestIssue[]>(
-				page(`${REPO}/issues?state=open&labels=in-progress`, number),
+				pagedPath(`${REPO}/issues?state=open&labels=in-progress`, page),
 			).map(listed),
-		openPulls: (number) =>
-			gh<PullSummary[]>(page(`${REPO}/pulls?state=open`, number)).map(
+		openPulls: (page) =>
+			gh<PullSummary[]>(pagedPath(`${REPO}/pulls?state=open`, page)).map(
 				({ number, title }) => ({ number, title }),
 			),
-		pullFiles: (pull, number) =>
+		pullFiles: (pull, page) =>
 			gh<{ filename: string }[]>(
-				page(`${REPO}/pulls/${pull}/files`, number),
+				pagedPath(`${REPO}/pulls/${pull}/files`, page),
 			).map((file) => file.filename),
 		currentUser: () => gh<{ login: string }>("user").login,
 		assign: (issue, login) =>
@@ -135,7 +145,7 @@ export class FakeGitHub implements ClaimGitHub {
 
 	issue(number: number): ListedIssue {
 		const found = this.repo.issues.find((issue) => issue.number === number);
-		if (!found) throw new Error(`gh: Not Found (HTTP 404) for issue ${number}`);
+		if (!found) throw notFound("issue", number);
 		return structuredClone(found);
 	}
 
@@ -158,7 +168,7 @@ export class FakeGitHub implements ClaimGitHub {
 
 	pullFiles(pull: number, page: number): string[] {
 		const found = this.repo.pulls?.find((p) => p.number === pull);
-		if (!found) throw new Error(`gh: Not Found (HTTP 404) for pull ${pull}`);
+		if (!found) throw notFound("pull", pull);
 		return onPage(found.files, page);
 	}
 
@@ -177,6 +187,10 @@ export class FakeGitHub implements ClaimGitHub {
 	comment(issue: number, body: string): void {
 		this.writes.push({ kind: "comment", issue, body });
 	}
+}
+
+function notFound(kind: "issue" | "pull", number: number): Error {
+	return new Error(`gh: Not Found (HTTP 404) for ${kind} ${number}`);
 }
 
 function onPage<T>(items: T[], page: number): T[] {
