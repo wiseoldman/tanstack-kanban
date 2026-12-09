@@ -14,11 +14,32 @@ node scripts/claim.ts <issue>
 
 The script reads GitHub with `gh api`, decides, and does the assigning and labelling. Its verdict is final.
 
-- **Exit 0, `CLAIMED`**: the issue is now assigned to the `gh` user and labelled `in-progress`. Report the claimed Scope it prints, and stay inside it for the rest of the task.
+- **Exit 0, `CLAIMED`**: the issue is now assigned to the `gh` user and labelled `in-progress`. Report the claimed Scope it prints, and stay inside it for the rest of the task. Then name the branch (see below).
 - **Exit 1, `REFUSED`**: nothing was claimed. Report every reason it printed, unchanged, including each overlapping issue or PR and the shared paths. Then leave that issue as it is, Scope included, and move on to another ticket (see below).
 - **Exit 2**: bad arguments, or `gh` failed. Fix the call or report the error.
 
 `node scripts/claim.ts <issue> --check` reports the same verdict without claiming.
+
+## Name the branch after a claim
+
+`claude --worktree <name>` leaves you on a branch called `worktree-<name>`, which CI refuses. After `CLAIMED`, rename it, but only if it has never been pushed:
+
+```bash
+git rev-parse --abbrev-ref --symbolic-full-name @{u}   # fails: no upstream, safe to rename
+```
+
+If that prints an upstream, leave the branch as it is. Otherwise pick the name:
+
+1. **Prefix**, from the kind of work: a bug is `fix/`, a feature is `feature/`, docs, dependencies, tooling or CI are `chore/`. Use `hotfix/` only when the issue says the fix must ship in a release right after it merges.
+2. **Description**, a few lowercase words from the issue's title, joined by hyphens: `fix/card-drag-loses-order`.
+
+Check the name, then rename:
+
+```bash
+node scripts/branch-name.ts <new-name> && git branch -m <new-name>
+```
+
+The rule itself, its exemptions and why there's no `release/` are in CLAUDE.md's Working rules and ADR 0002.
 
 ## What it refuses
 

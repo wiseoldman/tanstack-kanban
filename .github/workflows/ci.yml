@@ -32,6 +32,13 @@ jobs:
           node-version: 26
           cache: pnpm
 
+      # The branch naming rule (ADR 0002). Only PRs have a head branch to check.
+      - name: Branch name
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: node scripts/branch-name.ts "$HEAD_REF"
+
       - run: pnpm install --frozen-lockfile
 
       - name: Lint
