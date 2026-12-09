@@ -11,7 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as TemplatesRouteImport } from './routes/templates'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiDevOutboxRouteImport } from './routes/api/dev/outbox'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,40 +26,86 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TemplatesRoute = TemplatesRouteImport.update({
   id: '/templates',
   path: '/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDevOutboxRoute = ApiDevOutboxRouteImport.update({
+  id: '/api/dev/outbox',
+  path: '/api/dev/outbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/sign-in': typeof SignInRoute
   '/templates': typeof TemplatesRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/dev/outbox': typeof ApiDevOutboxRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/settings' | '/templates'
+  fullPaths:
+    | '/'
+    | '/settings'
+    | '/sign-in'
+    | '/templates'
+    | '/api/auth/$'
+    | '/api/dev/outbox'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/settings' | '/templates'
-  id: '__root__' | '/' | '/settings' | '/templates'
+  to:
+    | '/'
+    | '/settings'
+    | '/sign-in'
+    | '/templates'
+    | '/api/auth/$'
+    | '/api/dev/outbox'
+  id:
+    | '__root__'
+    | '/'
+    | '/settings'
+    | '/sign-in'
+    | '/templates'
+    | '/api/auth/$'
+    | '/api/dev/outbox'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SettingsRoute: typeof SettingsRoute
+  SignInRoute: typeof SignInRoute
   TemplatesRoute: typeof TemplatesRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiDevOutboxRoute: typeof ApiDevOutboxRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -75,11 +124,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/templates': {
       id: '/templates'
       path: '/templates'
       fullPath: '/templates'
       preLoaderRoute: typeof TemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/dev/outbox': {
+      id: '/api/dev/outbox'
+      path: '/api/dev/outbox'
+      fullPath: '/api/dev/outbox'
+      preLoaderRoute: typeof ApiDevOutboxRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -88,7 +158,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SettingsRoute: SettingsRoute,
+  SignInRoute: SignInRoute,
   TemplatesRoute: TemplatesRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiDevOutboxRoute: ApiDevOutboxRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

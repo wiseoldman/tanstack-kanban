@@ -88,8 +88,10 @@ function connection(): Connection {
  * `VERCEL_ENV=development`, so that alone doesn't count. `VERCEL` with no
  * `VERCEL_ENV` counts as a deploy, so an unknown setup fails loudly.
  */
-function onVercelDeploy(): boolean {
-	const { VERCEL, VERCEL_ENV } = process.env;
+export function onVercelDeploy(
+	env: Record<string, string | undefined> = process.env,
+): boolean {
+	const { VERCEL, VERCEL_ENV } = env;
 	return Boolean(VERCEL) && VERCEL_ENV !== "development";
 }
 

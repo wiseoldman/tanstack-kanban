@@ -1,0 +1,72 @@
+import { onVercelDeploy } from "#/db";
+
+type Env = Record<string, string | undefined>;
+
+/** Where magic links go: Resend's email API, or the in-process outbox. */
+export type SenderSettings =
+	| { kind: "resend"; apiKey: string; from: string }
+	| { kind: "outbox" };
+
+/** A fixed URL, or the hosts Better Auth may take its URL from per request. */
+export type BaseURLSettings =
+	| string
+	| { allowedHosts: string[]; protocol: "http" | "https" };
+
+export interface AuthSettings {
+	secret: string;
+	baseURL: BaseURLSettings;
+	sender: SenderSettings;
+	/** Whether the dev and test-only outbox endpoint may answer. */
+	outboxReadable: boolean;
+}
+
+// Signs local sessions only: a Vercel deploy refuses to start without its own.
+const LOCAL_DEV_SECRET = "local-dev-only-7f3a9c1e5b8d2f4a6c0e9b1d3f5a7c9e";
+
+/**
+ * Auth config from `process.env`, read at request time (ADR 0003). A Vercel
+ * deploy must set its secret and Resend, and never exposes the outbox: an
+ * outbox there would let anyone read anyone's sign-in link. Everywhere else
+ * (dev, e2e, /verify) links go to the outbox unless Resend is set.
+ */
+export function authSettings(env: Env = process.env): AuthSettings {
+	const hosted = onVercelDeploy(env);
+	const { BETTER_AUTH_SECRET, BETTER_AUTH_URL, RESEND_API_KEY, RESEND_FROM } =
+		env;
+
+	if (hosted && !BETTER_AUTH_SECRET) {
+		throw new Error("BETTER_AUTH_SECRET is not set in this Vercel environment");
+	}
+	const resend =
+		RESEND_API_KEY && RESEND_FROM
+			? { kind: "resend" as const, apiKey: RESEND_API_KEY, from: RESEND_FROM }
+			: undefined;
+	if (hosted && !resend) {
+		throw new Error(
+			"RESEND_API_KEY and RESEND_FROM must be set in this Vercel environment",
+		);
+	}
+
+	return {
+		secret: BETTER_AUTH_SECRET || LOCAL_DEV_SECRET,
+		baseURL: BETTER_AUTH_URL || deployHosts(env, hosted),
+		sender: resend ?? { kind: "outbox" },
+		outboxReadable: !hosted && !resend,
+	};
+}
+
+/**
+ * Preview URLs change on every deploy, so without BETTER_AUTH_URL the URL
+ * comes from the request, limited to the hosts Vercel says this deploy has.
+ */
+function deployHosts(env: Env, hosted: boolean): BaseURLSettings {
+	if (!hosted) {
+		return { allowedHosts: ["localhost:*", "127.0.0.1:*"], protocol: "http" };
+	}
+	const hosts = [
+		env.VERCEL_URL,
+		env.VERCEL_BRANCH_URL,
+		env.VERCEL_PROJECT_PRODUCTION_URL,
+	].filter((host): host is string => Boolean(host));
+	return { allowedHosts: hosts, protocol: "https" };
+}
