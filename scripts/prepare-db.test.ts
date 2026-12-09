@@ -5,12 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { type Db, MIGRATIONS_FOLDER } from "../src/db.ts";
 import { listBoards } from "../src/features/board/queries.ts";
-import { type Database, prepareDb } from "./prepare-db.ts";
-
-const LOCAL: NodeJS.ProcessEnv = {};
-const HOSTED: NodeJS.ProcessEnv = {
-	DATABASE_URL: "postgresql://user:secret@example.neon.tech/kanban",
-};
+import { type DbConnection, prepareDb } from "./prepare-db.ts";
 
 const opened: { $client: { close(): Promise<void> } }[] = [];
 afterEach(async () => {
@@ -18,18 +13,21 @@ afterEach(async () => {
 });
 
 /**
- * An in-memory PGlite behind the interface prepareDb uses. `close()` only
- * records the call, so a test can still read the database afterwards.
+ * An in-memory PGlite behind the interface prepareDb uses, standing in for a
+ * hosted database when `hosted` is set. `close()` only records the call, so
+ * a test can still read the database afterwards.
  */
-function memoryDatabase(
+function memoryConnection({
+	hosted = false,
 	migrationsFolder = MIGRATIONS_FOLDER,
-): Database & { db: Db; closed: boolean } {
+} = {}): DbConnection & { db: Db; closed: boolean } {
 	const client = drizzle();
 	opened.push(client);
 	const db = client as unknown as Db;
-	const database = {
+	const connection = {
 		db,
 		closed: false,
+		hosted: () => hosted,
 		async migrate() {
 			await migrate(client, { migrationsFolder });
 			return "PGlite (memory)";
@@ -38,10 +36,10 @@ function memoryDatabase(
 			return db;
 		},
 		async close() {
-			database.closed = true;
+			connection.closed = true;
 		},
 	};
-	return database;
+	return connection;
 }
 
 async function boardNames(db: Db): Promise<string[]> {
@@ -50,77 +48,77 @@ async function boardNames(db: Db): Promise<string[]> {
 
 describe("prepareDb", () => {
 	it("migrates without seeding, and closes the database", async () => {
-		const database = memoryDatabase();
+		const connection = memoryConnection();
 
-		const report = await prepareDb({ env: LOCAL }, database);
+		const report = await prepareDb({}, connection);
 
 		expect(report).toEqual({ target: "PGlite (memory)" });
-		expect(await boardNames(database.db)).toEqual([]);
-		expect(database.closed).toBe(true);
+		expect(await boardNames(connection.db)).toEqual([]);
+		expect(connection.closed).toBe(true);
 	});
 
 	it("migrates and then seeds the known Boards, and closes the database", async () => {
-		const database = memoryDatabase();
+		const connection = memoryConnection();
 
-		const report = await prepareDb({ env: LOCAL, seed: true }, database);
+		const report = await prepareDb({ seed: true }, connection);
 
 		expect(report).toEqual({ target: "PGlite (memory)", seeded: 3 });
-		expect(await boardNames(database.db)).toEqual([
+		expect(await boardNames(connection.db)).toEqual([
 			"Getting started",
 			"Home renovation",
 			"Product launch",
 		]);
-		expect(database.closed).toBe(true);
+		expect(connection.closed).toBe(true);
 	});
 
 	it("refuses to seed a hosted database without the opt-in, before touching it", async () => {
-		const database = memoryDatabase();
+		const connection = memoryConnection({ hosted: true });
 
-		await expect(
-			prepareDb({ env: HOSTED, seed: true }, database),
-		).rejects.toThrow(/hosted/);
+		await expect(prepareDb({ seed: true }, connection)).rejects.toThrow(
+			/hosted/,
+		);
 
 		// Not even migrated: the refusal comes before any step.
-		await expect(boardNames(database.db)).rejects.toThrow();
-		expect(database.closed).toBe(true);
+		await expect(boardNames(connection.db)).rejects.toThrow();
+		expect(connection.closed).toBe(true);
 	});
 
 	it("seeds a hosted database with the opt-in", async () => {
-		const database = memoryDatabase();
+		const connection = memoryConnection({ hosted: true });
 
 		const report = await prepareDb(
-			{ env: HOSTED, seed: true, allowHostedSeed: true },
-			database,
+			{ seed: true, allowHostedSeed: true },
+			connection,
 		);
 
 		expect(report.seeded).toBe(3);
 	});
 
+	it("migrates a hosted database without the opt-in", async () => {
+		const connection = memoryConnection({ hosted: true });
+
+		const report = await prepareDb({}, connection);
+
+		expect(report).toEqual({ target: "PGlite (memory)" });
+	});
+
 	it("closes the database when migrating fails", async () => {
-		const database = memoryDatabase("no-such-migrations-folder");
+		const connection = memoryConnection({
+			migrationsFolder: "no-such-migrations-folder",
+		});
 
-		await expect(prepareDb({ env: LOCAL }, database)).rejects.toThrow();
+		await expect(prepareDb({}, connection)).rejects.toThrow();
 
-		expect(database.closed).toBe(true);
+		expect(connection.closed).toBe(true);
 	});
 
 	it("closes the database when seeding fails", async () => {
-		const database = memoryDatabase();
+		const connection = memoryConnection();
 		// Migrates nothing, so the seed finds no board table.
-		database.migrate = async () => "PGlite (memory)";
+		connection.migrate = async () => "PGlite (memory)";
 
-		await expect(
-			prepareDb({ env: LOCAL, seed: true }, database),
-		).rejects.toThrow();
+		await expect(prepareDb({ seed: true }, connection)).rejects.toThrow();
 
-		expect(database.closed).toBe(true);
-	});
-
-	it("migrates a hosted database without the opt-in", async () => {
-		const database = memoryDatabase();
-
-		const report = await prepareDb({ env: HOSTED }, database);
-
-		expect(report).toEqual({ target: "PGlite (memory)" });
+		expect(connection.closed).toBe(true);
 	});
 });

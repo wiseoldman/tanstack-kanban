@@ -14,7 +14,6 @@ const { values } = parseArgs({
 });
 
 const { target, seeded } = await prepareDb({
-	env: process.env,
 	seed: true,
 	allowHostedSeed: values["allow-hosted"],
 });

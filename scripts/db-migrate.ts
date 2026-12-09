@@ -6,5 +6,5 @@
 // It never seeds. The steps live in scripts/prepare-db.ts.
 import { prepareDb } from "./prepare-db.ts";
 
-const { target } = await prepareDb({ env: process.env });
+const { target } = await prepareDb();
 console.log(`Migrations applied to ${target}`);

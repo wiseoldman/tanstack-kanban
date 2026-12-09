@@ -8,24 +8,28 @@
 import { closeDb, type Db, getDb, migrateDb } from "../src/db.ts";
 import { seed } from "./seed.ts";
 
-/** The database to prepare: migrate it, read it, close it. */
-export interface Database {
+/** A database to prepare: where it is, and how to migrate, read and close it. */
+export interface DbConnection {
+	/** Whether it is a hosted (Neon) database rather than local PGlite. */
+	hosted(): boolean;
 	/** Applies the committed migrations and says, for logs, where it points. */
 	migrate(): Promise<string>;
 	getDb(): Promise<Db>;
 	close(): Promise<void>;
 }
 
-/** The database this environment points at, through the app's src/db.ts. */
-export const appDatabase: Database = {
+/**
+ * The database this environment points at, through the app's src/db.ts. It
+ * is hosted exactly when src/db.ts opens Neon: DATABASE_URL is set.
+ */
+export const appDb: DbConnection = {
+	hosted: () => Boolean(process.env.DATABASE_URL),
 	migrate: () => migrateDb(),
 	getDb,
 	close: closeDb,
 };
 
 export interface PrepareOptions {
-	/** Read for DATABASE_URL, which makes the database hosted. */
-	env: NodeJS.ProcessEnv;
 	/** Seed the known fake data after migrating. */
 	seed?: boolean;
 	/** Allow seeding a hosted database. Only the test reset passes it. */
@@ -45,19 +49,19 @@ export interface PrepareReport {
  * refused before any step runs.
  */
 export async function prepareDb(
-	options: PrepareOptions,
-	database: Database = appDatabase,
+	options: PrepareOptions = {},
+	connection: DbConnection = appDb,
 ): Promise<PrepareReport> {
 	try {
-		if (options.seed && options.env.DATABASE_URL && !options.allowHostedSeed) {
+		if (options.seed && connection.hosted() && !options.allowHostedSeed) {
 			throw new Error(
 				"Refusing to seed a hosted database (DATABASE_URL is set). Only the test reset may, with `pnpm db:seed --allow-hosted`.",
 			);
 		}
-		const target = await database.migrate();
+		const target = await connection.migrate();
 		if (!options.seed) return { target };
-		return { target, seeded: await seed(await database.getDb()) };
+		return { target, seeded: await seed(await connection.getDb()) };
 	} finally {
-		await database.close();
+		await connection.close();
 	}
 }

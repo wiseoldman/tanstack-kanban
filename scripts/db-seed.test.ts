@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 // What `pnpm db:seed` does is tested in-process in prepare-db.test.ts. These
 // only check the command-line wiring: the real script, as its own process,
 // against a throwaway PGlite folder instead of this worktree's.
-function env(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function childEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
 	if (!extra.DATABASE_URL) delete env.DATABASE_URL;
 	delete env.VERCEL;
@@ -19,7 +19,7 @@ it("`pnpm db:seed` migrates and seeds a fresh PGlite folder", () => {
 	const pgliteDir = mkdtempSync(join(tmpdir(), "kanban-seed-"));
 
 	const out = execFileSync(process.execPath, ["scripts/db-seed.ts"], {
-		env: env({ PGLITE_DIR: pgliteDir }),
+		env: childEnv({ PGLITE_DIR: pgliteDir }),
 		encoding: "utf8",
 	});
 
@@ -30,7 +30,9 @@ it("`pnpm db:seed` migrates and seeds a fresh PGlite folder", () => {
 it("`pnpm db:seed` refuses a hosted database without --allow-hosted", () => {
 	const run = spawnSync(process.execPath, ["scripts/db-seed.ts"], {
 		// Never reached: the refusal comes before any connection.
-		env: env({ DATABASE_URL: "postgresql://u:p@unreachable.invalid/kanban" }),
+		env: childEnv({
+			DATABASE_URL: "postgresql://u:p@unreachable.invalid/kanban",
+		}),
 		encoding: "utf8",
 	});
 
