@@ -33,6 +33,7 @@ describe.each(targets)(
 				recursive: true,
 			});
 			vi.stubEnv("VERCEL", "");
+			vi.stubEnv("VERCEL_ENV", "");
 			vi.stubEnv("DATABASE_URL", neon ? neonUrl : "");
 			vi.stubEnv("PGLITE_DIR", join(folder, "pglite"));
 			probeCreatedAt = Date.now();
@@ -129,3 +130,43 @@ describe.each(targets)(
 	},
 	60_000,
 );
+
+describe("getDb without DATABASE_URL", () => {
+	let folder: string;
+
+	beforeEach(async () => {
+		folder = await mkdtemp(join(tmpdir(), "kanban-getdb-"));
+		vi.stubEnv("DATABASE_URL", "");
+		vi.stubEnv("PGLITE_DIR", join(folder, "pglite"));
+	});
+
+	afterEach(async () => {
+		await closeDb();
+		vi.unstubAllEnvs();
+		await rm(folder, { recursive: true, force: true });
+	});
+
+	it.each(["production", "preview"])(
+		"refuses to start on a Vercel %s deploy",
+		(vercelEnv) => {
+			vi.stubEnv("VERCEL", "1");
+			vi.stubEnv("VERCEL_ENV", vercelEnv);
+
+			expect(() => getDb()).toThrow(/DATABASE_URL is not set/);
+		},
+	);
+
+	it("opens this worktree's PGlite under the Vercel dev runner", async () => {
+		// `pnpm dev` runs server code in Nitro's Vercel dev runner, which sets
+		// VERCEL=1 and VERCEL_ENV=development.
+		vi.stubEnv("VERCEL", "1");
+		vi.stubEnv("VERCEL_ENV", "development");
+
+		const db = await getDb();
+		const { rows } = (await db.execute(sql`SELECT 1 AS "one"`)) as {
+			rows: Record<string, unknown>[];
+		};
+
+		expect(rows).toEqual([{ one: 1 }]);
+	});
+});
