@@ -34,7 +34,7 @@ describe("useColumnOrder", () => {
 			useColumnOrder(columns, persist, vi.fn()),
 		);
 
-		act(() => {
+		await act(async () => {
 			void result.current.move("C", 0);
 		});
 
@@ -73,10 +73,10 @@ describe("useColumnOrder", () => {
 			{ initialProps: { current: columns } },
 		);
 
-		act(() => {
+		await act(async () => {
 			void result.current.move("C", 0);
 		});
-		act(() => {
+		await act(async () => {
 			void result.current.move("B", 0);
 		});
 		expect(names(result.current.columns)).toEqual(["B", "C", "A"]);
@@ -90,6 +90,57 @@ describe("useColumnOrder", () => {
 		rerender({ current: saved });
 		await act(async () => second.resolve());
 		expect(result.current.columns).toEqual(saved);
+	});
+
+	it("saves quick moves one at a time, in the order they were made", async () => {
+		const first = deferred();
+		const persist = vi
+			.fn<(id: string, toIndex: number) => Promise<void>>()
+			.mockReturnValueOnce(first.promise)
+			.mockResolvedValue(undefined);
+		const { result } = renderHook(() =>
+			useColumnOrder(columns, persist, vi.fn()),
+		);
+
+		await act(async () => {
+			void result.current.move("C", 0);
+		});
+		await act(async () => {
+			void result.current.move("B", 0);
+		});
+		// The second waits for the first: the server must apply them in order.
+		expect(persist.mock.calls).toEqual([["C", 0]]);
+
+		await act(async () => first.resolve());
+		expect(persist.mock.calls).toEqual([
+			["C", 0],
+			["B", 0],
+		]);
+	});
+
+	it("drops the moves made after one whose save failed", async () => {
+		const first = deferred();
+		const onFailure = vi.fn();
+		const persist = vi
+			.fn<(id: string, toIndex: number) => Promise<void>>()
+			.mockReturnValueOnce(first.promise)
+			.mockResolvedValue(undefined);
+		const { result } = renderHook(() =>
+			useColumnOrder(columns, persist, onFailure),
+		);
+
+		await act(async () => {
+			void result.current.move("C", 0);
+		});
+		await act(async () => {
+			void result.current.move("B", 0);
+		});
+		await act(async () => first.reject(new Error("down")));
+
+		// "B to 0" was made on top of the failed move, so it's rolled back too.
+		expect(persist).toHaveBeenCalledOnce();
+		expect(onFailure).toHaveBeenCalledOnce();
+		expect(names(result.current.columns)).toEqual(["A", "B", "C"]);
 	});
 
 	it("ignores a move to where the Column already is", async () => {

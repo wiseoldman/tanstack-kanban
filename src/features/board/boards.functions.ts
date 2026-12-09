@@ -50,6 +50,7 @@ export const createBoardFn = createServerFn({ method: "POST" })
 		createBoard(await getDb(), context.user.id, { name: data.name }),
 	);
 
+/** Renames the Board; the name follows the New dialog's rules. */
 export const renameBoardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { boardId: string; name: string }) => ({
@@ -89,6 +90,7 @@ export const addColumnFn = createServerFn({ method: "POST" })
 		),
 	);
 
+/** Renames a Column on one of the User's Boards. */
 export const renameColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { columnId: string; name: string }) => ({
@@ -103,6 +105,7 @@ export const renameColumnFn = createServerFn({ method: "POST" })
 		),
 	);
 
+/** Deletes a Column for good, with its Cards once there are Cards. */
 export const deleteColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { columnId: string }) => ({

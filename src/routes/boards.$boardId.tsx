@@ -41,38 +41,33 @@ function BoardRoute() {
 	const router = useRouter();
 	const boardId = board.id;
 
-	// Each change saves, then reloads the page's data before it resolves.
-	const reload = () => router.invalidate();
+	/**
+	 * Saves, then reloads the page's data before resolving. A failed save
+	 * rejects at once, so a moved Column rolls back without waiting, and
+	 * reloads in the background in case the server changed anyway.
+	 */
+	async function saved(save: Promise<unknown>) {
+		try {
+			await save;
+		} catch (error) {
+			void router.invalidate();
+			throw error;
+		}
+		await router.invalidate();
+	}
+
 	const actions: BoardActions = {
-		renameBoard: async (name) => {
-			await renameBoardFn({ data: { boardId, name } });
-			await reload();
-		},
+		renameBoard: (name) => saved(renameBoardFn({ data: { boardId, name } })),
 		deleteBoard: async () => {
 			await deleteBoardFn({ data: { boardId } });
 			await router.navigate({ to: "/" });
 		},
-		addColumn: async (name) => {
-			await addColumnFn({ data: { boardId, name } });
-			await reload();
-		},
-		renameColumn: async (columnId, name) => {
-			await renameColumnFn({ data: { columnId, name } });
-			await reload();
-		},
-		deleteColumn: async (columnId) => {
-			await deleteColumnFn({ data: { columnId } });
-			await reload();
-		},
-		moveColumn: async (columnId, toIndex) => {
-			try {
-				await moveColumnFn({ data: { columnId, toIndex } });
-			} finally {
-				// Reload after a failure too: the order on screen rolls back
-				// to whatever the server holds now.
-				await reload();
-			}
-		},
+		addColumn: (name) => saved(addColumnFn({ data: { boardId, name } })),
+		renameColumn: (columnId, name) =>
+			saved(renameColumnFn({ data: { columnId, name } })),
+		deleteColumn: (columnId) => saved(deleteColumnFn({ data: { columnId } })),
+		moveColumn: (columnId, toIndex) =>
+			saved(moveColumnFn({ data: { columnId, toIndex } })),
 	};
 
 	return <BoardPage board={board} columns={columns} actions={actions} />;

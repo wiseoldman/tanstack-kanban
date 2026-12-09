@@ -101,7 +101,7 @@ export function ColumnList({
 					className="flex flex-1 items-start gap-4 overflow-x-auto px-4 pb-4 md:px-8"
 				>
 					{columns.map((column) => (
-						<ColumnCard
+						<ColumnPanel
 							key={column.id}
 							column={column}
 							onRename={(name) => onRename(column.id, name)}
@@ -115,7 +115,7 @@ export function ColumnList({
 	);
 }
 
-function ColumnCard({
+function ColumnPanel({
 	column,
 	onRename,
 	onDelete,
