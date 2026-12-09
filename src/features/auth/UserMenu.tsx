@@ -1,5 +1,6 @@
 import { ChevronsUpDown, LogOut } from "lucide-react";
 
+import { Avatar, AvatarFallback } from "#/components/ui/avatar";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -16,6 +17,18 @@ import {
 
 import type { SessionUser } from "./auth";
 
+/**
+ * Up to two letters for the avatar: the first of the name's first and last
+ * words. A default name is the email's local part, so `-`, `.` and `_`
+ * split words too.
+ */
+function initials(name: string): string {
+	const words = name.split(/[\s._-]+/).filter(Boolean);
+	const first = words[0]?.[0] ?? "?";
+	const last = words.length > 1 ? (words.at(-1)?.[0] ?? "") : "";
+	return (first + last).toUpperCase();
+}
+
 /** The sidebar's User menu: who is signed in, and Sign out. */
 export function UserMenu({
 	user,
@@ -29,7 +42,16 @@ export function UserMenu({
 			<SidebarMenuItem>
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
-						<SidebarMenuButton aria-label={`User menu for ${user.name}`}>
+						{/* Collapsed to icons, only the avatar shows. */}
+						<SidebarMenuButton
+							size="lg"
+							aria-label={`User menu for ${user.name}`}
+						>
+							<Avatar className="rounded-lg">
+								<AvatarFallback className="rounded-lg">
+									{initials(user.name)}
+								</AvatarFallback>
+							</Avatar>
 							<span className="truncate">{user.name}</span>
 							<ChevronsUpDown aria-hidden="true" className="ml-auto" />
 						</SidebarMenuButton>

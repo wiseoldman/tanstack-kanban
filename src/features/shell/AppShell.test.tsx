@@ -8,13 +8,25 @@ import {
 } from "@tanstack/react-router";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { UserMenu } from "#/features/auth/UserMenu";
 
 import { AppShell } from "./AppShell";
 
-// jsdom has no matchMedia, which the sidebar reads to pick desktop or phone.
+// jsdom has no matchMedia, which the sidebar reads to pick desktop or phone,
+// nor ResizeObserver, which a nav link's tooltip uses to place itself.
 function stubViewport(width: number) {
 	vi.stubGlobal("innerWidth", width);
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+	);
 	vi.stubGlobal("matchMedia", (query: string) => ({
 		matches: false,
 		media: query,
@@ -26,10 +38,13 @@ function stubViewport(width: number) {
 	});
 }
 
-async function renderShellAt(path: string) {
+async function renderShellAt(
+	path: string,
+	userMenu: ReactNode = <span>Signed-in user</span>,
+) {
 	const rootRoute = createRootRoute({
 		component: () => (
-			<AppShell userMenu={<span>Signed-in user</span>}>
+			<AppShell userMenu={userMenu}>
 				<Outlet />
 			</AppShell>
 		),
@@ -106,6 +121,69 @@ describe("AppShell", () => {
 		await renderShellAt("/");
 
 		expect(screen.getByText("Signed-in user")).toBeVisible();
+	});
+
+	it("collapses to icons and expands again, naming what its button will do", async () => {
+		stubViewport(1280);
+		await renderShellAt("/");
+		const sidebar = () =>
+			document.querySelector('[data-slot="sidebar"]') as HTMLElement;
+		expect(sidebar()).toHaveAttribute("data-state", "expanded");
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Collapse sidebar" }),
+		);
+		expect(sidebar()).toHaveAttribute("data-state", "collapsed");
+		expect(sidebar()).toHaveAttribute("data-collapsible", "icon");
+		expect(
+			screen.queryByRole("button", { name: "Collapse sidebar" }),
+		).not.toBeInTheDocument();
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Expand sidebar" }),
+		);
+		expect(sidebar()).toHaveAttribute("data-state", "expanded");
+	});
+
+	it("collapsed, nav links keep their names, mark the current page and name themselves in a tooltip", async () => {
+		stubViewport(1280);
+		await renderShellAt("/templates");
+		await userEvent.click(
+			screen.getByRole("button", { name: "Collapse sidebar" }),
+		);
+
+		const templates = within(nav()).getByRole("link", { name: "Templates" });
+		expect(templates).toHaveAttribute("aria-current", "page");
+		expect(
+			within(nav()).getByRole("link", { name: "Boards" }),
+		).not.toHaveAttribute("aria-current");
+
+		await userEvent.hover(templates);
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Templates");
+	});
+
+	it("collapsed, the User menu is an avatar with the User's initials, and still opens", async () => {
+		stubViewport(1280);
+		await renderShellAt(
+			"/",
+			<UserMenu
+				user={{ id: "u1", name: "Ada Lovelace", email: "ada@example.test" }}
+				onSignOut={() => {}}
+			/>,
+		);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Collapse sidebar" }),
+		);
+
+		const trigger = screen.getByRole("button", {
+			name: "User menu for Ada Lovelace",
+		});
+		expect(trigger).toHaveTextContent("AL");
+
+		await userEvent.click(trigger);
+		expect(
+			await screen.findByRole("menuitem", { name: "Sign out" }),
+		).toBeVisible();
 	});
 
 	it("on phones hides the navigation behind a menu button, and closes it on navigation", async () => {

@@ -49,6 +49,132 @@ test.describe("desktop", () => {
 	});
 });
 
+test.describe("desktop sidebar collapse", () => {
+	test.skip(({ isMobile }) => isMobile, "desktop layout only");
+
+	const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]');
+	const collapseButton = (page: Page) =>
+		page.getByRole("button", { name: "Collapse sidebar" });
+	const expandButton = (page: Page) =>
+		page.getByRole("button", { name: "Expand sidebar" });
+	const frame = (page: Page) => page.locator('[data-slot="sidebar-inset"]');
+
+	/** Collapses with the button: a click before React hydrates is lost. */
+	async function collapse(page: Page) {
+		await expect(async () => {
+			await collapseButton(page).click();
+			await expect(expandButton(page)).toBeVisible({ timeout: 1_000 });
+		}).toPass();
+	}
+
+	test("the button collapses the sidebar to icons and expands it again", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
+		const framedAt = (await frame(page).boundingBox())?.x ?? 0;
+
+		await collapse(page);
+		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
+		await expect(collapseButton(page)).toBeHidden();
+		// The framed page grows into the space the sidebar gave up.
+		await expect
+			.poll(async () => (await frame(page).boundingBox())?.x)
+			.toBeLessThan(framedAt);
+		// Nav links still work and still mark the current page.
+		await nav(page).getByRole("link", { name: "Templates" }).click();
+		await expect(page).toHaveURL("/templates");
+		await expect(
+			nav(page).getByRole("link", { name: "Templates" }),
+		).toHaveAttribute("aria-current", "page");
+
+		await expandButton(page).click();
+		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
+		await expect(collapseButton(page)).toBeVisible();
+	});
+
+	test("Ctrl/Cmd+B toggles the sidebar", async ({ page }) => {
+		await page.goto("/");
+		await expect(collapseButton(page)).toBeVisible();
+
+		await expect(async () => {
+			await page.keyboard.press("ControlOrMeta+b");
+			await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed", {
+				timeout: 1_000,
+			});
+		}).toPass();
+		await page.keyboard.press("ControlOrMeta+b");
+		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
+	});
+
+	test("the collapsed state survives a reload and a new tab, and the server renders it", async ({
+		page,
+		context,
+	}) => {
+		await page.goto("/");
+		await collapse(page);
+
+		await page.reload();
+		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
+		await expect(expandButton(page)).toBeVisible();
+
+		const tab = await context.newPage();
+		await tab.goto("/settings");
+		await expect(sidebar(tab)).toHaveAttribute("data-state", "collapsed");
+
+		// No flash: the HTML the server sends is already collapsed.
+		const html = await (await page.request.get("/")).text();
+		expect(html).toMatch(
+			/<div[^>]*data-state="collapsed"[^>]*data-slot="sidebar"/,
+		);
+		expect(html).toContain('aria-label="Expand sidebar"');
+		expect(html).not.toContain('aria-label="Collapse sidebar"');
+	});
+
+	test("a wide Board scrolls its Columns, not the page, expanded and collapsed", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1024, height: 720 });
+		const name = "Garden";
+		const newBoard = page.getByRole("dialog", { name: "New board" });
+		await expect(async () => {
+			await page.getByRole("button", { name: "New" }).click();
+			await expect(newBoard).toBeVisible({ timeout: 1_000 });
+		}).toPass();
+		await newBoard.getByLabel("Name").fill(name);
+		await newBoard.getByRole("button", { name: "Create" }).click();
+		await page.getByRole("main").getByRole("link", { name }).click();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+		const columns = page.getByRole("list", { name: "Columns" });
+		const addColumn = page.getByRole("dialog", { name: "Add column" });
+		for (const column of ["To do", "Doing", "Review", "Done", "Shipped"]) {
+			await page.getByRole("button", { name: "Add column" }).click();
+			await addColumn.getByLabel("Name").fill(column);
+			await addColumn.getByRole("button", { name: "Add", exact: true }).click();
+			await expect(addColumn).toBeHidden();
+			await expect(
+				columns.getByRole("heading", { level: 2 }).last(),
+			).toHaveText(column);
+		}
+
+		const columnsScroll = () =>
+			columns.evaluate((el) => el.scrollWidth > el.clientWidth);
+		const pageScrolls = () =>
+			page.evaluate(
+				() => document.documentElement.scrollWidth > window.innerWidth,
+			);
+
+		expect(await columnsScroll()).toBe(true);
+		expect(await pageScrolls()).toBe(false);
+
+		await collapse(page);
+		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
+		expect(await columnsScroll()).toBe(true);
+		expect(await pageScrolls()).toBe(false);
+	});
+});
+
 test.describe("phone", () => {
 	test.skip(({ isMobile }) => !isMobile, "phone layout only");
 
@@ -63,6 +189,10 @@ test.describe("phone", () => {
 		await expect(
 			nav(page).getByRole("link", { name: "Boards" }),
 		).toHaveAttribute("aria-current", "page");
+		// Phones have no collapse button, in the sheet or out of it.
+		await expect(
+			page.getByRole("button", { name: /(Collapse|Expand) sidebar/ }),
+		).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("dialog")).toBeHidden();
 
