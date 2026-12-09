@@ -75,6 +75,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
+          # The claude[bot] account's ID (gh api 'users/claude[bot]'). The
+          # default, 41898282, is github-actions[bot]'s, so GitHub credited
+          # Claude's commits to that account instead.
+          bot_id: "209825114"
           # The main ruleset is the hard boundary for main: no direct push,
           # no force push, and a PR needs an approving review. These deny
           # rules keep Claude from merging (directly, or by approving a PR
