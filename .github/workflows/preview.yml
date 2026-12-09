@@ -130,17 +130,25 @@ jobs:
             echo "Created Neon branch $NEON_BRANCH ($branch_id) from $NEON_PARENT_BRANCH."
           fi
 
-          # The pooled connection string, as the app uses at runtime.
+          # The pooled connection string, as the app uses at runtime, and the
+          # direct one, for migrations (as on test and production).
           # The project has one database, inherited from test.
           query=$(neon GET "/branches/$branch_id/databases" | jq -r --arg b "$branch_id" \
-            '.databases[0] | "branch_id=\($b | @uri)&database_name=\(.name | @uri)&role_name=\(.owner_name | @uri)&pooled=true"')
-          uri=$(neon GET "/connection_uri?$query" | jq -r .uri)
+            '.databases[0] | "branch_id=\($b | @uri)&database_name=\(.name | @uri)&role_name=\(.owner_name | @uri)"')
+          uri=$(neon GET "/connection_uri?$query&pooled=true" | jq -r .uri)
           echo "::add-mask::$uri"
           echo "database_url=$uri" >>"$GITHUB_OUTPUT"
+          direct_uri=$(neon GET "/connection_uri?$query&pooled=false" | jq -r .uri)
+          echo "::add-mask::$direct_uri"
+          echo "direct_database_url=$direct_uri" >>"$GITHUB_OUTPUT"
 
-      # Replaced by the real migration step in #17.
+      # Migrations run before the deploy, never at app start (ADR 0003), and a
+      # failed migration means no deploy. The branch is not seeded: it
+      # inherits test's data, and a reused branch keeps its own.
       - name: Migrate the Neon branch
-        run: echo "No migrations yet."
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.direct_database_url }}
 
       - name: Deploy to kanban-staging (preview)
         id: deploy

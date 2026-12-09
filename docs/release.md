@@ -17,7 +17,7 @@ Production is the `kanban` Vercel project. It only ever runs a build that was al
    - the commit's latest `test-smoke` check run is missing or not green;
    - the build that smoke run tested (`build-<sha>`, stored by the same run) has expired or was never made.
 4. The `deploy` job waits for approval in the `production` GitHub Environment. Approve it from the run page, or with `gh run view <run-id> --web`. Releases reach this point one at a time, in order, and none is dropped: when several wait, reject the stale ones.
-5. After approval it runs the migrate step ("No migrations yet." until #17), then deploys `build-<sha>` to `kanban` as production. Last, it fetches the production domain and fails unless the page names that same commit.
+5. After approval it migrates production's database with the released commit's migrations (`pnpm db:migrate`). If that fails, nothing is deployed. Then it deploys `build-<sha>` to `kanban` as production. Last, it fetches the production domain and fails unless the page names that same commit.
 
 Only the `deploy` job runs in the `production` environment, so only it sees production secrets. A release run's ref is its tag and a hand-started run's ref is `main`, so if the `production` environment ever gets deployment branch rules, they must allow both `v*` tags and `main`.
 

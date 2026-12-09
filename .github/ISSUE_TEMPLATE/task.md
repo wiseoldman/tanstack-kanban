@@ -17,3 +17,4 @@ labels: needs-triage
 
 - [ ] 
 - [ ] `pnpm check` passes
+- [ ] `touches-schema` only, else delete this line: follows expand/contract (`docs/agents/triage-labels.md`). Expand (only adds) or contract (drops what no deployed code has used since vX.Y.Z)?

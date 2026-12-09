@@ -2,9 +2,16 @@ name: Deploy to test
 
 # Every commit on main is built once, deployed to the test environment
 # (kanban-staging's production target) and smoke-tested there (ADR 0003).
+#
+# Running it by hand ("Run workflow", from main) also resets test: it
+# migrates and then seeds test's database before deploying main. That is the
+# only way test is reset; it is never reset from its parent. Run it once
+# after test is created, and again whenever test's data should be back to
+# the known fake data. Pushes only migrate, so data changed on test stays.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +35,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Only main is ever deployed to test, also when the run is started by
+      # hand from another branch.
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Deploy to test runs from main only, not $GITHUB_REF."
+          exit 1
+
       - uses: actions/checkout@v7
 
       # Reads the pnpm version from package.json's packageManager field.
@@ -77,9 +92,17 @@ jobs:
 
       # Migrations run before the deploy, never at app start (ADR 0003), and a
       # failed migration means no deploy. DATABASE_URL is test's direct
-      # (unpooled) Neon string. #17 adds seeding on top.
+      # (unpooled) Neon string.
       - name: Migrate test database
         run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Resetting test is migrate plus seed (see the top of this file). The
+      # seed is idempotent, so it only adds seed rows that are missing.
+      - name: Seed test database
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm db:seed
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 

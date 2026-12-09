@@ -6,7 +6,7 @@
 		"#/*": "./src/*"
 	},
 	"scripts": {
-		"dev": "pnpm db:migrate && vite dev",
+		"dev": "pnpm db:migrate && pnpm db:seed && vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
 		"lint": "biome check",
@@ -15,10 +15,11 @@
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"test:e2e": "pnpm db:migrate && playwright test",
+		"test:e2e": "pnpm db:migrate && pnpm db:seed && playwright test",
 		"check": "pnpm lint && pnpm typecheck && pnpm test",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "node scripts/db-migrate.ts"
+		"db:migrate": "node scripts/db-migrate.ts",
+		"db:seed": "node scripts/db-seed.ts"
 	},
 	"dependencies": {
 		"@electric-sql/pglite": "^0.6.1",
