@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 
 import { BoardList } from "#/features/board/BoardList";
-import { getBoards, newBoard } from "#/features/board/boards.functions";
+import { createBoardFn, getBoards } from "#/features/board/boards.functions";
 
 export const Route = createFileRoute("/")({
 	loader: () => getBoards(),
@@ -12,7 +12,7 @@ function Home() {
 	const router = useRouter();
 
 	async function create(name: string) {
-		await newBoard({ data: { name } });
+		await createBoardFn({ data: { name } });
 		await router.invalidate();
 	}
 

@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+
 import { BoardNotFound, BoardPage } from "#/features/board/BoardPage";
 import { getBoard } from "#/features/board/boards.functions";
 

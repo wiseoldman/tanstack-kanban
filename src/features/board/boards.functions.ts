@@ -25,7 +25,7 @@ export const getBoard = createServerFn({ method: "GET" })
 	);
 
 /** Creates a blank Board for the User from the New dialog. */
-export const newBoard = createServerFn({ method: "POST" })
+export const createBoardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { name: string }) => ({ name: String(input.name) }))
 	.handler(async ({ context, data }) =>
