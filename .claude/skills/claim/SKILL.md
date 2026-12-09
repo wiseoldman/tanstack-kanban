@@ -16,9 +16,11 @@ The script reads GitHub with `gh api`, decides, and does the assigning and label
 
 - **Exit 0, `CLAIMED`**: the issue is now assigned to the `gh` user and labelled `in-progress`. Report the claimed Scope it prints, and stay inside it for the rest of the task. Then name the branch (see below).
 - **Exit 1, `REFUSED`**: nothing was claimed. Report every reason it printed, unchanged, including each overlapping issue or PR and the shared paths. Then leave that issue as it is, Scope included, and move on to another ticket (see below).
-- **Exit 2**: bad arguments, or `gh` failed. Fix the call or report the error.
+- **Exit 2**: bad arguments, or `gh` failed. Fix the call or report the error. If the label failed after the assign, claim has already taken the assign back and says so; if it says it couldn't, report that the issue is still assigned and needs unassigning by hand.
 
 `node scripts/claim.ts <issue> --check` reports the same verdict without claiming.
+
+`--unattended` accepts only `ready-for-agent`, not `ready-for-human`. It is for agents no human is watching, such as the @claude responder (`docs/agents/claude-mention.md`); in a session with a human, leave it off.
 
 ## Name the branch after a claim
 
@@ -43,9 +45,9 @@ The rule itself, its exemptions and why there's no `release/` are in CLAUDE.md's
 
 ## What it refuses
 
-- The issue isn't `ready-for-agent` or `ready-for-human`, or is closed.
+- The issue isn't `ready-for-agent` or `ready-for-human` (with `--unattended`, isn't `ready-for-agent`), or is closed.
 - It is already `in-progress` or assigned.
-- It has open blockers (native issue dependencies).
+- It has open blockers (native issue dependencies), or GitHub didn't return its open-blocker count.
 - It is `touches-schema` and another `touches-schema` issue is `in-progress`.
 - It has no `## Scope` section ("add a Scope section first"), or its Scope names no paths in backticks.
 - Its Scope overlaps the Scope of an `in-progress` issue, or the changed files of an open PR.

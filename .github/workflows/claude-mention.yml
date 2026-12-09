@@ -72,8 +72,8 @@ jobs:
           persist-credentials: false
 
       # On an issue (not a PR), decide before Claude starts whether it may
-      # commit: only if the issue is ready-for-agent and `claim.ts --check`
-      # passes, the same verdict `/claim` would give any other agent. Any
+      # commit: only if `claim.ts --check --unattended` passes, the verdict
+      # `/claim` would give any other agent, narrowed to ready-for-agent. Any
       # other outcome, an error included, means no commits.
       - name: Set up Node for the claim check
         if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
@@ -90,11 +90,8 @@ jobs:
           ISSUE: ${{ github.event.issue.number }}
         run: |
           may_commit=false
-          ready=$(gh api "repos/$GH_REPO/issues/$ISSUE" \
-            --jq '[.labels[].name] | index("ready-for-agent") != null') || ready=unknown
-          if [ "$ready" != "true" ]; then
-            echo "#$ISSUE is not ready-for-agent."
-          elif node scripts/claim.ts "$ISSUE" --check; then
+          # --unattended: only ready-for-agent, never ready-for-human.
+          if node scripts/claim.ts "$ISSUE" --check --unattended; then
             may_commit=true
           fi
           echo "may_commit=$may_commit" >> "$GITHUB_OUTPUT"

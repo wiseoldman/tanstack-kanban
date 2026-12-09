@@ -29,6 +29,7 @@ function context(overrides: Partial<ClaimContext> = {}): ClaimContext {
 		inProgress: [],
 		openPulls: [],
 		force: false,
+		unattended: false,
 		...overrides,
 	};
 }
@@ -150,6 +151,11 @@ describe("checkClaim", () => {
 			"already assigned to @someone",
 		],
 		["it has open blockers", { openBlockers: 2 }, "2 open blockers"],
+		[
+			"GitHub didn't say how many open blockers it has",
+			{ openBlockers: null },
+			"GitHub did not return #21's open-blocker count, so claim can't tell whether it is blocked.",
+		],
 		["it is closed", { state: "closed" as const }, "is closed"],
 		[
 			"it has no Scope section",
@@ -412,7 +418,8 @@ describe("runClaim", () => {
 			expect(run(github, ...argv)).toEqual({
 				code: 2,
 				stdout: "",
-				stderr: "Usage: node scripts/claim.ts <issue> [--check] [--force]",
+				stderr:
+					"Usage: node scripts/claim.ts <issue> [--check] [--force] [--unattended]",
 			});
 		},
 	);
@@ -426,6 +433,63 @@ describe("runClaim", () => {
 			stderr: "claim failed: gh: Not Found (HTTP 404) for issue 21",
 		});
 		expect(github.writes).toEqual([]);
+	});
+
+	test("--unattended refuses a ready-for-human issue that a plain claim takes", () => {
+		const github = new FakeGitHub({
+			issues: [listed({ labels: ["ready-for-human"] })],
+		});
+
+		expect(run(github, "21", "--check").code).toBe(0);
+		expect(run(github, "21", "--check", "--unattended")).toEqual({
+			code: 1,
+			stdout: [
+				"REFUSED: #21 /claim takes an issue safely was not claimed.",
+				"- #21 is not `ready-for-agent`, which an unattended claim needs.",
+			].join("\n"),
+			stderr: "",
+		});
+	});
+
+	test("--unattended still claims a ready-for-agent issue", () => {
+		const github = new FakeGitHub({ issues: [listed()] });
+
+		expect(run(github, "21", "--check", "--unattended").code).toBe(0);
+	});
+
+	test("when labelling fails after the assign, undoes the assign and exits 2", () => {
+		const github = new FakeGitHub({
+			issues: [listed()],
+			login: "agent",
+			failing: ["label"],
+		});
+
+		expect(run(github, "21")).toEqual({
+			code: 2,
+			stdout: "",
+			stderr: [
+				"claim failed: gh: label failed on issue 21",
+				"Undid the claim: unassigned @agent from #21, which is as it was before.",
+			].join("\n"),
+		});
+		expect(github.issue(21).assignees).toEqual([]);
+		expect(github.issue(21).labels).toEqual(["ready-for-agent"]);
+	});
+
+	test("says so when the undo fails too, so the half-claim can be fixed by hand", () => {
+		const github = new FakeGitHub({
+			issues: [listed()],
+			login: "agent",
+			failing: ["label", "unassign"],
+		});
+
+		const { code, stderr } = run(github, "21");
+
+		expect(code).toBe(2);
+		expect(stderr).toContain(
+			"Could not undo the claim: #21 is still assigned to @agent without `in-progress`; unassign @agent by hand (gh: unassign failed on issue 21).",
+		);
+		expect(github.issue(21).assignees).toEqual(["agent"]);
 	});
 
 	test("an in-progress PR and the issue itself never count as overlaps", () => {

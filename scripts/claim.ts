@@ -1,13 +1,15 @@
 /**
  * `/claim <issue>`: the safe way to take a ticket.
  *
- *   node scripts/claim.ts <issue> [--check] [--force]
+ *   node scripts/claim.ts <issue> [--check] [--force] [--unattended]
  *
  * Refuses (claims nothing, exit 1) when the issue isn't claimable or its Scope
  * overlaps an `in-progress` issue or an open PR's changed files. Otherwise it
- * assigns the current `gh` user and adds `in-progress` (exit 0). `--check`
- * only reports. `--force` is the owner's override for Scope overlaps only, and
- * comments on both sides; agents never pass it unless the human asks.
+ * assigns the current `gh` user and adds `in-progress` (exit 0); if the label
+ * fails, it takes the assign back (exit 2). `--check` only reports. `--force`
+ * is the owner's override for Scope overlaps only, and comments on both
+ * sides; agents never pass it unless the human asks. `--unattended` accepts
+ * only `ready-for-agent`, for agents no human is watching.
  */
 import { pathToFileURL } from "node:url";
 
@@ -159,6 +161,11 @@ export interface ClaimContext {
 	openPulls: PullSnapshot[];
 	/** The owner's override: claim despite Scope overlaps (and nothing else). */
 	force: boolean;
+	/**
+	 * Claiming for an agent no human is watching (the @claude responder): only
+	 * `ready-for-agent` will do, since `ready-for-human` needs a person.
+	 */
+	unattended: boolean;
 }
 
 /** Another issue or PR whose Scope or changed files overlap the claim. */
@@ -180,7 +187,13 @@ export function checkClaim(context: ClaimContext): ClaimVerdict {
 	const ref = `#${issue.number}`;
 
 	if (issue.state !== "open") reasons.push(`${ref} is closed.`);
-	if (!CLAIMABLE_LABELS.some((label) => issue.labels.includes(label))) {
+	if (context.unattended) {
+		if (!issue.labels.includes("ready-for-agent")) {
+			reasons.push(
+				`${ref} is not \`ready-for-agent\`, which an unattended claim needs.`,
+			);
+		}
+	} else if (!CLAIMABLE_LABELS.some((label) => issue.labels.includes(label))) {
 		reasons.push(`${ref} is not \`ready-for-agent\` or \`ready-for-human\`.`);
 	}
 	if (issue.labels.includes("in-progress")) {
@@ -190,7 +203,11 @@ export function checkClaim(context: ClaimContext): ClaimVerdict {
 		const who = issue.assignees.map((login) => `@${login}`).join(", ");
 		reasons.push(`${ref} is already assigned to ${who}.`);
 	}
-	if (issue.openBlockers > 0) {
+	if (issue.openBlockers === null) {
+		reasons.push(
+			`GitHub did not return ${ref}'s open-blocker count, so claim can't tell whether it is blocked.`,
+		);
+	} else if (issue.openBlockers > 0) {
 		const blockers =
 			issue.openBlockers === 1
 				? "1 open blocker"
@@ -300,10 +317,19 @@ function snapshot({ isPullRequest: _, ...issue }: ListedIssue): IssueSnapshot {
 	return issue;
 }
 
+const USAGE =
+	"Usage: node scripts/claim.ts <issue> [--check] [--force] [--unattended]";
+
+interface Flags {
+	force: boolean;
+	checkOnly: boolean;
+	unattended: boolean;
+}
+
 function loadContext(
 	github: ClaimGitHub,
 	number: number,
-	force: boolean,
+	{ force, unattended }: Pick<Flags, "force" | "unattended">,
 ): ClaimContext {
 	const issue = snapshot(github.issue(number));
 	// The one place PRs and the issue being claimed are left out.
@@ -314,7 +340,7 @@ function loadContext(
 		...pull,
 		files: allPages((page) => github.pullFiles(pull.number, page)),
 	}));
-	return { issue, inProgress, openPulls, force };
+	return { issue, inProgress, openPulls, force, unattended };
 }
 
 function forcedComment(conflict: Conflict, claimed: number): string {
@@ -337,22 +363,44 @@ export function runClaim(
 	github: ClaimGitHub,
 	output: Output = console,
 ): number {
-	const force = argv.includes("--force");
-	const checkOnly = argv.includes("--check");
+	const flags: Flags = {
+		force: argv.includes("--force"),
+		checkOnly: argv.includes("--check"),
+		unattended: argv.includes("--unattended"),
+	};
 	const ref = argv.find((arg) => !arg.startsWith("--"));
 	const number = Number(ref?.replace(/^#/, ""));
 	if (!Number.isInteger(number) || number <= 0) {
-		output.error("Usage: node scripts/claim.ts <issue> [--check] [--force]");
+		output.error(USAGE);
 		return 2;
 	}
 
 	try {
-		return claim(github, output, number, { force, checkOnly });
+		return claim(github, output, number, flags);
 	} catch (error) {
-		output.error(
-			`claim failed: ${error instanceof Error ? error.message : error}`,
-		);
+		output.error(`claim failed: ${message(error)}`);
 		return 2;
+	}
+}
+
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Takes back an assign whose `in-progress` label never landed, so a failed
+ * claim leaves the issue as it was. Returns the line that says how it went.
+ */
+function undoAssign(
+	github: ClaimGitHub,
+	number: number,
+	login: string,
+): string {
+	try {
+		github.unassign(number, login);
+		return `Undid the claim: unassigned @${login} from #${number}, which is as it was before.`;
+	} catch (error) {
+		return `Could not undo the claim: #${number} is still assigned to @${login} without \`in-progress\`; unassign @${login} by hand (${message(error)}).`;
 	}
 }
 
@@ -360,9 +408,9 @@ function claim(
 	github: ClaimGitHub,
 	output: Output,
 	number: number,
-	{ force, checkOnly }: { force: boolean; checkOnly: boolean },
+	flags: Flags,
 ): number {
-	const context = loadContext(github, number, force);
+	const context = loadContext(github, number, flags);
 	const verdict = checkClaim(context);
 	const title = `#${number} ${context.issue.title}`;
 
@@ -378,7 +426,7 @@ function claim(
 	}
 
 	const scope = verdict.scope.map((path) => `- ${path}`).join("\n");
-	if (checkOnly) {
+	if (flags.checkOnly) {
 		output.log(`CLAIMABLE: ${title}\nScope:\n${scope}`);
 		for (const conflict of verdict.forcedConflicts) {
 			output.log(`--force would override: ${describeConflict(conflict)}`);
@@ -388,7 +436,13 @@ function claim(
 
 	const login = github.currentUser();
 	github.assign(number, login);
-	github.addLabel(number, "in-progress");
+	try {
+		github.addLabel(number, "in-progress");
+	} catch (error) {
+		output.error(`claim failed: ${message(error)}`);
+		output.error(undoAssign(github, number, login));
+		return 2;
+	}
 	for (const conflict of verdict.forcedConflicts) {
 		const body = forcedComment(conflict, number);
 		for (const target of [number, conflict.number]) {

@@ -14,8 +14,11 @@ export interface IssueSnapshot {
 	state: "open" | "closed";
 	labels: string[];
 	assignees: string[];
-	/** Open native blockers (`issue_dependencies_summary.blocked_by`). */
-	openBlockers: number;
+	/**
+	 * Open native blockers (`issue_dependencies_summary.blocked_by`), or `null`
+	 * when GitHub didn't return the count.
+	 */
+	openBlockers: number | null;
 	body: string;
 }
 
@@ -40,6 +43,7 @@ export interface ClaimGitHub {
 	/** The login of the authenticated user. */
 	currentUser(): string;
 	assign(issue: number, login: string): void;
+	unassign(issue: number, login: string): void;
 	addLabel(issue: number, label: string): void;
 	comment(issue: number, body: string): void;
 }
@@ -80,7 +84,7 @@ function listed(issue: RestIssue): ListedIssue {
 		state: issue.state,
 		labels: issue.labels.map((label) => label.name),
 		assignees: issue.assignees.map((assignee) => assignee.login),
-		openBlockers: issue.issue_dependencies_summary?.blocked_by ?? 0,
+		openBlockers: issue.issue_dependencies_summary?.blocked_by ?? null,
 		body: issue.body ?? "",
 		isPullRequest: issue.pull_request !== undefined,
 	};
@@ -107,6 +111,14 @@ export function ghGitHub(): ClaimGitHub {
 		currentUser: () => gh<{ login: string }>("user").login,
 		assign: (issue, login) =>
 			post(`issues/${issue}/assignees`, `assignees[]=${login}`),
+		unassign: (issue, login) =>
+			gh(
+				"-X",
+				"DELETE",
+				`${REPO}/issues/${issue}/assignees`,
+				"-f",
+				`assignees[]=${login}`,
+			),
 		addLabel: (issue, label) =>
 			post(`issues/${issue}/labels`, `labels[]=${label}`),
 		comment: (issue, body) => post(`issues/${issue}/comments`, `body=${body}`),
@@ -117,6 +129,7 @@ export function ghGitHub(): ClaimGitHub {
 
 export type Write =
 	| { kind: "assign"; issue: number; login: string }
+	| { kind: "unassign"; issue: number; login: string }
 	| { kind: "label"; issue: number; label: string }
 	| { kind: "comment"; issue: number; body: string };
 
@@ -129,18 +142,21 @@ export interface FakeRepo {
 	pulls?: FakePull[];
 	/** The authenticated user; `octocat` when left out. */
 	login?: string;
+	/** Kinds of write that fail like a `gh` error, writing nothing. */
+	failing?: Write["kind"][];
 }
 
 /**
- * A repository held in memory. Unknown issues fail like `gh` does on a 404,
- * and every write is recorded, in order, in `writes`.
+ * A repository held in memory. Unknown issues fail like `gh` does on a 404.
+ * Every write that succeeds changes the issue it names and is recorded, in
+ * order, in `writes`; kinds listed in `failing` throw instead.
  */
 export class FakeGitHub implements ClaimGitHub {
 	readonly writes: Write[] = [];
 	private readonly repo: FakeRepo;
 
 	constructor(repo: FakeRepo) {
-		this.repo = repo;
+		this.repo = structuredClone(repo);
 	}
 
 	issue(number: number): ListedIssue {
@@ -177,15 +193,32 @@ export class FakeGitHub implements ClaimGitHub {
 	}
 
 	assign(issue: number, login: string): void {
-		this.writes.push({ kind: "assign", issue, login });
+		this.write({ kind: "assign", issue, login });
+	}
+
+	unassign(issue: number, login: string): void {
+		this.write({ kind: "unassign", issue, login });
 	}
 
 	addLabel(issue: number, label: string): void {
-		this.writes.push({ kind: "label", issue, label });
+		this.write({ kind: "label", issue, label });
 	}
 
 	comment(issue: number, body: string): void {
-		this.writes.push({ kind: "comment", issue, body });
+		this.write({ kind: "comment", issue, body });
+	}
+
+	private write(write: Write): void {
+		if (this.repo.failing?.includes(write.kind)) {
+			throw new Error(`gh: ${write.kind} failed on issue ${write.issue}`);
+		}
+		const target = this.repo.issues.find((i) => i.number === write.issue);
+		if (target && write.kind === "assign") target.assignees.push(write.login);
+		if (target && write.kind === "unassign") {
+			target.assignees = target.assignees.filter((l) => l !== write.login);
+		}
+		if (target && write.kind === "label") target.labels.push(write.label);
+		this.writes.push(write);
 	}
 }
 
