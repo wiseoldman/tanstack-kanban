@@ -234,13 +234,11 @@ jget() {
 # inputs first, e.g. body=$(export P_NAME=x; jbody '{ name: e.P_NAME }').
 jbody() { node -e 'process.stdout.write(JSON.stringify(new Function("e", "return (" + process.argv[1] + ")")(process.env)))' "$1"; }
 
-# neon METHOD PATH [BODY]: call the Neon API, print the response.
+# neon COMMAND [ARGS...]: run scripts/neon-branch.ts, the one way this repo
+# reaches Neon (the preview deploy uses it too), so a locked project (423) is
+# retried here the same way. The key goes in its environment, not on a command line.
 neon() {
-  local method="$1" path="$2" body="${3:-}"
-  printf '%s' "$body" | curl -sS --fail-with-body -X "$method" \
-    -H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json" \
-    -H "Content-Type: application/json" ${body:+--data-binary @-} \
-    "https://console.neon.tech/api/v2$path"
+  NEON_API_KEY="$NEON_API_KEY" NEON_PROJECT_ID="$NEON_PROJECT_ID" node scripts/neon-branch.ts "$@"
 }
 
 # vercel METHOD PATH [BODY]: call the Vercel API in the account that owns the projects.
@@ -265,17 +263,11 @@ env_secret() {
 # connection_uris BRANCH VAR: fill VAR (direct, for migrations in CI) and
 # VAR_POOLED (for the app at runtime) from the Neon API.
 connection_uris() {
-  local name="$1" var="$2" bid dbs db role q
-  bid=$(neon GET "/projects/$NEON_PROJECT_ID/branches" | jget "(j.branches.find(b => b.name === '$name') || {}).id")
-  [[ -n "$bid" ]] || die "Neon branch '$name' not found; re-run to create it"
-  dbs=$(neon GET "/projects/$NEON_PROJECT_ID/branches/$bid/databases")
-  db=$(jget 'j.databases[0].name' <<<"$dbs")
-  role=$(jget 'j.databases[0].owner_name' <<<"$dbs")
-  [[ -n "$db" && -n "$role" ]] || die "Neon branch '$name' has no database yet; wait a minute and re-run"
-  q="branch_id=$bid&database_name=$db&role_name=$role"
-  printf -v "$var" '%s' "$(neon GET "/projects/$NEON_PROJECT_ID/connection_uri?$q" | jget 'j.uri')"
-  printf -v "${var}_POOLED" '%s' "$(neon GET "/projects/$NEON_PROJECT_ID/connection_uri?$q&pooled=true" | jget 'j.uri')"
-  ok "connection strings for $name (database $db, role $role)"
+  local name="$1" var="$2" uris
+  uris=$(neon uris "$name") || die "no connection strings for Neon branch '$name'; if it was just created, wait a minute and re-run"
+  printf -v "$var" '%s' "$(jget 'j.direct' <<<"$uris")"
+  printf -v "${var}_POOLED" '%s' "$(jget 'j.pooled' <<<"$uris")"
+  ok "connection strings for $name"
 }
 
 # vercel_project NAME DATABASE_URL VAR: create the project if it's missing, pin
@@ -379,6 +371,10 @@ say "Checking the tools this wizard drives."
 for tool in gh curl node; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
+# The Neon stages run scripts/neon-branch.ts; with no arguments it prints its
+# usage and exits 2, unless this Node can't run TypeScript (before 22.18).
+rc=0; node scripts/neon-branch.ts >/dev/null 2>&1 || rc=$?
+(( rc == 2 )) || die "node $(node --version) can't run scripts/neon-branch.ts; install Node 22.18 or later"
 gh auth status >/dev/null 2>&1 || die "gh is not logged in: run 'gh auth login' first"
 [[ -n "$REPO" ]] || REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) \
   || die "gh can't tell which repo this is; set REPO=owner/name and re-run"
@@ -430,40 +426,40 @@ note "every project you own, so prefer project-scoped when it's offered."
 step "Copy the key now: Neon shows it only once."
 ask_secret NEON_API_KEY "Paste the Neon API key:"
 write_env NEON_API_KEY "$NEON_API_KEY"
-region=$(neon GET "/projects/$NEON_PROJECT_ID" | jget 'j.project.region_id') \
+region=$(neon region) \
   || die "the key can't read project $NEON_PROJECT_ID; check the ID and the key's scope"
 ok "the key works; the project is in $region"
 [[ "$region" == "$NEON_REGION" ]] || die "the project is in $region, not $NEON_REGION. Delete it, create it again in Frankfurt and re-run"
 pause
 
 stage "Neon: production and test branches"
-branches=$(neon GET "/projects/$NEON_PROJECT_ID/branches")
-root_id=$(jget '(j.branches.find(b => b.default) || {}).id' <<<"$branches")
-root_name=$(jget '(j.branches.find(b => b.default) || {}).name' <<<"$branches")
+branches=$(neon list)
+root_name=$(jget '(j.find(b => b.default) || {}).name' <<<"$branches")
+[[ -n "$root_name" ]] || die "the project has no root branch"
 if [[ "$root_name" == "production" ]]; then
   ok "the root branch is production"
 elif confirm "The root branch is named '$root_name'. Rename it to 'production'?"; then
-  neon PATCH "/projects/$NEON_PROJECT_ID/branches/$root_id" '{"branch":{"name":"production"}}' >/dev/null
+  neon rename "$root_name" production >/dev/null
   ok "renamed $root_name → production"
 else
   die "the root branch must be named production"
 fi
-if [[ -n "$(jget '(j.branches.find(b => b.name === "test") || {}).id' <<<"$branches")" ]]; then
+if [[ -n "$(jget '(j.find(b => b.name === "test") || {}).id' <<<"$branches")" ]]; then
   ok "the test branch exists (never reset it from production)"
 else
   say "test is branched from production once, now, while production is still empty."
   confirm "Create branch 'test' from production, with its own compute?" || die "stopped before creating test"
-  body=$(export P_PARENT="$root_id"; jbody '{ branch: { name: "test", parent_id: e.P_PARENT }, endpoints: [{ type: "read_write" }] }')
-  neon POST "/projects/$NEON_PROJECT_ID/branches" "$body" >/dev/null
+  neon create test --parent production >/dev/null
   ok "created test"
 fi
-extras=$(jget 'j.branches.filter(b => !b.default && b.name !== "test" && !b.name.startsWith("preview/")).map(b => b.id + ":" + b.name).join(" ")' <<<"$branches")
-for extra in $extras; do
-  if confirm "Branch '${extra#*:}' isn't in the plan and takes 1 of Neon Free's 10 branches. Delete it?"; then
-    neon DELETE "/projects/$NEON_PROJECT_ID/branches/${extra%%:*}" >/dev/null
-    ok "deleted ${extra#*:}"
+extras=$(jget 'j.filter(b => !b.default && b.name !== "test" && !b.name.startsWith("preview/")).map(b => b.name).join("\n")' <<<"$branches")
+# Read the names on fd 3, so confirm still reads the human's answer on stdin.
+while IFS= read -r extra <&3; do
+  [[ -n "$extra" ]] || continue
+  if confirm "Branch '$extra' isn't in the plan and takes 1 of Neon Free's 10 branches. Delete it?"; then
+    neon delete "$extra"   # prints what it did, or why it failed
   fi
-done
+done 3<<<"$extras"
 pause
 
 stage "Neon: connection strings"
