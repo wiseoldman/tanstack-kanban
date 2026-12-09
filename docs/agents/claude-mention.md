@@ -26,6 +26,31 @@ It never merges, approves, pushes to `main` or force-pushes. Otherwise it follow
 - **The `main` ruleset is the hard boundary for `main`.** Changes reach `main` only through a PR with an approving review, and force pushes are refused. Only admins bypass, and only through a PR. The Claude App is not an admin.
 - **Deny rules in the workflow are a guard, not a boundary.** They block `gh pr merge`, `gh pr review`, `gh api` and forced, deleting or `main` pushes, and Claude is told the same. They are what stops it from approving an owner's PR and then merging it, and from force-pushing a PR branch. A determined workaround in the shell could still get past them, so keep that in mind before asking `@claude` to act on untrusted text.
 
+## Limits
+
+Both Claude workflows, this one and the PR auto-review (`.github/workflows/claude-review.yml`), have a turn limit and a time limit. They keep a run that loops or wanders off from using up the owner's subscription quota or Actions minutes.
+
+| Workflow | Turn limit | Time limit | One run at a time |
+| --- | --- | --- | --- |
+| `@claude` responder | 30 turns | 30 minutes (job) | Per issue or PR; later mentions wait their turn |
+| PR auto-review | 15 turns | 13 minutes for Claude, 15 for the job | Per PR; a newer push cancels the running review |
+
+A turn is one round of Claude's reply and the tool calls in it, the `num_turns` in the run's log.
+
+**When a run hits a limit:**
+
+- **Turn limit:** Claude stops and the run fails. The responder's reply comment is updated to show the error, with a link to the run. The auto-review posts a comment on the PR saying it stopped early and why.
+- **Time limit:** the responder's job is cancelled and its reply comment stays as it was when time ran out. The auto-review's Claude step fails, and the review posts the same "stopped early" comment.
+- **What stays:** a push is all-or-nothing, so nothing is half-pushed. Commits the responder pushed before the limit stay on the branch, and commits it hadn't pushed are lost. Inline comments the review had already posted stay.
+
+**Tuning:**
+
+- **Turns:** set the repo variable `CLAUDE_MENTION_MAX_TURNS` or `CLAUDE_REVIEW_MAX_TURNS` (Settings → Secrets and variables → Actions → Variables, or `gh variable set CLAUDE_REVIEW_MAX_TURNS --body 20`). It takes effect on the next run, with no PR. Delete the variable to go back to the default, which is in each workflow's `claude_args`. A variable is needed because the action skips itself on a PR that changes its workflow file, so a limit changed in the file can't be tried out before merge.
+- **Time:** change `timeout-minutes` in the workflow file through a PR. Keep the review's Claude step two minutes under its job, so the "stopped early" comment still has time to post.
+- **To see a limit work:** set a turn variable to `1`, trigger a run (a `@claude` mention on a throwaway issue, or a throwaway PR), check that it stops and leaves its note, then delete the variable.
+
+**What a run costs:** runs count against the owner's Claude subscription usage limits, the same as interactive Claude Code sessions, not per token. The log's `total_cost_usd` is what the run would have cost on the API, a useful measure of size. The first `@claude` replies took 4 to 10 turns, under a minute and $0.08 to $0.10 each. A responder run that writes code and uses all 30 turns costs several times that. No auto-review has run in full yet, so check its `num_turns` after the first few PRs and raise `CLAUDE_REVIEW_MAX_TURNS` if reviews often hit 15.
+
 ## Setup
 
 - The repo secret `CLAUDE_CODE_OAUTH_TOKEN` holds the owner's token, made with `claude setup-token`. It's the only secret the job sees.
