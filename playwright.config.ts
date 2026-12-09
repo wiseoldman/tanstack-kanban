@@ -17,6 +17,10 @@ const baseURL = deployedURL ?? localURL;
 // goes on every request, so assets and server functions pass too.
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || undefined;
 
+const launchOptions = {
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+};
+
 export default defineConfig({
 	testDir: "./e2e",
 	fullyParallel: true,
@@ -30,17 +34,17 @@ export default defineConfig({
 			: undefined,
 		trace: "on-first-retry",
 	},
+	// Every spec runs at a desktop and a phone viewport, both in Chromium.
+	// Set PLAYWRIGHT_CHROMIUM_PATH where a preinstalled Chromium must be used
+	// instead of the one `playwright install` downloads.
 	projects: [
 		{
-			name: "chromium",
-			use: {
-				...devices["Desktop Chrome"],
-				// Set PLAYWRIGHT_CHROMIUM_PATH where a preinstalled Chromium must be
-				// used instead of the one `playwright install` downloads.
-				launchOptions: {
-					executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
-				},
-			},
+			name: "desktop",
+			use: { ...devices["Desktop Chrome"], launchOptions },
+		},
+		{
+			name: "phone",
+			use: { ...devices["Pixel 7"], launchOptions },
 		},
 	],
 	// e2e runs against the production build, not the dev server, on a freshly
