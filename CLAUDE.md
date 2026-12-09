@@ -48,7 +48,7 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 - Agents open and review PRs. Only a human merges.
 - Write every PR body with the `/pr` skill (Summary, Evidence, Merge Danger).
 - Research write-ups (from `/research`) go in `docs/research/<topic>.md`.
-- Handing off mid-task: run `/handoff`. It writes `.claude/handoffs/<branch>.md` (gitignored). Read that file first when picking a branch back up.
+- On a task branch, read its issue first (goal, Scope, acceptance criteria, blockers), then `.claude/handoffs/<branch>.md` if there is one, before exploring the code. `/handoff` writes that file (gitignored) when you hand off mid-task.
 
 ## Worktrees
 
