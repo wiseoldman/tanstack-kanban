@@ -47,7 +47,7 @@ Server code gets the database from `getDb()` in `src/db.ts`, which reads `proces
 
 ## Auth flow (not built yet)
 
-Proposed, not decided yet (no ADR): Better Auth, with sessions stored in the same Postgres database. A route guard in `src/features/auth/` runs in the root route's `beforeLoad`, sends signed-out users to the sign-in page, and puts the user on the router context so loaders and server functions can scope Boards to their owner. Nothing in the app checks for a user today.
+Decided in ADR 0004: Better Auth, without passwords (magic link, Google, GitHub), and sessions stored in the same Postgres database. A route guard in `src/features/auth/` runs in the root route's `beforeLoad`, sends signed-out users to the sign-in page, and puts the user on the router context so loaders and server functions can scope Boards to their owner. Nothing in the app checks for a user today.
 
 ## Environments
 

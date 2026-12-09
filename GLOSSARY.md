@@ -4,14 +4,26 @@ A personal kanban app: signed-in users organise work as cards moving across the 
 
 ## Language
 
+**User**:
+A person who signs in. Each **User** owns their own **Boards** and **Templates**, and no one else sees them.
+_Avoid_: Account, member
+
 **Board**:
-A named workspace that holds an ordered set of **Columns**.
+A named surface owned by one **User** that holds an ordered set of **Columns** and its own **Labels**.
 _Avoid_: Project, workspace
 
 **Column**:
-An ordered stage on a **Board** (for example "To do", "Doing", "Done") that holds **Cards**.
+An ordered stage on a **Board** or **Template** (for example "To do", "Doing", "Done") that holds **Cards**.
 _Avoid_: List, lane, status
 
 **Card**:
-A single piece of work on a **Board**, placed in exactly one **Column** at a position.
+A single piece of work on a **Board** or **Template**, placed in exactly one **Column** at a position. It can carry any number of the **Labels** that belong to the same **Board** or **Template**.
 _Avoid_: Task, ticket, item
+
+**Label**:
+A named, coloured tag that belongs to one **Board** or **Template** and marks **Cards** on it. Its colour comes from a fixed set.
+_Avoid_: Tag, category
+
+**Template**:
+A named blueprint of **Columns**, **Cards** and **Labels** that a new **Board** can be created from. The new **Board** gets a copy of it once, and later changes to the **Template** never reach **Boards** already made from it. Some **Templates** are built in and can't be changed; the others belong to a **User**. A **Board** made without a **Template** starts empty.
+_Avoid_: Preset, layout, board type
