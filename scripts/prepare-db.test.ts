@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type Db, MIGRATIONS_FOLDER } from "../src/db.ts";
 import { listBoards } from "../src/features/board/queries.ts";
 import { type DbConnection, prepareDb } from "./prepare-db.ts";
+import { SEED_USER } from "./seed.ts";
 
 const opened: { $client: { close(): Promise<void> } }[] = [];
 afterEach(async () => {
@@ -42,8 +43,9 @@ function memoryConnection({
 	return connection;
 }
 
+/** The seed User's Boards, the only ones a seed makes. */
 async function boardNames(db: Db): Promise<string[]> {
-	return (await listBoards(db)).map((b) => b.name);
+	return (await listBoards(db, SEED_USER.id)).map((b) => b.name);
 }
 
 describe("prepareDb", () => {
@@ -64,9 +66,9 @@ describe("prepareDb", () => {
 
 		expect(report).toEqual({ target: "PGlite (memory)", seeded: 3 });
 		expect(await boardNames(connection.db)).toEqual([
-			"Getting started",
-			"Home renovation",
 			"Product launch",
+			"Home renovation",
+			"Getting started",
 		]);
 		expect(connection.closed).toBe(true);
 	});
