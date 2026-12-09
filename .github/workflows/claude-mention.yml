@@ -25,43 +25,37 @@ jobs:
   claude:
     name: claude
     # Two gates keep a stranger's @claude from running Claude on this public
-    # repo. This `if:` skips the job unless the author is the owner, an org
-    # member or a collaborator, so no runner starts and no secret is read.
-    # The action then checks that the actor has write access, which also
-    # turns away read-only collaborators. Bots never pass: allowed_bots is
-    # left empty.
+    # repo. This `if:` skips the job unless the author is the owner or a
+    # collaborator, so no runner starts and no secret is read. The action
+    # then checks that the actor has write access, which also turns away
+    # read-only collaborators. Bots never pass: allowed_bots is left empty.
+    # Each event carries the text and its author in a different field. They
+    # are tried comment first: a comment event also carries its issue, and
+    # it is the comment's author who must pass, not the issue's.
     if: >-
+      contains(fromJSON('["OWNER", "COLLABORATOR"]'),
+        github.event.comment.author_association ||
+        github.event.review.author_association ||
+        github.event.issue.author_association) &&
       (
-        github.event_name == 'issue_comment' &&
-        contains(github.event.comment.body, '@claude') &&
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
-      ) || (
-        github.event_name == 'pull_request_review_comment' &&
-        contains(github.event.comment.body, '@claude') &&
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
-      ) || (
-        github.event_name == 'pull_request_review' &&
-        contains(github.event.review.body, '@claude') &&
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)
-      ) || (
-        github.event_name == 'issues' &&
-        (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
-        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+        contains(github.event.comment.body || github.event.review.body, '@claude') ||
+        (github.event_name == 'issues' &&
+          (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # One run per issue or PR at a time. A running reply is never cancelled;
-    # a later mention waits for it.
+    # One run per issue or PR at a time, in the order they were asked, and a
+    # running reply is never cancelled: `queue: max` keeps every waiting run
+    # instead of replacing the pending one, so no mention is dropped.
     concurrency:
       group: claude-mention-${{ github.event.issue.number || github.event.pull_request.number }}
-      cancel-in-progress: false
+      queue: max
+    # This is GitHub's own token, which only checkout uses. The action asks
+    # the Claude GitHub App for its own token (contents, issues and pull
+    # requests: write) and replies and pushes with that.
     permissions:
-      # Commit and push to a PR's branch, or to a new branch for an issue.
-      contents: write
-      # Reply on PRs and in review threads.
-      pull-requests: write
-      # Reply on issues (PR conversation comments are issue comments too).
-      issues: write
+      # Check out the repo.
+      contents: read
       # Exchange an OIDC token for the Claude GitHub App's token.
       id-token: write
       # Read CI results on PRs.
@@ -69,26 +63,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          # Keep GitHub's token out of .git/config, where Claude's shell
+          # could read it. The action sets up git with the App's token.
+          persist-credentials: false
 
       - uses: anthropics/claude-code-action@v1
         with:
-          # The only secret this job sees. GitHub's own token is not passed:
-          # the action uses the Claude GitHub App's token instead, so its
-          # pushes trigger CI on the PR.
+          # The only secret this job sees. No github_token is passed, so the
+          # action uses the Claude GitHub App's token, and its pushes trigger
+          # CI on the PR.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
-          # The main ruleset is the real boundary: pushes to main need a PR
-          # and an approving review, and force pushes to main are refused.
-          # These deny rules keep Claude from trying on PR branches too.
+          # The main ruleset is the hard boundary for main: no direct push,
+          # no force push, and a PR needs an approving review. These deny
+          # rules keep Claude from merging (directly, or by approving a PR
+          # and merging through the API) and from force-pushing PR branches.
+          # They are a guard, not a boundary: see the doc.
           claude_args: >-
             --disallowedTools
-            "Bash(gh pr merge:*)"
-            "Bash(git push --force:*)"
-            "Bash(git push -f:*)"
-            "Bash(git push --force-with-lease:*)"
-            "Bash(git push origin main:*)"
-            "Bash(git push origin HEAD:main:*)"
+            "Bash(gh pr merge *)"
+            "Bash(gh pr review *)"
+            "Bash(gh api *)"
+            "Bash(git push *--force*)"
+            "Bash(git push *-f*)"
+            "Bash(git push *+*)"
+            "Bash(git push *--mirror*)"
+            "Bash(git push *--delete*)"
+            "Bash(git push *main*)"
             --append-system-prompt
-            "Follow CLAUDE.md like any other agent in this repo. Never merge a pull request, never push to main, and never force-push."
+            "Follow CLAUDE.md like any other agent in this repo. Never merge, approve or request changes on a pull request, never push to main, and never force-push."
