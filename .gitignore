@@ -8,7 +8,8 @@ dist/
 .tanstack/
 coverage/
 
-# Local PGlite databases (one per worktree; /verify uses .pglite-verify/)
+# Local PGlite databases, one per worktree and purpose (dev .pglite/, e2e
+# .pglite-e2e/, /verify .pglite-verify/), named in scripts/worktree-env.ts
 .pglite*/
 
 # Tests

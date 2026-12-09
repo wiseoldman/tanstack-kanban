@@ -2,8 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 import { worktreeEnv } from "./scripts/worktree-env.ts";
 
-// Each worktree serves e2e on its own port: see scripts/worktree-env.ts.
-const { e2ePort: port } = worktreeEnv();
+// Each worktree serves e2e on its own port, from its own PGlite folder, so
+// a `pnpm dev` in the same worktree can keep running: see
+// scripts/worktree-env.ts.
+const { e2ePort: port, pgliteDirs } = worktreeEnv();
 const localURL = `http://localhost:${port}`;
 
 // Set PLAYWRIGHT_BASE_URL to run the specs against a deployed app (e.g. the
@@ -41,12 +43,14 @@ export default defineConfig({
 			},
 		},
 	],
-	// e2e runs against the production build, not the dev server. A deployed
-	// app is already served, so nothing is started for it.
+	// e2e runs against the production build, not the dev server, on a freshly
+	// seeded database. A deployed app is already served, so nothing is
+	// started or seeded for it.
 	webServer: deployedURL
 		? undefined
 		: {
-				command: `pnpm build && pnpm preview --port ${port} --strictPort`,
+				command: `pnpm db:seed && pnpm build && pnpm preview --port ${port} --strictPort`,
+				env: { PGLITE_DIR: pgliteDirs.e2e },
 				url: localURL,
 				reuseExistingServer: !process.env.CI,
 				timeout: 120_000,

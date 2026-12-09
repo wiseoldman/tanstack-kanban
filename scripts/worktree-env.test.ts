@@ -1,18 +1,36 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+// @vitest-environment node
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { loadWorktreeEnv } from "./worktree-env.ts";
+import {
+	loadPgliteDirs,
+	loadWorktreeEnv,
+	worktreeEnv,
+} from "./worktree-env.ts";
+
+const created: string[] = [];
+
+afterEach(() => {
+	vi.unstubAllEnvs();
+	for (const dir of created.splice(0)) {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 function mainCheckout(): string {
 	const root = mkdtempSync(join(tmpdir(), "kanban-main-"));
+	created.push(root);
 	mkdirSync(join(root, ".git"));
 	return root;
 }
 
+/** Fixed paths, so the ports derived from them are the same on every run. */
 function linkedWorktree(name: string): string {
-	const root = join(tmpdir(), "kanban-worktrees", name);
+	const parent = join(tmpdir(), "kanban-worktrees");
+	created.push(parent);
+	const root = join(parent, name);
 	mkdirSync(root, { recursive: true });
 	writeFileSync(join(root, ".git"), "gitdir: /repo/.git/worktrees/x\n");
 	return root;
@@ -74,5 +92,80 @@ describe("loadWorktreeEnv", () => {
 		expect(() => loadWorktreeEnv(root, { E2E_PORT: "abc" })).toThrow(
 			/E2E_PORT/,
 		);
+	});
+});
+
+describe("loadPgliteDirs", () => {
+	test("dev, e2e and verify each get their own folder inside the worktree", () => {
+		const root = mainCheckout();
+
+		expect(loadPgliteDirs(root, {})).toEqual({
+			dev: join(root, ".pglite"),
+			e2e: join(root, ".pglite-e2e"),
+			verify: join(root, ".pglite-verify"),
+		});
+	});
+
+	test("dev's folder is the one the app opens by default", () => {
+		const root = mainCheckout();
+		writeFileSync(join(root, ".env.local"), "PGLITE_DIR=data/db\n");
+
+		expect(loadPgliteDirs(root, {}).dev).toBe(
+			loadWorktreeEnv(root, {}).pgliteDir,
+		);
+	});
+
+	test("a PGLITE_DIR in .env.local names dev's folder only", () => {
+		const root = mainCheckout();
+		writeFileSync(join(root, ".env.local"), "PGLITE_DIR=data/db\n");
+
+		expect(loadPgliteDirs(root, {})).toEqual({
+			dev: join(root, "data", "db"),
+			e2e: join(root, ".pglite-e2e"),
+			verify: join(root, ".pglite-verify"),
+		});
+	});
+
+	test("a PGLITE_DIR set in the shell wins for every purpose", () => {
+		const root = mainCheckout();
+		writeFileSync(join(root, ".env.local"), "PGLITE_DIR=data/db\n");
+
+		expect(loadPgliteDirs(root, { PGLITE_DIR: "shared" })).toEqual({
+			dev: join(root, "shared"),
+			e2e: join(root, "shared"),
+			verify: join(root, "shared"),
+		});
+	});
+});
+
+describe("worktreeEnv", () => {
+	// Vitest runs from the repository root (where vitest.config.ts is): a
+	// source apart from the file URL that worktreeEnv() resolves from.
+	const repoRoot = resolve(process.cwd());
+
+	test("resolves from the repository root its own file sits in", () => {
+		vi.stubEnv("PGLITE_DIR", "from-shell");
+		vi.stubEnv("PORT", "3456");
+		vi.stubEnv("E2E_PORT", "4567");
+
+		expect(worktreeEnv()).toEqual({
+			port: 3456,
+			e2ePort: 4567,
+			pgliteDir: resolve(repoRoot, "from-shell"),
+			pgliteDirs: {
+				dev: resolve(repoRoot, "from-shell"),
+				e2e: resolve(repoRoot, "from-shell"),
+				verify: resolve(repoRoot, "from-shell"),
+			},
+		});
+	});
+
+	test("names the e2e and verify folders inside that root", () => {
+		vi.stubEnv("PGLITE_DIR", "");
+
+		const { pgliteDirs } = worktreeEnv();
+
+		expect(pgliteDirs.e2e).toBe(join(repoRoot, ".pglite-e2e"));
+		expect(pgliteDirs.verify).toBe(join(repoRoot, ".pglite-verify"));
 	});
 });
