@@ -1,5 +1,5 @@
 import { Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
@@ -30,8 +30,9 @@ import { useColumnOrder } from "./use-column-order";
  * the page's data reloaded; a rejection means it wasn't saved.
  */
 export interface BoardActions {
+	/** Renames the Board, or the Template. */
 	renameBoard: (name: string) => Promise<void>;
-	/** Deletes the Board for good; the caller then leaves the page. */
+	/** Deletes the Board, or the Template, for good; the caller then leaves the page. */
 	deleteBoard: () => Promise<void>;
 	addColumn: (name: string) => Promise<void>;
 	renameColumn: (columnId: string, name: string) => Promise<void>;
@@ -51,7 +52,8 @@ export interface BoardActions {
 	) => Promise<void>;
 	deleteCard: (cardId: string) => Promise<void>;
 	/**
-	 * Adds a Label to the Board, and puts it on the Card when one is given.
+	 * Adds a Label to the Board or Template, and puts it on the Card when one
+	 * is given.
 	 * Resolves with the new Label's id.
 	 */
 	createLabel: (
@@ -75,9 +77,33 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
 	labelIds: ReadonlyArray<string>;
 };
 
+/** What the board view shows: a Board, or a User's own Template. */
+export type BoardKind = "board" | "template";
+
+const WORDING = {
+	board: {
+		name: "Board name",
+		delete: "Delete board",
+		confirm: "Delete this board?",
+		deleted: (name: string) =>
+			`“${name}” and all its columns and cards are deleted for good. This can't be undone.`,
+		failed: "Couldn't delete the board. Try again.",
+	},
+	template: {
+		name: "Template name",
+		delete: "Delete template",
+		confirm: "Delete this template?",
+		deleted: (name: string) =>
+			`“${name}” and all its columns, cards and labels are deleted for good. Boards made from it stay as they are. This can't be undone.`,
+		failed: "Couldn't delete the template. Try again.",
+	},
+} satisfies Record<BoardKind, unknown>;
+
 /**
- * `/boards/<id>`: a header with the Board's name, which renames on click, Add
- * column and Delete board, then the Labels panel and the Label filter; below
+ * `/boards/<id>` and `/templates/<id>`: a header with the Board's (or
+ * Template's) name, which renames on click, `headerActions` (such as Make
+ * template or Use template), Add column and Delete, then the Labels panel
+ * and the Label filter; below
  * it the Columns side by side to rename, delete and drag into order, each
  * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
  * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
@@ -86,6 +112,7 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
  * Board's Labels are ignored.
  */
 export function BoardPage({
+	kind = "board",
 	board,
 	columns,
 	cards,
@@ -95,7 +122,10 @@ export function BoardPage({
 	onOpenCard,
 	labelFilter = [],
 	onLabelFilterChange = () => {},
+	headerActions,
 }: {
+	kind?: BoardKind;
+	/** The Board, or the Template. */
 	board: Pick<Board, "name">;
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
 	/** The Board's Cards, Column by Column, in order. */
@@ -108,7 +138,9 @@ export function BoardPage({
 	onOpenCard: (cardId: string | null) => void;
 	labelFilter?: ReadonlyArray<string>;
 	onLabelFilterChange?: (labelIds: string[]) => void;
+	headerActions?: ReactNode;
 }) {
+	const words = WORDING[kind];
 	const order = useColumnOrder(columns, actions.moveColumn, () =>
 		toast.error("Couldn't move the column, so it's back where it was."),
 	);
@@ -148,9 +180,7 @@ export function BoardPage({
 	}
 
 	function deleteBoard() {
-		actions
-			.deleteBoard()
-			.catch(() => toast.error("Couldn't delete the board. Try again."));
+		actions.deleteBoard().catch(() => toast.error(words.failed));
 	}
 
 	function deleteColumn(columnId: string) {
@@ -166,21 +196,22 @@ export function BoardPage({
 					<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
 						<InlineName
 							name={board.name}
-							label="Board name"
+							label={words.name}
 							maxLength={BOARD_NAME_MAX_LENGTH}
 							onRename={actions.renameBoard}
 						/>
 					</h1>
 					<div className="flex shrink-0 items-center gap-2">
+						{headerActions}
 						<AddColumnDialog onAdd={actions.addColumn} />
 						<ConfirmDelete
-							title="Delete this board?"
-							description={`“${board.name}” and all its columns and cards are deleted for good. This can't be undone.`}
+							title={words.confirm}
+							description={words.deleted(board.name)}
 							onConfirm={deleteBoard}
 							trigger={
 								<Button variant="outline">
 									<Trash2Icon aria-hidden="true" />
-									Delete board
+									{words.delete}
 								</Button>
 							}
 						/>

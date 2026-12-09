@@ -2,9 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
-import { listCards } from "#/features/cards/queries";
-import { listCardLabels, listLabels } from "#/features/labels/queries";
 
+import { type Holder, holderInput } from "./holder";
 import {
 	addColumn,
 	createBoard,
@@ -12,15 +11,16 @@ import {
 	deleteColumn,
 	findBoard,
 	listBoards,
-	listColumns,
 	moveColumn,
 	renameBoard,
 	renameColumn,
 } from "./queries";
+import { readView } from "./view";
 
 // Each one runs on the server, signed in only, and touches only the
-// signed-in User's Boards. A write to something missing or someone else's
-// rejects with "Not found", the same for both.
+// signed-in User's Boards, and the Columns of their Boards and Templates. A
+// write to something missing or someone else's rejects with "Not found", the
+// same for both.
 
 /** The User's Boards, newest first, for the `/` loader. */
 export const getBoards = createServerFn({ method: "GET" })
@@ -42,24 +42,9 @@ export const getBoard = createServerFn({ method: "GET" })
 		const db = await getDb();
 		const board = await findBoard(db, context.user.id, data.boardId);
 		if (!board) return null;
-		const [columns, cards, labels, cardLabels] = await Promise.all([
-			listColumns(db, context.user.id, board.id),
-			listCards(db, context.user.id, board.id),
-			listLabels(db, context.user.id, board.id),
-			listCardLabels(db, context.user.id, board.id),
-		]);
-		const labelIds = new Map<string, string[]>();
-		for (const { cardId, labelId } of cardLabels) {
-			labelIds.set(cardId, [...(labelIds.get(cardId) ?? []), labelId]);
-		}
 		return {
 			board,
-			columns,
-			cards: cards.map((card) => ({
-				...card,
-				labelIds: labelIds.get(card.id) ?? [],
-			})),
-			labels,
+			...(await readView(db, context.user.id, { boardId: board.id })),
 		};
 	});
 
@@ -96,22 +81,22 @@ export const deleteBoardFn = createServerFn({ method: "POST" })
 		found(await deleteBoard(await getDb(), context.user.id, data.boardId));
 	});
 
-/** Adds a Column at the end of the Board. */
+/** Adds a Column at the end of the Board, or of the Template. */
 export const addColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { boardId: string; name: string }) => ({
-		boardId: String(input.boardId),
+	.validator((input: Holder & { name: string }) => ({
+		holder: holderInput(input),
 		name: String(input.name),
 	}))
 	.handler(async ({ context, data }) =>
 		found(
-			await addColumn(await getDb(), context.user.id, data.boardId, {
+			await addColumn(await getDb(), context.user.id, data.holder, {
 				name: data.name,
 			}),
 		),
 	);
 
-/** Renames a Column on one of the User's Boards. */
+/** Renames a Column on one of the User's Boards or Templates. */
 export const renameColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { columnId: string; name: string }) => ({
@@ -136,7 +121,7 @@ export const deleteColumnFn = createServerFn({ method: "POST" })
 		found(await deleteColumn(await getDb(), context.user.id, data.columnId));
 	});
 
-/** Moves a Column to `toIndex` (from 0) among its Board's Columns. */
+/** Moves a Column to `toIndex` (from 0) among its Board's or Template's Columns. */
 export const moveColumnFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { columnId: string; toIndex: number }) => ({

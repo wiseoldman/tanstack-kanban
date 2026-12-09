@@ -1,9 +1,17 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, e.g. from the
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
+import {
+	type Holder,
+	heldBy,
+	holderOf,
+	isUuid,
+	ownedBy,
+	ownsHolder,
+} from "./holder.ts";
 import { keyBetween } from "./position.ts";
 import {
 	type Board,
@@ -14,7 +22,8 @@ import {
 } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only that User's
-// Boards and their Columns: another User's behaves exactly like a missing one.
+// Boards, and the Columns of their Boards and Templates: another User's
+// behaves exactly like a missing one.
 //
 // No query uses a transaction: Neon over HTTP has none. A write checks the
 // Board is the User's first, then writes one statement.
@@ -98,44 +107,47 @@ export async function deleteBoard(
 	return deleted.length > 0;
 }
 
-/** The Board's Columns in order: [] when the Board is missing or not the User's. */
+/**
+ * The Columns of a Board or Template in order: [] when it is missing or not
+ * the User's.
+ */
 export async function listColumns(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 ): Promise<Column[]> {
-	if (!(await findBoard(db, ownerId, boardId))) return [];
+	if (!(await ownsHolder(db, ownerId, holder))) return [];
 	return db
 		.select()
 		.from(boardColumn)
-		.where(eq(boardColumn.boardId, boardId))
+		.where(heldBy(boardColumn, holder))
 		.orderBy(...columnOrder);
 }
 
 /**
- * A new Column at the end of the User's Board, or undefined when the Board
- * is missing or not theirs. Names follow the Board's rules, with
+ * A new Column at the end of the User's Board or Template, or undefined when
+ * it is missing or not theirs. Names follow the Board's rules, with
  * COLUMN_NAME_MAX_LENGTH.
  */
 export async function addColumn(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 	values: { name: string },
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
-	if (!(await findBoard(db, ownerId, boardId))) return undefined;
-	return retryOnTakenPosition(POSITION_KEY, async () => {
+	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
+	return retryOnTakenPosition(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: boardColumn.position })
 			.from(boardColumn)
-			.where(eq(boardColumn.boardId, boardId))
+			.where(heldBy(boardColumn, holder))
 			.orderBy(sql`${boardColumn.position} collate "C" desc`)
 			.limit(1);
 		const [created] = await db
 			.insert(boardColumn)
 			.values({
-				boardId,
+				...holder,
 				name,
 				position: keyBetween(last?.position ?? null, null),
 			})
@@ -183,8 +195,9 @@ export async function deleteColumn(
 
 /**
  * Moves the User's Column so it is at `toIndex` (from 0) among its Board's
- * Columns, clamped to the ends. Writes only the moved Column, and nothing at
- * all when it is already there. Undefined when it is missing or not theirs.
+ * or Template's Columns, clamped to the ends. Writes only the moved Column,
+ * and nothing at all when it is already there. Undefined when it is missing
+ * or not theirs.
  */
 export async function moveColumn(
 	db: Db,
@@ -193,7 +206,7 @@ export async function moveColumn(
 	toIndex: number,
 ): Promise<Column | undefined> {
 	if (!isUuid(columnId)) return undefined;
-	return retryOnTakenPosition(POSITION_KEY, async () => {
+	return retryOnTakenPosition(POSITION_KEYS, async () => {
 		const [moved] = await db
 			.select()
 			.from(boardColumn)
@@ -203,7 +216,7 @@ export async function moveColumn(
 			await db
 				.select()
 				.from(boardColumn)
-				.where(eq(boardColumn.boardId, moved.boardId))
+				.where(heldBy(boardColumn, holderOf(moved)))
 				.orderBy(...columnOrder)
 		).filter((column) => column.id !== columnId);
 		const at = Math.max(0, Math.min(Math.trunc(toIndex) || 0, others.length));
@@ -226,11 +239,11 @@ export async function moveColumn(
  * Runs `write`, a read of the neighbours' positions then a write of one,
  * again when another write took that position in between (two tabs, two
  * quick adds): with no transactions, a unique `(parent, position)`
- * constraint, named `constraint`, is what catches the race, and a fresh
+ * constraint, one of `constraints`, is what catches the race, and a fresh
  * read picks a free key. Cards use it too.
  */
 export async function retryOnTakenPosition<T>(
-	constraint: string,
+	constraints: ReadonlyArray<string>,
 	write: () => Promise<T>,
 ): Promise<T> {
 	const attempts = 5;
@@ -238,35 +251,38 @@ export async function retryOnTakenPosition<T>(
 		try {
 			return await write();
 		} catch (error) {
-			if (attempt >= attempts || !positionTaken(error, constraint)) throw error;
+			if (attempt >= attempts || !positionTaken(error, constraints))
+				throw error;
 		}
 	}
 }
 
-/** True for a unique violation of `constraint`. */
-function positionTaken(error: unknown, constraint: string): boolean {
+/** True for a unique violation of one of `constraints`. */
+function positionTaken(
+	error: unknown,
+	constraints: ReadonlyArray<string>,
+): boolean {
 	// Drizzle wraps the driver's error, PGlite's and Neon's alike, in `cause`.
 	for (let e: unknown = error; e instanceof Error; e = e.cause) {
 		const { code, constraint: name } = e as {
 			code?: string;
 			constraint?: string;
 		};
-		if (code === "23505" && name === constraint) return true;
+		if (code === "23505" && name !== undefined && constraints.includes(name)) {
+			return true;
+		}
 	}
 	return false;
 }
 
-const POSITION_KEY = "board_column_board_id_position_key";
+const POSITION_KEYS = [
+	"board_column_board_id_position_key",
+	"board_column_template_id_position_key",
+];
 
-/** The Column with this id, if it is on one of the User's Boards. */
+/** The Column with this id, if it is on one of the User's Boards or Templates. */
 function ownedColumn(ownerId: string, columnId: string) {
-	return and(
-		eq(boardColumn.id, columnId),
-		inArray(
-			boardColumn.boardId,
-			sql`(select ${board.id} from ${board} where ${board.ownerId} = ${ownerId})`,
-		),
-	);
+	return and(eq(boardColumn.id, columnId), ownedBy(boardColumn, ownerId));
 }
 
 // Byte order, whatever the database's default collation (position.ts). The
@@ -286,7 +302,7 @@ function columnName(raw: string): string {
 }
 
 /** Trimmed; throws when blank or longer than `max`. */
-function cleanName(raw: string, what: string, max: number): string {
+export function cleanName(raw: string, what: string, max: number): string {
 	const name = raw.trim();
 	if (!name) throw new Error(`A ${what} needs a name`);
 	if (name.length > max) {
@@ -294,10 +310,3 @@ function cleanName(raw: string, what: string, max: number): string {
 	}
 	return name;
 }
-
-/** True for a UUID: anything else as an id would make Postgres throw. */
-export function isUuid(id: string): boolean {
-	return UUID.test(id);
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

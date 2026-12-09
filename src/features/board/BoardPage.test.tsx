@@ -378,6 +378,65 @@ describe("BoardPage Cards", () => {
 	});
 });
 
+describe("BoardPage for a Template", () => {
+	function renderTemplate(given = actions()) {
+		render(
+			<BoardPage
+				kind="template"
+				board={{ name: "Sprint" }}
+				columns={columns}
+				cards={cards}
+				labels={labels}
+				actions={given}
+				headerActions={<button type="button">Use template</button>}
+				onOpenCard={() => {}}
+			/>,
+		);
+		return { actions: given, user: userEvent.setup() };
+	}
+
+	it("has rename, its header actions, Add column and Delete template in the header", () => {
+		renderTemplate();
+
+		expect(
+			within(screen.getByRole("banner"))
+				.getAllByRole("button")
+				.map((b) => b.textContent),
+		).toEqual([
+			"Sprint",
+			"Use template",
+			"Add column",
+			"Delete template",
+			"Labels",
+			"Filter",
+		]);
+	});
+
+	it("renames the Template when its name is clicked", async () => {
+		const { actions, user } = renderTemplate();
+
+		await user.click(screen.getByRole("button", { name: "Sprint" }));
+		const input = screen.getByRole("textbox", { name: "Template name" });
+		await user.clear(input);
+		await user.type(input, "Weekly{Enter}");
+
+		expect(actions.renameBoard).toHaveBeenCalledExactlyOnceWith("Weekly");
+	});
+
+	it("deletes the Template only after confirming, saying Boards made from it stay", async () => {
+		const { actions, user } = renderTemplate();
+
+		await user.click(screen.getByRole("button", { name: "Delete template" }));
+		const dialog = screen.getByRole("alertdialog", {
+			name: "Delete this template?",
+		});
+		expect(dialog).toHaveTextContent("Boards made from it stay as they are");
+		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+		expect(actions.deleteBoard).toHaveBeenCalledOnce();
+	});
+});
+
 describe("BoardNotFound", () => {
 	it("says the Board was not found", () => {
 		render(<BoardNotFound />);

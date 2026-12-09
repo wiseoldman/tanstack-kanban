@@ -37,13 +37,13 @@ describe("Card queries", () => {
 	/** The Board's Cards as "Column: title", in order. */
 	const shown = async (boardId = garden, ownerId = ada) => {
 		const names: Record<string, string> = { [todo]: "To do", [done]: "Done" };
-		return (await listCards(db, ownerId, boardId)).map(
+		return (await listCards(db, ownerId, { boardId: boardId })).map(
 			(c) => `${names[c.columnId] ?? "?"}: ${c.title}`,
 		);
 	};
 
 	async function column(boardId: string, name: string): Promise<string> {
-		const created = await addColumn(db, ada, boardId, { name });
+		const created = await addColumn(db, ada, { boardId: boardId }, { name });
 		if (!created) throw new Error("no Column");
 		return created.id;
 	}
@@ -64,7 +64,7 @@ describe("Card queries", () => {
 	});
 
 	it("a new Board has no Cards", async () => {
-		expect(await listCards(db, ada, garden)).toEqual([]);
+		expect(await listCards(db, ada, { boardId: garden })).toEqual([]);
 	});
 
 	it("adds Cards at the bottom of their Column, listed Column by Column", async () => {
@@ -101,10 +101,15 @@ describe("Card queries", () => {
 		let bugs: string;
 
 		async function labelOn(boardId: string, ownerId: string, name: string) {
-			const created = await createLabel(db, ownerId, boardId, {
-				name,
-				color: "green",
-			});
+			const created = await createLabel(
+				db,
+				ownerId,
+				{ boardId: boardId },
+				{
+					name,
+					color: "green",
+				},
+			);
 			if (!created) throw new Error("no Label");
 			return created.id;
 		}
@@ -112,9 +117,12 @@ describe("Card queries", () => {
 		/** The Board's Cards' Labels, as "title: label id". */
 		const tagged = async () => {
 			const titles = new Map(
-				(await listCards(db, ada, garden)).map((c) => [c.id, c.title]),
+				(await listCards(db, ada, { boardId: garden })).map((c) => [
+					c.id,
+					c.title,
+				]),
 			);
-			return (await listCardLabels(db, ada, garden)).map(
+			return (await listCardLabels(db, ada, { boardId: garden })).map(
 				(row) => `${titles.get(row.cardId)}: ${row.labelId}`,
 			);
 		};
@@ -229,7 +237,7 @@ describe("Card queries", () => {
 	it("never adds to, lists or changes another User's Cards", async () => {
 		const dig = await card(todo, "Dig beds");
 
-		expect(await listCards(db, bob, garden)).toEqual([]);
+		expect(await listCards(db, bob, { boardId: garden })).toEqual([]);
 		expect(await findCard(db, bob, dig)).toBeUndefined();
 		expect(await addCard(db, bob, todo, { title: "Bob's" })).toBeUndefined();
 		expect(await updateCard(db, bob, dig, { title: "Bob's" })).toBeUndefined();
@@ -243,18 +251,23 @@ describe("Card queries", () => {
 	it("never moves a Card into another User's Column", async () => {
 		const dig = await card(todo, "Dig beds");
 		const bobs = (await createBoard(db, bob, { name: "Bob's" })).id;
-		const bobsColumn = await addColumn(db, bob, bobs, { name: "Bob's" });
+		const bobsColumn = await addColumn(
+			db,
+			bob,
+			{ boardId: bobs },
+			{ name: "Bob's" },
+		);
 		if (!bobsColumn) throw new Error("no Column");
 
 		expect(await moveCard(db, ada, dig, bobsColumn.id, 0)).toBeUndefined();
-		expect(await listCards(db, bob, bobs)).toEqual([]);
+		expect(await listCards(db, bob, { boardId: bobs })).toEqual([]);
 	});
 
 	it("finds no Card, or Column, for ids that don't exist", async () => {
 		const missing = "00000000-0000-4000-8000-00000000abcd";
 		const dig = await card(todo, "Dig beds");
 
-		expect(await listCards(db, ada, "not-a-uuid")).toEqual([]);
+		expect(await listCards(db, ada, { boardId: "not-a-uuid" })).toEqual([]);
 		expect(await findCard(db, ada, "not-a-uuid")).toBeUndefined();
 		expect(await addCard(db, ada, missing, { title: "x" })).toBeUndefined();
 		expect(
@@ -341,7 +354,7 @@ describe("Card queries", () => {
 
 			await move("A", empty, 0);
 
-			const later = (await listCards(db, ada, garden)).filter(
+			const later = (await listCards(db, ada, { boardId: garden })).filter(
 				(c) => c.columnId === empty,
 			);
 			expect(later.map((c) => c.title)).toEqual(["A"]);
@@ -398,7 +411,7 @@ describe("Card queries", () => {
 			const elsewhere = await column(shed, "Elsewhere");
 
 			expect(await move("A", elsewhere, 0)).toBeUndefined();
-			expect(await listCards(db, ada, shed)).toEqual([]);
+			expect(await listCards(db, ada, { boardId: shed })).toEqual([]);
 		});
 	});
 });

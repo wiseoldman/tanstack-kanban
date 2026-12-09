@@ -1,0 +1,183 @@
+import { useRouter } from "@tanstack/react-router";
+import type { ComponentProps, ReactNode } from "react";
+
+import {
+	addCardFn,
+	deleteCardFn,
+	moveCardFn,
+	updateCardFn,
+} from "#/features/cards/cards.functions";
+import {
+	parseLabelFilter,
+	serializeLabelFilter,
+} from "#/features/labels/filter";
+import {
+	addCardLabelFn,
+	createLabelFn,
+	deleteLabelFn,
+	removeCardLabelFn,
+	updateLabelFn,
+} from "#/features/labels/labels.functions";
+
+import { type BoardActions, type BoardKind, BoardPage } from "./BoardPage";
+import {
+	addColumnFn,
+	deleteColumnFn,
+	moveColumnFn,
+	renameColumnFn,
+} from "./boards.functions";
+import type { Holder } from "./holder";
+
+/**
+ * The board view's search params: `?card=<id>` opens that Card over the
+ * board; `?labels=<id>,<id>` shows only the Cards carrying any of those
+ * Labels. Unknown ids are ignored.
+ */
+export interface BoardSearch {
+	card?: string;
+	labels?: string;
+}
+
+/** `validateSearch` for a route that shows the board view. */
+export function validateBoardSearch(
+	search: Record<string, unknown>,
+): BoardSearch {
+	const labels = serializeLabelFilter(parseLabelFilter(search.labels));
+	return {
+		...(typeof search.card === "string" && search.card
+			? { card: search.card }
+			: {}),
+		...(labels ? { labels } : {}),
+	};
+}
+
+type PageProps = ComponentProps<typeof BoardPage>;
+
+/**
+ * The board view of a Board or an own Template, wired to the server: every
+ * change saves, then reloads the route's data. `rename` and `remove` save
+ * the Board's or Template's own name and deletion; after a delete,
+ * `afterDelete` leaves the page. The open Card and the Label filter live in
+ * the URL: `onSearch` writes them there.
+ */
+export function BoardView({
+	kind,
+	holder,
+	name,
+	columns,
+	cards,
+	labels,
+	search,
+	onSearch,
+	rename,
+	remove,
+	afterDelete,
+	headerActions,
+}: {
+	kind: BoardKind;
+	holder: Holder;
+	name: string;
+	columns: PageProps["columns"];
+	cards: PageProps["cards"];
+	labels: PageProps["labels"];
+	search: BoardSearch;
+	/** Writes the search params; `replace` keeps Back from undoing it. */
+	onSearch: (
+		update: (previous: BoardSearch) => BoardSearch,
+		replace: boolean,
+	) => void;
+	rename: (name: string) => Promise<unknown>;
+	remove: () => Promise<unknown>;
+	afterDelete: () => Promise<void>;
+	headerActions?: ReactNode;
+}) {
+	const router = useRouter();
+
+	/**
+	 * Saves, then reloads the page's data before resolving. A failed save
+	 * rejects at once, so a moved Column rolls back without waiting, and
+	 * reloads in the background in case the server changed anyway.
+	 */
+	async function saved(save: Promise<unknown>) {
+		try {
+			await save;
+		} catch (error) {
+			void router.invalidate();
+			throw error;
+		}
+		await router.invalidate();
+	}
+
+	const actions: BoardActions = {
+		renameBoard: (next) => saved(rename(next)),
+		deleteBoard: async () => {
+			await remove();
+			await afterDelete();
+		},
+		addColumn: (columnName) =>
+			saved(addColumnFn({ data: { ...holder, name: columnName } })),
+		renameColumn: (columnId, columnName) =>
+			saved(renameColumnFn({ data: { columnId, name: columnName } })),
+		deleteColumn: (columnId) => saved(deleteColumnFn({ data: { columnId } })),
+		moveColumn: (columnId, toIndex) =>
+			saved(moveColumnFn({ data: { columnId, toIndex } })),
+		addCard: (card) => saved(addCardFn({ data: card })),
+		updateCard: (cardId, changes) =>
+			saved(updateCardFn({ data: { cardId, ...changes } })),
+		moveCard: (cardId, columnId, toIndex) =>
+			saved(moveCardFn({ data: { cardId, columnId, toIndex } })),
+		deleteCard: (cardId) => saved(deleteCardFn({ data: { cardId } })),
+		createLabel: async (labelName, color, cardId) => {
+			const created = createLabelFn({
+				data: { ...holder, name: labelName, color, cardId },
+			});
+			await saved(created);
+			return (await created).id;
+		},
+		updateLabel: (labelId, changes) =>
+			saved(updateLabelFn({ data: { labelId, ...changes } })),
+		deleteLabel: (labelId) => saved(deleteLabelFn({ data: { labelId } })),
+		addCardLabel: (cardId, labelId) =>
+			saved(addCardLabelFn({ data: { cardId, labelId } })),
+		removeCardLabel: (cardId, labelId) =>
+			saved(removeCardLabelFn({ data: { cardId, labelId } })),
+	};
+
+	/**
+	 * Opening a Card adds a history entry, so Back closes it; closing replaces
+	 * its entry, so Back never opens the Card again.
+	 */
+	function openCard(cardId: string | null) {
+		onSearch(
+			(previous) => ({ ...previous, card: cardId ?? undefined }),
+			cardId === null,
+		);
+	}
+
+	/** A new filter replaces the old one in history: Back doesn't undo it. */
+	function filterByLabels(labelIds: string[]) {
+		onSearch(
+			(previous) => ({
+				...previous,
+				labels: serializeLabelFilter(labelIds),
+			}),
+			true,
+		);
+	}
+
+	return (
+		<BoardPage
+			kind={kind}
+			board={{ name }}
+			columns={columns}
+			cards={cards}
+			labels={labels}
+			actions={actions}
+			openCardId={search.card}
+			onOpenCard={openCard}
+			labelFilter={parseLabelFilter(search.labels)}
+			onLabelFilterChange={filterByLabels}
+			headerActions={headerActions}
+		/>
+	);
+}

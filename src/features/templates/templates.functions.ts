@@ -2,13 +2,107 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
+import { readView } from "#/features/board/view";
 
-import { createBoardFromTemplate } from "./queries";
+import {
+	createBoardFromTemplate,
+	createTemplate,
+	deleteTemplate,
+	findTemplate,
+	listTemplates,
+	makeTemplate,
+	renameTemplate,
+} from "./queries";
+
+// Each one runs on the server, signed in only, and touches only the
+// signed-in User's own Templates and Boards. A write to something missing or
+// someone else's rejects with "Not found", the same for both. A Template's
+// Columns, Cards and Labels change through the same server functions as a
+// Board's.
+
+/** The User's own Templates, newest first, for `/templates` and the New dialog. */
+export const getTemplates = createServerFn({ method: "GET" })
+	.middleware([requireUser])
+	.handler(async ({ context }) =>
+		listTemplates(await getDb(), context.user.id),
+	);
 
 /**
- * Creates a Board for the User with a copy of a built-in Template, from the
- * New dialog or a Template's preview. Rejects with "Not found" when there is
- * no built-in Template with that id.
+ * One of the User's own Templates with what the board view shows of it (see
+ * `readView`), or null when it is missing or someone else's.
+ */
+export const getTemplate = createServerFn({ method: "GET" })
+	.middleware([requireUser])
+	.validator((input: { templateId: string }) => ({
+		templateId: String(input.templateId),
+	}))
+	.handler(async ({ context, data }) => {
+		const db = await getDb();
+		const template = await findTemplate(db, context.user.id, data.templateId);
+		if (!template) return null;
+		return {
+			template,
+			...(await readView(db, context.user.id, { templateId: template.id })),
+		};
+	});
+
+/** Creates an empty Template for the User from New on the Templates page. */
+export const createTemplateFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { name: string }) => ({ name: String(input.name) }))
+	.handler(async ({ context, data }) =>
+		createTemplate(await getDb(), context.user.id, { name: data.name }),
+	);
+
+/** Renames the Template; the name follows the New dialog's rules. */
+export const renameTemplateFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { templateId: string; name: string }) => ({
+		templateId: String(input.templateId),
+		name: String(input.name),
+	}))
+	.handler(async ({ context, data }) =>
+		found(
+			await renameTemplate(await getDb(), context.user.id, data.templateId, {
+				name: data.name,
+			}),
+		),
+	);
+
+/**
+ * Deletes the Template and its contents for good. Boards made from it stay
+ * as they are.
+ */
+export const deleteTemplateFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { templateId: string }) => ({
+		templateId: String(input.templateId),
+	}))
+	.handler(async ({ context, data }) => {
+		found(
+			await deleteTemplate(await getDb(), context.user.id, data.templateId),
+		);
+	});
+
+/** Make template: a new Template with a copy of the Board's contents. */
+export const makeTemplateFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { boardId: string; name: string }) => ({
+		boardId: String(input.boardId),
+		name: String(input.name),
+	}))
+	.handler(async ({ context, data }) =>
+		found(
+			await makeTemplate(await getDb(), context.user.id, data.boardId, {
+				name: data.name,
+			}),
+		),
+	);
+
+/**
+ * Creates a Board for the User with a copy of a Template, built in or their
+ * own, from the New dialog or a Template's page. Rejects with "Not found"
+ * when there is no such Template, or it is someone else's.
  */
 export const createBoardFromTemplateFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
@@ -16,12 +110,11 @@ export const createBoardFromTemplateFn = createServerFn({ method: "POST" })
 		name: String(input.name),
 		templateId: String(input.templateId),
 	}))
-	.handler(async ({ context, data }) => {
-		const created = await createBoardFromTemplate(
-			await getDb(),
-			context.user.id,
-			data,
-		);
-		if (!created) throw new Error("Not found");
-		return created;
-	});
+	.handler(async ({ context, data }) =>
+		found(await createBoardFromTemplate(await getDb(), context.user.id, data)),
+	);
+
+function found<T>(result: T | undefined | false): T {
+	if (result === undefined || result === false) throw new Error("Not found");
+	return result;
+}

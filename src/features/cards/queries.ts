@@ -3,10 +3,18 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 // Relative `.ts` imports so Node can load this file directly, like the
 // Board queries it builds on.
 import type { Db } from "../../db.ts";
+import {
+	type Holder,
+	heldBy,
+	holderOf,
+	isUuid,
+	ownedBy,
+	ownsHolder,
+} from "../board/holder.ts";
 import { keyBetween } from "../board/position.ts";
-import { findBoard, isUuid, retryOnTakenPosition } from "../board/queries.ts";
-import { board, boardColumn } from "../board/schema.ts";
-import { allOnBoard } from "../labels/queries.ts";
+import { retryOnTakenPosition } from "../board/queries.ts";
+import { boardColumn } from "../board/schema.ts";
+import { allLabelsOn } from "../labels/queries.ts";
 import { cardLabel } from "../labels/schema.ts";
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
@@ -15,24 +23,24 @@ import {
 import { type Card, type CardChanges, card } from "./schema.ts";
 
 // Every query takes the signed-in User's id and touches only Cards in the
-// Columns of that User's Boards: another User's Card behaves exactly like a
-// missing one. Like the Board queries, none uses a transaction.
+// Columns of that User's Boards and Templates: another User's Card behaves
+// exactly like a missing one. Like the Board queries, none uses a transaction.
 
 /**
- * The Board's Cards, Column by Column in the Columns' order, and in order
- * within each: [] when the Board is missing or not the User's.
+ * The Cards of a Board or Template, Column by Column in the Columns' order,
+ * and in order within each: [] when it is missing or not the User's.
  */
 export async function listCards(
 	db: Db,
 	ownerId: string,
-	boardId: string,
+	holder: Holder,
 ): Promise<Card[]> {
-	if (!(await findBoard(db, ownerId, boardId))) return [];
+	if (!(await ownsHolder(db, ownerId, holder))) return [];
 	const rows = await db
 		.select({ card })
 		.from(card)
 		.innerJoin(boardColumn, eq(card.columnId, boardColumn.id))
-		.where(eq(boardColumn.boardId, boardId))
+		.where(heldBy(boardColumn, holder))
 		.orderBy(
 			sql`${boardColumn.position} collate "C"`,
 			sql`${card.position} collate "C"`,
@@ -44,9 +52,9 @@ export async function listCards(
 /**
  * A new Card at the bottom of the User's Column, with its description and
  * the Labels in `labelIds`, or undefined when the Column is missing or not
- * theirs, or a Label isn't on the Column's Board. Titles are trimmed and may
- * repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and descriptions over
- * CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
+ * theirs, or a Label isn't on the Column's Board or Template. Titles are
+ * trimmed and may repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and
+ * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
  * one statement, so either all of it is saved or none of it.
  */
 export async function addCard(
@@ -58,10 +66,10 @@ export async function addCard(
 	const title = cardTitle(values.title);
 	const description = cardDescription(values.description ?? "");
 	const labelIds = [...new Set(values.labelIds ?? [])];
-	const boardId = await ownedColumnBoard(db, ownerId, columnId);
-	if (!boardId) return undefined;
-	if (!(await allOnBoard(db, boardId, labelIds))) return undefined;
-	return retryOnTakenPosition(POSITION_KEY, async () => {
+	const holder = await ownedColumnHolder(db, ownerId, columnId);
+	if (!holder) return undefined;
+	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
+	return retryOnTakenPosition(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: card.position })
 			.from(card)
@@ -135,9 +143,10 @@ export async function updateCard(
 /**
  * Moves the User's Card into `toColumnId`, so it is at `toIndex` (from 0)
  * among that Column's Cards, clamped to the ends. The Column may be the
- * Card's own or another on the same Board. Writes only the moved Card, and
- * nothing at all when it is already there. Undefined when the Card or the
- * Column is missing, not theirs, or the Column is on another Board.
+ * Card's own or another on the same Board or Template. Writes only the moved
+ * Card, and nothing at all when it is already there. Undefined when the Card
+ * or the Column is missing, not theirs, or the Column is on another Board or
+ * Template.
  */
 export async function moveCard(
 	db: Db,
@@ -147,9 +156,13 @@ export async function moveCard(
 	toIndex: number,
 ): Promise<Card | undefined> {
 	if (!isUuid(cardId) || !isUuid(toColumnId)) return undefined;
-	return retryOnTakenPosition(POSITION_KEY, async () => {
+	return retryOnTakenPosition(POSITION_KEYS, async () => {
 		const [found] = await db
-			.select({ card, boardId: boardColumn.boardId })
+			.select({
+				card,
+				boardId: boardColumn.boardId,
+				templateId: boardColumn.templateId,
+			})
 			.from(card)
 			.innerJoin(boardColumn, eq(card.columnId, boardColumn.id))
 			.where(ownedCard(ownerId, cardId));
@@ -161,7 +174,7 @@ export async function moveCard(
 			.where(
 				and(
 					eq(boardColumn.id, toColumnId),
-					eq(boardColumn.boardId, found.boardId),
+					heldBy(boardColumn, holderOf(found)),
 				),
 			);
 		if (!target) return undefined;
@@ -217,15 +230,15 @@ export async function deleteCard(
 	return deleted.length > 0;
 }
 
-const POSITION_KEY = "card_column_id_position_key";
+const POSITION_KEYS = ["card_column_id_position_key"];
 
 // Byte order, whatever the database's default collation (board/position.ts).
 // The id breaks a tie, which the unique constraint should make impossible.
 const cardOrder = [sql`${card.position} collate "C"`, asc(card.id)];
 
-/** The User's Columns: those on one of their Boards. */
+/** The User's Columns: those on one of their Boards or Templates. */
 function ownedColumnIds(ownerId: string) {
-	return sql`(select ${boardColumn.id} from ${boardColumn} join ${board} on ${board.id} = ${boardColumn.boardId} where ${board.ownerId} = ${ownerId})`;
+	return sql`(select ${boardColumn.id} from ${boardColumn} where ${ownedBy(boardColumn, ownerId)})`;
 }
 
 /** The Card with this id, if it is in one of the User's Columns. */
@@ -236,23 +249,24 @@ function ownedCard(ownerId: string, cardId: string) {
 	);
 }
 
-/** The Column's Board, when the Column is on one of the User's Boards. */
-async function ownedColumnBoard(
+/**
+ * The Column's Board or Template, when the Column is on one of the User's
+ * Boards or Templates.
+ */
+async function ownedColumnHolder(
 	db: Db,
 	ownerId: string,
 	columnId: string,
-): Promise<string | undefined> {
+): Promise<Holder | undefined> {
 	if (!isUuid(columnId)) return undefined;
 	const [found] = await db
-		.select({ boardId: boardColumn.boardId })
+		.select({
+			boardId: boardColumn.boardId,
+			templateId: boardColumn.templateId,
+		})
 		.from(boardColumn)
-		.where(
-			and(
-				eq(boardColumn.id, columnId),
-				inArray(boardColumn.id, ownedColumnIds(ownerId)),
-			),
-		);
-	return found?.boardId;
+		.where(and(eq(boardColumn.id, columnId), ownedBy(boardColumn, ownerId)));
+	return found && holderOf(found);
 }
 
 /** Trimmed; throws when blank or too long. */
