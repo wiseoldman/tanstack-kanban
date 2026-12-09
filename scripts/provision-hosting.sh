@@ -307,9 +307,9 @@ vercel_project() {
   write_env "$var" "$id"
 }
 
-# ruleset NAME JSON: create or update the repo ruleset NAME from JSON. Skips
+# ensure_ruleset NAME JSON: create or update the repo ruleset NAME from JSON. Skips
 # when the live ruleset already matches, so a re-run changes nothing.
-ruleset() {
+ensure_ruleset() {
   local name="$1" want="$2" id have same
   id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id")
   if [[ -n "$id" ]]; then
@@ -341,10 +341,23 @@ ruleset() {
   fi
 }
 
-# label NAME COLOR DESCRIPTION: create the label, or bring an existing one in line.
-label() {
-  gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force >/dev/null
-  ok "label $1"
+# ensure_label NAME COLOR DESCRIPTION: create the label if it's missing. Skips
+# it when it already matches, and asks before changing one that doesn't.
+ensure_label() {
+  local name="$1" color="$2" desc="$3" have
+  have=$(gh label list --repo "$REPO" --limit 500 --json name,color,description \
+    | (export P_NAME="$name"; jget '(l => l ? l.color.toLowerCase() + " " + l.description : "")(j.find(l => l.name === process.env.P_NAME))'))
+  if [[ "$have" == "$color $desc" ]]; then
+    ok "label $name is already as planned"
+  elif [[ -z "$have" ]]; then
+    gh label create "$name" --repo "$REPO" --color "$color" --description "$desc" >/dev/null
+    ok "created label $name"
+  elif confirm "Label '$name' is '$have'. Change it to '$color $desc'?"; then
+    gh label edit "$name" --repo "$REPO" --color "$color" --description "$desc" >/dev/null
+    ok "updated label $name"
+  else
+    ok "kept label $name as it is"
+  fi
 }
 
 # ── Stages ────────────────────────────────────────────────────────────────
@@ -550,7 +563,7 @@ main_ruleset='{
   ],
   "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" }]
 }'
-ruleset main "$main_ruleset"
+ensure_ruleset main "$main_ruleset"
 if grep -qE "^\*[[:space:]]+@$GH_LOGIN([[:space:]]|$)" .github/CODEOWNERS 2>/dev/null; then
   ok ".github/CODEOWNERS names @$GH_LOGIN"
 else
@@ -564,19 +577,19 @@ tag_ruleset='{
   "rules": [{ "type": "creation" }, { "type": "update" }, { "type": "deletion" }],
   "bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }]
 }'
-ruleset "Release tags" "$tag_ruleset"
+ensure_ruleset "Release tags" "$tag_ruleset"
 pause
 
 stage "GitHub: labels"
 say "The triage labels (docs/agents/triage-labels.md), the claim labels, and preview."
-label needs-triage ededed "New issue, not yet reviewed"
-label needs-info fbca04 "Waiting on more information"
-label ready-for-agent 0e8a16 "Specified well enough for an agent to pick up"
-label ready-for-human 1d76db "Needs a human to do it"
-label wontfix ffffff "This will not be worked on"
-label in-progress 5319e7 "Claimed: someone or some agent is working on it"
-label touches-schema d93f0b "Changes DB schema or migrations: one at a time"
-label preview 0e8a16 "Deploy a preview of this PR with its own Neon branch"
+ensure_label needs-triage ededed "New issue, not yet reviewed"
+ensure_label needs-info fbca04 "Waiting on more information"
+ensure_label ready-for-agent 0e8a16 "Specified well enough for an agent to pick up"
+ensure_label ready-for-human 1d76db "Needs a human to do it"
+ensure_label wontfix ffffff "This will not be worked on"
+ensure_label in-progress 5319e7 "Claimed: someone or some agent is working on it"
+ensure_label touches-schema d93f0b "Changes DB schema or migrations: one at a time"
+ensure_label preview 0e8a16 "Deploy a preview of this PR with its own Neon branch"
 pause
 
 stage "Claude: install the GitHub App"
@@ -604,9 +617,11 @@ say "repo secret. Only you can make it, and it must never pass through an agent.
 token_date=$(gh secret list --repo "$REPO" --json name,updatedAt \
   --jq '.[] | select(.name == "CLAUDE_CODE_OAUTH_TOKEN") | .updatedAt[0:10]')
 replace=1
+# rotate_by DATE: two weeks before DATE's one-year expiry (GNU date; text elsewhere).
+rotate_by() { date -d "$1 +1 year -14 days" +%F 2>/dev/null || echo "two weeks before a year after $1"; }
 if [[ -n "$token_date" ]]; then
-  ok "CLAUDE_CODE_OAUTH_TOKEN was set on $token_date; it expires about a year after that"
-  confirm "Replace it with a new token?" || replace=0
+  ok "CLAUDE_CODE_OAUTH_TOKEN was set on $token_date; rotate it by $(rotate_by "$token_date")"
+  confirm "Replace it with a new token now?" || replace=0
 fi
 if (( replace )); then
   step "In another terminal, run: claude setup-token"
@@ -616,8 +631,7 @@ if (( replace )); then
   printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" | gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo "$REPO" >/dev/null
   WRITTEN_SECRET+=("CLAUDE_CODE_OAUTH_TOKEN")
   ok "set repo secret CLAUDE_CODE_OAUTH_TOKEN"
-  rotate=$(date -d '+1 year -14 days' +%F 2>/dev/null || echo "two weeks before a year from today")
-  warn "It lasts one year. Note to rotate it by $rotate: re-run this wizard and replace it."
+  warn "It lasts one year. Note to rotate it by $(rotate_by "$(date +%F)"): re-run this wizard."
 fi
 note "Not saved to $ENV_FILE: GitHub holds it now."
 pause
