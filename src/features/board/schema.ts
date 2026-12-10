@@ -20,13 +20,10 @@ export const board = pgTable(
 	{
 		id: uuid("id").primaryKey().defaultRandom(),
 		name: text("name").notNull(),
-		/**
-		 * The User who owns the Board. Nullable while this is an expand
-		 * migration (#110); a later contract migration makes it required.
-		 */
-		ownerId: text("owner_id").references(() => user.id, {
-			onDelete: "cascade",
-		}),
+		/** The User who owns the Board. Deleting the User deletes their Boards. */
+		ownerId: text("owner_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
