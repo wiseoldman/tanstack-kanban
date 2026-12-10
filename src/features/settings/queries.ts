@@ -72,6 +72,11 @@ export async function unlinkProvider(
  * from `user`, so their sessions and linked sign-ins, their Boards and
  * Templates, and those Columns, Cards and Labels go with it. Their unused
  * magic links go too, so none sent before signs anyone in afterwards.
+ *
+ * No transaction (Neon over HTTP has none), so the links go first: if
+ * either statement fails, the User is still there and Delete account can
+ * be tried again. The other way round, a failure would leave links behind
+ * for a User a retry no longer finds.
  */
 export async function deleteUser(db: Db, userId: string): Promise<void> {
 	const [found] = await db
@@ -79,8 +84,8 @@ export async function deleteUser(db: Db, userId: string): Promise<void> {
 		.from(user)
 		.where(eq(user.id, userId));
 	if (!found) return;
-	await db.delete(user).where(eq(user.id, userId));
 	await deleteMagicLinks(db, found.email);
+	await db.delete(user).where(eq(user.id, userId));
 }
 
 /**
