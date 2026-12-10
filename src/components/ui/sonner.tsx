@@ -7,15 +7,17 @@ import {
 	OctagonXIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
+import { useTheme } from "#/features/theme/ThemeProvider";
+
 const Toaster = ({ ...props }: ToasterProps) => {
-	const { theme = "system" } = useTheme();
+	// Sonner follows prefers-color-scheme itself when the theme is "system".
+	const { theme } = useTheme();
 
 	return (
 		<Sonner
-			theme={theme as ToasterProps["theme"]}
+			theme={theme}
 			className="toaster group"
 			icons={{
 				success: <CircleCheckIcon className="size-4" />,

@@ -15,6 +15,7 @@ import {
 	SidebarMenuItem,
 	useSidebar,
 } from "#/components/ui/sidebar";
+import { ThemeMenuItems } from "#/features/theme/ThemeMenu";
 
 import type { SessionUser } from "./auth";
 
@@ -30,7 +31,7 @@ function initials(name: string): string {
 	return (first + last).toUpperCase();
 }
 
-/** The sidebar's User menu: who is signed in, and Sign out. */
+/** The sidebar's User menu: who is signed in, the Theme, and Sign out. */
 export function UserMenu({
 	user,
 	onSignOut,
@@ -71,6 +72,8 @@ export function UserMenu({
 								{user.email}
 							</span>
 						</DropdownMenuLabel>
+						<DropdownMenuSeparator />
+						<ThemeMenuItems />
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={onSignOut}>
 							<LogOut aria-hidden="true" />
