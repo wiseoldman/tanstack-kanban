@@ -311,7 +311,8 @@ vercel_project() {
     step "Under Connected Git Repository, click Disconnect."
     pause "Press Enter once it's disconnected."
   fi
-  # Secret: Vercel won't show it again. A wrong one is fixed by re-running this wizard.
+  note "DATABASE_URL is stored as Secret: Vercel won't show it again. If it's ever"
+  note "wrong, re-run this wizard; this stage fetches it from Neon and sets it anew."
   vercel_env "$id" DATABASE_URL "$db_url" sensitive
   write_env "$var" "$id"
 }
