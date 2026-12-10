@@ -1,5 +1,7 @@
 import { onVercelDeploy } from "#/db";
 
+import { PROVIDER_IDS, type ProviderId } from "./providers";
+
 type Env = Record<string, string | undefined>;
 
 /** Where magic links go: Resend's email API, or the in-process outbox. */
@@ -11,10 +13,6 @@ export type SenderSettings =
 export type BaseURLSettings =
 	| string
 	| { allowedHosts: string[]; protocol: "http" | "https" };
-
-/** The OAuth providers a User may sign in with, besides magic links. */
-export const PROVIDER_IDS = ["google", "github"] as const;
-export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface OAuthClient {
 	clientId: string;
@@ -80,6 +78,7 @@ export function authSettings(env: Env = process.env): AuthSettings {
  */
 function providerSettings(env: Env): ProviderSettings {
 	const providers: ProviderSettings = {};
+	if (env.VERCEL_ENV === "preview") return providers;
 	for (const id of PROVIDER_IDS) {
 		const prefix = id.toUpperCase();
 		const clientId = env[`${prefix}_CLIENT_ID`];
@@ -92,7 +91,7 @@ function providerSettings(env: Env): ProviderSettings {
 		}
 		if (clientId && clientSecret) providers[id] = { clientId, clientSecret };
 	}
-	return env.VERCEL_ENV === "preview" ? {} : providers;
+	return providers;
 }
 
 /**

@@ -52,12 +52,19 @@ export function createAuth({
 					// Google and GitHub bring a display name from the profile. Magic
 					// links know only the email, so theirs starts as the part
 					// before the @.
-					before: async (user) => ({
-						data: {
-							...user,
-							name: user.name || defaultDisplayName(user.email),
-						},
-					}),
+					before: async (user) => {
+						// Magic links create Users with a verified email. A provider
+						// that hasn't verified its email must not create one: the
+						// address's real owner would later sign in by link to a User
+						// that a stranger's provider account is linked to.
+						if (!user.emailVerified) return false;
+						return {
+							data: {
+								...user,
+								name: user.name || defaultDisplayName(user.email),
+							},
+						};
+					},
 				},
 			},
 		},

@@ -5,6 +5,7 @@ Sign-in with magic links, Google and GitHub, sessions and the route guard (ADR 0
 - `schema.ts`: Better Auth's `user`, `session`, `account` and `verification` tables.
 - `auth.ts`: `createAuth()` (Better Auth on our Postgres, magic-link plugin, Google and GitHub where configured, accounts linked by verified email) and `getSessionUser()`. Unit tests run it on in-memory PGlite; `providers.test.ts` fakes Google's and GitHub's endpoints with a stubbed `fetch`.
 - `settings.ts`: auth config from `process.env` at request time. Locally links go to the outbox; a Vercel deploy needs `BETTER_AUTH_SECRET`, `RESEND_API_KEY` and `RESEND_FROM`. Google and GitHub are on when `GOOGLE_CLIENT_ID`/`_SECRET` or `GITHUB_CLIENT_ID`/`_SECRET` are set, never on previews. `scripts/wizards/oauth-providers.sh` registers them for test and production.
+- `providers.ts`: the provider ids (`google`, `github`), safe for the browser.
 - `sender.ts`, `outbox.ts`, `outbox-endpoint.ts`: the Resend and outbox senders, and `GET /api/dev/outbox?email=…`, which answers 404 on every Vercel deploy.
 - `server.ts`: `getAuth()`, the app's instance. Server-only.
 - `auth.functions.ts`: `getCurrentUser` for the guard, `getSignInProviders` for the sign-in page's buttons, and the `requireUser` middleware that every server function reading a User's data must use.

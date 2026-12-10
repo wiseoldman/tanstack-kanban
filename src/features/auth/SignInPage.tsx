@@ -5,7 +5,7 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
-import type { ProviderId } from "./settings";
+import type { ProviderId } from "./providers";
 
 const SEND_FAILED = "Couldn't send the link. Try again.";
 
@@ -47,7 +47,7 @@ export function SignInPage({
 }: {
 	redirect: string;
 	error?: string;
-	provider?: string;
+	provider?: ProviderId;
 	providers: ProviderId[];
 	requestLink: RequestLink;
 	signInWith: SignInWith;
@@ -57,6 +57,7 @@ export function SignInPage({
 	const [leaving, setLeaving] = useState<ProviderId | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
 	const emailId = useId();
+	const hasProviders = providers.length > 0;
 	const errorCallbackURL = `/sign-in?redirect=${encodeURIComponent(redirect)}`;
 
 	async function onProvider(id: ProviderId) {
@@ -134,12 +135,12 @@ export function SignInPage({
 						</p>
 					) : (
 						<p className="mt-3 text-muted-foreground">
-							{providers.length > 0
-								? "Continue with an account you have, or we'll email you a link. No password needed."
+							{hasProviders
+								? "Continue with Google or GitHub, or we'll email you a link. No password needed."
 								: "We'll email you a link to sign in. No password needed."}
 						</p>
 					)}
-					{providers.length > 0 && (
+					{hasProviders && (
 						<div className="mt-6 flex flex-col gap-3">
 							{providers.map((id) => (
 								<Button
@@ -157,7 +158,7 @@ export function SignInPage({
 						</div>
 					)}
 					<form
-						className={`${providers.length > 0 ? "mt-3" : "mt-6"} flex flex-col gap-3`}
+						className={`${hasProviders ? "mt-3" : "mt-6"} flex flex-col gap-3`}
 						onSubmit={onSubmit}
 					>
 						<Label htmlFor={emailId}>Email</Label>
@@ -183,15 +184,16 @@ export function SignInPage({
 	);
 }
 
-/** The alert for Better Auth's `error` code, after a link or a provider failed. */
-function errorMessage(error: string, provider?: string): string {
-	const name =
-		provider && Object.hasOwn(PROVIDER_NAMES, provider)
-			? PROVIDER_NAMES[provider as ProviderId]
-			: undefined;
-	if (name) {
-		return error === "account_not_linked"
-			? `${name} hasn't verified that email address, so it can't sign in to your account. Get a link by email instead.`
+/**
+ * The alert for Better Auth's `error` code, after a link or a provider failed.
+ * A provider whose email isn't verified can neither join an existing User
+ * (`account_not_linked`) nor create one (`unable_to_create_user`).
+ */
+function errorMessage(error: string, provider?: ProviderId): string {
+	if (provider) {
+		const name = PROVIDER_NAMES[provider];
+		return error === "account_not_linked" || error === "unable_to_create_user"
+			? `${name} hasn't verified that email address, so it can't sign you in. Get a link by email instead.`
 			: `Signing in with ${name} didn't work. Try again, or get a link by email.`;
 	}
 	return `${

@@ -2,8 +2,9 @@ import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 
 import { getSessionUser } from "./auth";
+import { PROVIDER_IDS, type ProviderId } from "./providers";
 import { getAuth } from "./server";
-import { authSettings, PROVIDER_IDS, type ProviderId } from "./settings";
+import { authSettings } from "./settings";
 
 async function currentUser() {
 	return getSessionUser(await getAuth(), new Headers(getRequestHeaders()));

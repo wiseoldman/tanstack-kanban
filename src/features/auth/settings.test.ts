@@ -153,6 +153,14 @@ describe("authSettings", () => {
 					...github,
 				}).providers,
 			).toEqual({});
+			// Not even half a pair stops a preview: it never offers providers.
+			expect(
+				authSettings({
+					...hosted,
+					VERCEL_ENV: "preview",
+					GITHUB_CLIENT_ID: "github-id",
+				}).providers,
+			).toEqual({});
 		});
 	});
 });

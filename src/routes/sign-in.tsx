@@ -2,15 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getSignInProviders } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
 import { safeRedirect } from "#/features/auth/guard";
+import { isProviderId, type ProviderId } from "#/features/auth/providers";
 import { SignInPage } from "#/features/auth/SignInPage";
 
 export const Route = createFileRoute("/sign-in")({
 	validateSearch: (
 		search: Record<string, unknown>,
-	): { redirect?: string; error?: string; provider?: string } => ({
+	): { redirect?: string; error?: string; provider?: ProviderId } => ({
 		redirect: typeof search.redirect === "string" ? search.redirect : undefined,
 		error: typeof search.error === "string" ? search.error : undefined,
-		provider: typeof search.provider === "string" ? search.provider : undefined,
+		provider: isProviderId(search.provider) ? search.provider : undefined,
 	}),
 	loader: () => getSignInProviders(),
 	head: () => ({ meta: [{ title: "Sign in · TanStack Kanban" }] }),

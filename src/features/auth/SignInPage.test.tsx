@@ -1,9 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-
+import type { ProviderId } from "./providers";
 import { SignInPage } from "./SignInPage";
-import type { ProviderId } from "./settings";
 
 function renderPage({
 	providers = [],
@@ -13,7 +12,7 @@ function renderPage({
 }: {
 	providers?: ProviderId[];
 	error?: string;
-	provider?: string;
+	provider?: ProviderId;
 	signInWith?: Parameters<typeof SignInPage>[0]["signInWith"];
 } = {}) {
 	render(
@@ -91,17 +90,16 @@ describe("SignInPage providers", () => {
 		);
 	});
 
-	it("explains that an unverified provider email can't join an existing User", () => {
-		renderPage({
-			providers: ["github"],
-			provider: "github",
-			error: "account_not_linked",
-		});
+	it.each(["account_not_linked", "unable_to_create_user"])(
+		"explains that an unverified provider email can't sign in (%s)",
+		(error) => {
+			renderPage({ providers: ["github"], provider: "github", error });
 
-		expect(screen.getByRole("alert")).toHaveTextContent(
-			"GitHub hasn't verified that email address, so it can't sign in to your account. Get a link by email instead.",
-		);
-	});
+			expect(screen.getByRole("alert")).toHaveTextContent(
+				"GitHub hasn't verified that email address, so it can't sign you in. Get a link by email instead.",
+			);
+		},
+	);
 
 	it("keeps the magic-link messages for link errors", () => {
 		renderPage({ error: "INVALID_TOKEN" });

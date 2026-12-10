@@ -1,10 +1,14 @@
 // @vitest-environment node
+
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
 
 import { type Auth, createAuth, getSessionUser } from "./auth";
 import { latestLinkFor, type OutboxEntry } from "./outbox";
+import type { ProviderId } from "./providers";
+import { account } from "./schema";
 import { outboxSender } from "./sender";
 
 // Google and GitHub sign-in (ADR 0004) without calling either: the browser
@@ -103,7 +107,7 @@ describe("auth (Google and GitHub)", () => {
 			.join("; ");
 
 	/** Clicks "Continue with …": where the browser is sent, and its cookies. */
-	async function startSignIn(provider: "google" | "github", callbackURL = "/") {
+	async function startSignIn(provider: ProviderId, callbackURL = "/") {
 		const response = await auth.handler(
 			new Request(`${BASE_URL}/api/auth/sign-in/social`, {
 				method: "POST",
@@ -121,7 +125,7 @@ describe("auth (Google and GitHub)", () => {
 
 	/** Signs in through `provider` as `profile`: where it lands, and the cookie. */
 	async function signInWith(
-		provider: "google" | "github",
+		provider: ProviderId,
 		profile: Profile,
 		callbackURL = "/",
 	) {
@@ -245,6 +249,24 @@ describe("auth (Google and GitHub)", () => {
 		expect(location).toMatch(/\/sign-in\?error=account_not_linked/);
 		expect(cookie).not.toContain("session_token");
 		expect(byLink).not.toBeNull();
+	});
+
+	it("creates no User from an email the provider hasn't verified", async () => {
+		const { location, cookie } = await signInWith("github", {
+			email: "margaret@example.com",
+			emailVerified: false,
+		});
+
+		expect(location).toBe("/sign-in?error=unable_to_create_user");
+		expect(cookie).not.toContain("session_token");
+
+		// The address's real owner later gets a User no GitHub account is linked to.
+		const owner = await userFor(await signInWithLink("margaret@example.com"));
+		const accounts = await db
+			.select()
+			.from(account)
+			.where(eq(account.userId, owner?.id ?? ""));
+		expect(accounts.map((a) => a.providerId)).not.toContain("github");
 	});
 
 	it("offers no provider that isn't configured", async () => {
