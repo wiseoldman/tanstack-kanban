@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 
+import { waitForHydration } from "./hydration";
+
 // Signs in the way a person does, reading the magic link from the dev and
 // test-only outbox (GET /api/dev/outbox) instead of an inbox. Works against
 // a local build only: deployed apps send real email and answer 404 there.
@@ -13,6 +15,7 @@ export function newEmail(name = "e2e"): string {
 
 /** Fills in the sign-in form on the current page and waits for "check your email". */
 export async function requestLink(page: Page, email: string): Promise<void> {
+	await waitForHydration(page);
 	await page.getByLabel("Email").fill(email);
 	await page.getByRole("button", { name: "Email me a sign-in link" }).click();
 	await expect(
@@ -34,8 +37,8 @@ export async function linkFor(
 }
 
 /**
- * Signs `page` in as `email` (a new User by default) and leaves it on `path`.
- * Returns the email.
+ * Signs `page` in as `email` (a new User by default) and leaves it on `path`,
+ * hydrated and ready to click. Returns the email.
  */
 export async function signIn(
 	page: Page,
@@ -45,5 +48,6 @@ export async function signIn(
 	await requestLink(page, email);
 	await page.goto(await linkFor(page.request, email));
 	await expect(page).toHaveURL(path);
+	await waitForHydration(page);
 	return email;
 }
