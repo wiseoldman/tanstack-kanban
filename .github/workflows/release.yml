@@ -227,9 +227,11 @@ jobs:
           url="https://$domain"
           echo "url=$url" >>"$GITHUB_OUTPUT"
           # The domain can take a few seconds to move to the new deployment.
+          # Every page but sign-in redirects a signed-out visitor to
+          # /sign-in with an empty body, so read the build from that page.
           served=""
           for attempt in $(seq 1 12); do
-            served=$(curl -fsS "$url/" | grep -o '<meta name="build-sha" content="[^"]*"' | sed 's/.*content="//; s/"$//' || true)
+            served=$(curl -fsS "$url/sign-in" | grep -o '<meta name="build-sha" content="[^"]*"' | sed 's/.*content="//; s/"$//' || true)
             if [ "$served" = "$SHA" ]; then break; fi
             sleep 5
           done
