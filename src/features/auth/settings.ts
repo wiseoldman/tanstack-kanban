@@ -75,6 +75,8 @@ export function authSettings(env: Env = process.env): AuthSettings {
  * Google and GitHub, each when its client id and secret are both set. Their
  * callback URLs are registered for staging's and production's fixed domains
  * only, so a preview deploy never offers them, whatever its variables say.
+ * Half a pair leaves that provider off and logs why, so a typo in one
+ * variable never takes magic links down with it.
  */
 function providerSettings(env: Env): ProviderSettings {
 	const providers: ProviderSettings = {};
@@ -84,10 +86,10 @@ function providerSettings(env: Env): ProviderSettings {
 		const clientId = env[`${prefix}_CLIENT_ID`];
 		const clientSecret = env[`${prefix}_CLIENT_SECRET`];
 		if (Boolean(clientId) !== Boolean(clientSecret)) {
-			// Half a config would hide the button without saying why.
-			throw new Error(
-				`Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither`,
+			console.error(
+				`${id} sign-in is off: set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither`,
 			);
+			continue;
 		}
 		if (clientId && clientSecret) providers[id] = { clientId, clientSecret };
 	}

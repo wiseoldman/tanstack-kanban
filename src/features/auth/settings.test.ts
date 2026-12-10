@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { authSettings } from "./settings";
 
@@ -126,13 +126,22 @@ describe("authSettings", () => {
 			});
 		});
 
-		it("refuses half a provider config instead of hiding its button", () => {
-			expect(() => authSettings({ GITHUB_CLIENT_ID: "github-id" })).toThrow(
-				"Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither",
+		it("leaves a provider with half its config off and logs why, keeping the rest", () => {
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+			const settings = authSettings({
+				...google,
+				GITHUB_CLIENT_ID: "github-id",
+			});
+
+			expect(settings.providers).toEqual({
+				google: { clientId: "google-id", clientSecret: "google-secret" },
+			});
+			expect(settings.sender).toEqual({ kind: "outbox" });
+			expect(logged).toHaveBeenCalledWith(
+				"github sign-in is off: set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither",
 			);
-			expect(() =>
-				authSettings({ GOOGLE_CLIENT_SECRET: "google-secret" }),
-			).toThrow("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
+			logged.mockRestore();
 		});
 
 		it("keeps providers on staging and production deploys", () => {

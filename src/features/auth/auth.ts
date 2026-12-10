@@ -23,8 +23,9 @@ export interface CreateAuthOptions {
 
 /**
  * Better Auth on our own Postgres (ADR 0004): magic links, plus Google and
- * GitHub where configured, with sessions in the `session` table. Takes everything as arguments so unit
- * tests can pass an in-memory PGlite and a local outbox.
+ * GitHub where configured, with sessions in the `session` table. Takes
+ * everything as arguments so unit tests can pass an in-memory PGlite and a
+ * local outbox.
  */
 export function createAuth({
 	db,
