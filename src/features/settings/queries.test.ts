@@ -1,0 +1,192 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { type Db, openMemoryDb } from "#/db";
+import { account, session, user } from "#/features/auth/schema";
+import { addColumn, createBoard } from "#/features/board/queries";
+import { board, boardColumn } from "#/features/board/schema";
+import { addCard } from "#/features/cards/queries";
+import { card } from "#/features/cards/schema";
+import { createLabel } from "#/features/labels/queries";
+import { cardLabel, label } from "#/features/labels/schema";
+import { createTemplate } from "#/features/templates/queries";
+import { template } from "#/features/templates/schema";
+
+import {
+	deleteAccount,
+	readSettings,
+	renameUser,
+	unlinkProvider,
+} from "./queries";
+
+async function addUser(db: Db, id: string): Promise<string> {
+	await db.insert(user).values({
+		id,
+		name: id,
+		email: `${id}@example.test`,
+		emailVerified: true,
+	});
+	return id;
+}
+
+describe("Changing the display name", () => {
+	let db: Db;
+	let ada: string;
+	let grace: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		grace = await addUser(db, "grace");
+	});
+
+	it("saves the trimmed name for that User only", async () => {
+		expect(await renameUser(db, ada, "  Ada Lovelace ")).toBe("Ada Lovelace");
+
+		expect((await readSettings(db, ada))?.name).toBe("Ada Lovelace");
+		expect((await readSettings(db, grace))?.name).toBe("grace");
+	});
+
+	it("refuses a blank name and one over the limit", async () => {
+		await expect(renameUser(db, ada, "   ")).rejects.toThrow(
+			"Display name is required",
+		);
+		await expect(renameUser(db, ada, "x".repeat(51))).rejects.toThrow(
+			"Display name is at most 50 characters",
+		);
+		expect((await readSettings(db, ada))?.name).toBe("ada");
+	});
+});
+
+describe("Linked sign-ins", () => {
+	let db: Db;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		await addUser(db, "ada");
+		await addUser(db, "grace");
+	});
+
+	async function link(userId: string, providerId: string) {
+		await db.insert(account).values({
+			id: `${userId}-${providerId}`,
+			accountId: `${userId}-at-${providerId}`,
+			providerId,
+			userId,
+		});
+	}
+
+	it("lists none for a User who signs in only by magic link", async () => {
+		expect((await readSettings(db, "ada"))?.providers).toEqual([]);
+	});
+
+	it("lists the User's linked providers, Google before GitHub", async () => {
+		await link("ada", "github");
+		await link("ada", "google");
+		await link("grace", "google");
+
+		expect(await readSettings(db, "ada")).toEqual({
+			name: "ada",
+			email: "ada@example.test",
+			providers: ["google", "github"],
+		});
+	});
+
+	it("unlinks one provider from that User only, even their last", async () => {
+		await link("ada", "github");
+		await link("grace", "github");
+
+		expect(await unlinkProvider(db, "ada", "github")).toBe(true);
+
+		expect((await readSettings(db, "ada"))?.providers).toEqual([]);
+		expect((await readSettings(db, "grace"))?.providers).toEqual(["github"]);
+	});
+
+	it("says so when the provider wasn't linked", async () => {
+		expect(await unlinkProvider(db, "ada", "google")).toBe(false);
+	});
+});
+
+describe("Deleting an account", () => {
+	let db: Db;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+	});
+
+	/** A User with a Board and a Template, each with a Column, Card and Label, a session and a GitHub account. */
+	async function addFullUser(id: string) {
+		await addUser(db, id);
+		await db.insert(session).values({
+			id: `${id}-session`,
+			token: `${id}-token`,
+			userId: id,
+			expiresAt: new Date(Date.now() + 60_000),
+		});
+		await db.insert(account).values({
+			id: `${id}-account`,
+			accountId: `${id}-github`,
+			providerId: "github",
+			userId: id,
+		});
+		const board = await createBoard(db, id, { name: `${id}'s board` });
+		const template = await createTemplate(db, id, { name: `${id}'s template` });
+		for (const holder of [{ boardId: board.id }, { templateId: template.id }]) {
+			const column = await addColumn(db, id, holder, { name: "To do" });
+			const made = await createLabel(db, id, holder, {
+				name: "Bug",
+				color: "red",
+			});
+			await addCard(db, id, column?.id ?? "", {
+				title: "Write it",
+				labelIds: [made?.id ?? ""],
+			});
+		}
+	}
+
+	/** Every row in every table the User's data lives in. */
+	async function counts() {
+		const tables = {
+			user,
+			session,
+			account,
+			board,
+			template,
+			boardColumn,
+			card,
+			label,
+			cardLabel,
+		};
+		const result: Record<string, number> = {};
+		for (const [name, table] of Object.entries(tables)) {
+			result[name] = (await db.select().from(table)).length;
+		}
+		return result;
+	}
+
+	it("removes every row the User owns and nothing of other Users", async () => {
+		await addFullUser("ada");
+		await addFullUser("grace");
+		const one = {
+			user: 1,
+			session: 1,
+			account: 1,
+			board: 1,
+			template: 1,
+			boardColumn: 2,
+			card: 2,
+			label: 2,
+			cardLabel: 2,
+		};
+		expect(await counts()).toEqual(
+			Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 2])),
+		);
+
+		await deleteAccount(db, "ada");
+
+		expect(await counts()).toEqual(one);
+		expect(await readSettings(db, "ada")).toBeUndefined();
+		expect((await readSettings(db, "grace"))?.name).toBe("grace");
+	});
+});
