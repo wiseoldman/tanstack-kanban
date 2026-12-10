@@ -23,10 +23,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVerticalIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { Button } from "#/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { AddCard } from "#/features/cards/AddCard";
 import {
 	CardList,
@@ -39,9 +38,9 @@ import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
+import { ColumnTabs, useColumnInView } from "./ColumnTabs";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
-import { columnInView } from "./column-in-view";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 
@@ -133,71 +132,8 @@ export function ColumnList({
 	 */
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
 
-	const listRef = useRef<HTMLOListElement>(null);
-	const tabsRef = useRef<HTMLDivElement>(null);
-	/** The Column in view on a phone, which its tab shows; the first at first. */
-	const [inView, setInViewState] = useState<string>();
-	/** `inView` as last set, before React renders it. */
-	const inViewNow = useRef<string>(undefined);
-	function setInView(columnId: string) {
-		inViewNow.current = columnId;
-		setInViewState(columnId);
-	}
-	const shownInView = columns.some((column) => column.id === inView)
-		? inView
-		: columns[0]?.id;
+	const inView = useColumnInView(columns);
 	const panelId = (columnId: string) => `${id}-column-${columnId}`;
-
-	/** A Column's tab was picked: swipe the list to that Column. */
-	function jumpTo(columnId: string) {
-		// A tap picks a tab twice, on press and on focus, before it renders.
-		if (inViewNow.current === columnId) return;
-		setInView(columnId);
-		const index = columns.findIndex((column) => column.id === columnId);
-		listRef.current?.children[index]?.scrollIntoView({
-			behavior: "smooth",
-			block: "nearest",
-			inline: "start",
-		});
-	}
-
-	/** The list scrolled: select the tab of the Column now in view. */
-	function followScroll() {
-		const list = listRef.current;
-		if (!list) return;
-		const listLeft = list.getBoundingClientRect().left;
-		const padding =
-			Number.parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
-		const index = columnInView({
-			starts: [...list.children].map(
-				(column) =>
-					column.getBoundingClientRect().left -
-					listLeft +
-					list.scrollLeft -
-					padding,
-			),
-			scrollLeft: list.scrollLeft,
-			maxScrollLeft: list.scrollWidth - list.clientWidth,
-		});
-		const column = columns[index];
-		if (column) setInView(column.id);
-	}
-
-	// Keep the selected tab in sight when the tabs scroll sideways. Only the
-	// tabs scroll: scrollIntoView would scroll the page too.
-	useEffect(() => {
-		const tabs = tabsRef.current;
-		const tab = tabs?.querySelector<HTMLElement>('[data-state="active"]');
-		if (!tabs || !tab || shownInView === undefined) return;
-		if (tab.offsetLeft < tabs.scrollLeft) {
-			tabs.scrollLeft = tab.offsetLeft;
-		} else if (
-			tab.offsetLeft + tab.offsetWidth >
-			tabs.scrollLeft + tabs.clientWidth
-		) {
-			tabs.scrollLeft = tab.offsetLeft + tab.offsetWidth - tabs.clientWidth;
-		}
-	}, [shownInView]);
 
 	const nameOf = (columnId: string | number) =>
 		columns.find((column) => column.id === columnId)?.name ?? "column";
@@ -343,38 +279,19 @@ export function ColumnList({
 				items={columns.map((column) => column.id)}
 				strategy={horizontalListSortingStrategy}
 			>
-				{columns.length > 0 && (
-					<Tabs
-						value={shownInView}
-						onValueChange={jumpTo}
-						className="px-4 pb-3 md:hidden"
-					>
-						<TabsList
-							ref={tabsRef}
-							aria-label="Jump to column"
-							// relative: the tabs' offsetLeft counts from here.
-							className="relative w-full justify-start overflow-x-auto"
-						>
-							{columns.map((column) => (
-								<TabsTrigger
-									key={column.id}
-									value={column.id}
-									aria-controls={panelId(column.id)}
-									className="flex-none"
-								>
-									{column.name}
-								</TabsTrigger>
-							))}
-						</TabsList>
-					</Tabs>
-				)}
+				<ColumnTabs
+					columns={columns}
+					selected={inView.selected}
+					onSelect={inView.jumpTo}
+					panelId={panelId}
+				/>
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
 				<ol
-					ref={listRef}
+					ref={inView.listRef}
 					aria-label="Columns"
 					className={COLUMNS_CLASSES}
-					onScroll={followScroll}
+					onScroll={inView.onScroll}
 				>
 					{columns.map((column) => (
 						<ColumnPanel
