@@ -5,8 +5,14 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
+import type { ProviderId } from "./settings";
 
 const SEND_FAILED = "Couldn't send the link. Try again.";
+
+const PROVIDER_NAMES: Record<ProviderId, string> = {
+	google: "Google",
+	github: "GitHub",
+};
 
 /** Asks for a magic link. The Better Auth call is passed in for tests. */
 export type RequestLink = (request: {
@@ -16,23 +22,61 @@ export type RequestLink = (request: {
 }) => Promise<{ error?: { message?: string } | null }>;
 
 /**
- * `/sign-in`: enter an email, then "check your email". `redirect` is where
- * the link leads back to; `error` is Better Auth's code when a link failed
- * (`INVALID_TOKEN` for an expired or used one).
+ * Starts a Google or GitHub sign-in, which leaves the page on success. The
+ * Better Auth call is passed in for tests.
+ */
+export type SignInWith = (request: {
+	provider: ProviderId;
+	callbackURL: string;
+	errorCallbackURL: string;
+}) => Promise<{ error?: { message?: string } | null }>;
+
+/**
+ * `/sign-in`: a button per configured provider, or enter an email, then
+ * "check your email". `redirect` is where sign-in leads back to; `error` is
+ * Better Auth's code when it failed (`INVALID_TOKEN` for an expired or used
+ * link), and `provider` says which provider it came back from, if any.
  */
 export function SignInPage({
 	redirect,
 	error,
+	provider,
+	providers,
 	requestLink,
+	signInWith,
 }: {
 	redirect: string;
 	error?: string;
+	provider?: string;
+	providers: ProviderId[];
 	requestLink: RequestLink;
+	signInWith: SignInWith;
 }) {
 	const [sentTo, setSentTo] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
+	const [leaving, setLeaving] = useState<ProviderId | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
 	const emailId = useId();
+	const errorCallbackURL = `/sign-in?redirect=${encodeURIComponent(redirect)}`;
+
+	async function onProvider(id: ProviderId) {
+		const startFailed = `Couldn't start signing in with ${PROVIDER_NAMES[id]}. Try again.`;
+		setLeaving(id);
+		setFailure(null);
+		try {
+			const result = await signInWith({
+				provider: id,
+				callbackURL: redirect,
+				// Better Auth adds `error=…` when the provider's sign-in fails.
+				errorCallbackURL: `${errorCallbackURL}&provider=${id}`,
+			});
+			if (!result.error) return; // the browser is on its way to the provider
+			setFailure(result.error.message || startFailed);
+		} catch {
+			setFailure(startFailed);
+		}
+		setLeaving(null);
+	}
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -44,7 +88,7 @@ export function SignInPage({
 				email,
 				callbackURL: redirect,
 				// Better Auth adds `error=…` to this when the link fails.
-				errorCallbackURL: `/sign-in?redirect=${encodeURIComponent(redirect)}`,
+				errorCallbackURL,
 			});
 			if (result.error) {
 				setFailure(result.error.message || SEND_FAILED);
@@ -86,17 +130,36 @@ export function SignInPage({
 							role="alert"
 							className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
 						>
-							{error === "INVALID_TOKEN"
-								? "That sign-in link has expired or was already used."
-								: "That sign-in link didn't work."}{" "}
-							Enter your email to get a new one.
+							{errorMessage(error, provider)}
 						</p>
 					) : (
 						<p className="mt-3 text-muted-foreground">
-							We'll email you a link to sign in. No password needed.
+							{providers.length > 0
+								? "Continue with an account you have, or we'll email you a link. No password needed."
+								: "We'll email you a link to sign in. No password needed."}
 						</p>
 					)}
-					<form className="mt-6 flex flex-col gap-3" onSubmit={onSubmit}>
+					{providers.length > 0 && (
+						<div className="mt-6 flex flex-col gap-3">
+							{providers.map((id) => (
+								<Button
+									key={id}
+									variant="outline"
+									disabled={leaving !== null}
+									onClick={() => onProvider(id)}
+								>
+									Continue with {PROVIDER_NAMES[id]}
+								</Button>
+							))}
+							<p className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+								or
+							</p>
+						</div>
+					)}
+					<form
+						className={`${providers.length > 0 ? "mt-3" : "mt-6"} flex flex-col gap-3`}
+						onSubmit={onSubmit}
+					>
 						<Label htmlFor={emailId}>Email</Label>
 						<Input
 							id={emailId}
@@ -118,4 +181,22 @@ export function SignInPage({
 			)}
 		</main>
 	);
+}
+
+/** The alert for Better Auth's `error` code, after a link or a provider failed. */
+function errorMessage(error: string, provider?: string): string {
+	const name =
+		provider && Object.hasOwn(PROVIDER_NAMES, provider)
+			? PROVIDER_NAMES[provider as ProviderId]
+			: undefined;
+	if (name) {
+		return error === "account_not_linked"
+			? `${name} hasn't verified that email address, so it can't sign in to your account. Get a link by email instead.`
+			: `Signing in with ${name} didn't work. Try again, or get a link by email.`;
+	}
+	return `${
+		error === "INVALID_TOKEN"
+			? "That sign-in link has expired or was already used."
+			: "That sign-in link didn't work."
+	} Enter your email to get a new one.`;
 }

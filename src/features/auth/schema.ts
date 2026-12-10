@@ -42,7 +42,7 @@ export const session = pgTable(
 
 /**
  * How a User signs in (Better Auth's word; in our language it is part of the
- * User). Unused by magic links; Google and GitHub come later. `password` is
+ * User). One row per Google or GitHub sign-in; magic links add none. `password` is
  * Better Auth's stock column: nothing writes it, since there are no passwords
  * (ADR 0004).
  */

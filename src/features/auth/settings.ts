@@ -12,10 +12,23 @@ export type BaseURLSettings =
 	| string
 	| { allowedHosts: string[]; protocol: "http" | "https" };
 
+/** The OAuth providers a User may sign in with, besides magic links. */
+export const PROVIDER_IDS = ["google", "github"] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+export interface OAuthClient {
+	clientId: string;
+	clientSecret: string;
+}
+
+/** Only the configured providers have an entry. */
+export type ProviderSettings = Partial<Record<ProviderId, OAuthClient>>;
+
 export interface AuthSettings {
 	secret: string;
 	baseURL: BaseURLSettings;
 	sender: SenderSettings;
+	providers: ProviderSettings;
 	/** Whether the dev and test-only outbox endpoint may answer. */
 	outboxReadable: boolean;
 }
@@ -56,7 +69,30 @@ export function authSettings(env: Env = process.env): AuthSettings {
 		baseURL: BETTER_AUTH_URL || deployHosts(env, hosted),
 		sender: resend ?? { kind: "outbox" },
 		outboxReadable: !hosted && !resend,
+		providers: providerSettings(env),
 	};
+}
+
+/**
+ * Google and GitHub, each when its client id and secret are both set. Their
+ * callback URLs are registered for staging's and production's fixed domains
+ * only, so a preview deploy never offers them, whatever its variables say.
+ */
+function providerSettings(env: Env): ProviderSettings {
+	const providers: ProviderSettings = {};
+	for (const id of PROVIDER_IDS) {
+		const prefix = id.toUpperCase();
+		const clientId = env[`${prefix}_CLIENT_ID`];
+		const clientSecret = env[`${prefix}_CLIENT_SECRET`];
+		if (Boolean(clientId) !== Boolean(clientSecret)) {
+			// Half a config would hide the button without saying why.
+			throw new Error(
+				`Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither`,
+			);
+		}
+		if (clientId && clientSecret) providers[id] = { clientId, clientSecret };
+	}
+	return env.VERCEL_ENV === "preview" ? {} : providers;
 }
 
 /**

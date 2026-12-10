@@ -8,7 +8,7 @@ import type { Db } from "#/db";
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 import * as schema from "./schema";
 import type { MagicLinkSender } from "./sender";
-import type { BaseURLSettings } from "./settings";
+import type { BaseURLSettings, ProviderSettings } from "./settings";
 
 export interface CreateAuthOptions {
 	db: Db;
@@ -17,11 +17,13 @@ export interface CreateAuthOptions {
 	sender: MagicLinkSender;
 	/** Better Auth's per-IP limits. Off where links go to the local outbox. */
 	rateLimit?: boolean;
+	/** Google and GitHub, each only when configured. */
+	providers?: ProviderSettings;
 }
 
 /**
- * Better Auth on our own Postgres (ADR 0004): magic links only for now, with
- * sessions in the `session` table. Takes everything as arguments so unit
+ * Better Auth on our own Postgres (ADR 0004): magic links, plus Google and
+ * GitHub where configured, with sessions in the `session` table. Takes everything as arguments so unit
  * tests can pass an in-memory PGlite and a local outbox.
  */
 export function createAuth({
@@ -30,17 +32,26 @@ export function createAuth({
 	baseURL,
 	sender,
 	rateLimit = true,
+	providers = {},
 }: CreateAuthOptions) {
 	return betterAuth({
 		secret,
 		baseURL,
 		rateLimit: { enabled: rateLimit },
 		database: drizzleAdapter(db, { provider: "pg", schema }),
+		socialProviders: providers,
+		account: {
+			// One verified email is one User, whichever way they sign in. Better
+			// Auth links only when the provider says the email is verified and
+			// the User's own is too (magic links verify it).
+			accountLinking: { enabled: true },
+		},
 		databaseHooks: {
 			user: {
 				create: {
-					// Magic links know only the email, so the display name starts
-					// as the part before the @.
+					// Google and GitHub bring a display name from the profile. Magic
+					// links know only the email, so theirs starts as the part
+					// before the @.
 					before: async (user) => ({
 						data: {
 							...user,

@@ -3,6 +3,7 @@ import { getRequestHeaders } from "@tanstack/react-start/server";
 
 import { getSessionUser } from "./auth";
 import { getAuth } from "./server";
+import { authSettings, PROVIDER_IDS, type ProviderId } from "./settings";
 
 async function currentUser() {
 	return getSessionUser(await getAuth(), new Headers(getRequestHeaders()));
@@ -23,5 +24,16 @@ export const requireUser = createMiddleware({ type: "function" }).server(
 		const user = await currentUser();
 		if (!user) throw new Error("Unauthorized");
 		return next({ context: { user } });
+	},
+);
+
+/**
+ * The providers the sign-in page offers buttons for, read at request time so
+ * setting a provider's variables needs no rebuild.
+ */
+export const getSignInProviders = createServerFn({ method: "GET" }).handler(
+	(): ProviderId[] => {
+		const { providers } = authSettings();
+		return PROVIDER_IDS.filter((id) => providers[id]);
 	},
 );
