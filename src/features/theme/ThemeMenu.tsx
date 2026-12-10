@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { type LucideIcon, Monitor, Moon, Sun } from "lucide-react";
 import { useId } from "react";
 
 import {
@@ -8,13 +8,13 @@ import {
 	DropdownMenuRadioItem,
 } from "#/components/ui/dropdown-menu";
 import { useTheme } from "./ThemeProvider";
-import { parseTheme } from "./theme";
+import { parseTheme, type Theme } from "./theme";
 
 const CHOICES = [
 	{ value: "system", label: "System", Icon: Monitor },
 	{ value: "light", label: "Light", Icon: Sun },
 	{ value: "dark", label: "Dark", Icon: Moon },
-] as const;
+] satisfies { value: Theme; label: string; Icon: LucideIcon }[];
 
 /** System, Light and Dark as ticked items, for a dropdown menu's content. */
 export function ThemeMenuItems() {

@@ -28,6 +28,6 @@ export function themeCookie(theme: Theme): string {
  * `prefers-color-scheme`, so even the server-rendered page, which can't know
  * the OS setting, shows the right colours before any script runs.
  */
-export function themeClass(theme: Theme): "light" | "dark" | undefined {
+export function themeClass(theme: Theme): Exclude<Theme, "system"> | undefined {
 	return theme === "system" ? undefined : theme;
 }

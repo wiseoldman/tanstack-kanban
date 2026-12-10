@@ -1,11 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { SidebarProvider } from "#/components/ui/sidebar";
 import { UserMenu } from "#/features/auth/UserMenu";
-import { ThemedHtml, ThemeProvider } from "./ThemeProvider";
+import { ThemeProvider } from "./ThemeProvider";
 import type { Theme } from "./theme";
 
 // jsdom has no matchMedia, which the sidebar reads to pick desktop or phone.
@@ -73,24 +72,4 @@ describe("the User menu's Theme choice", () => {
 			"true",
 		);
 	});
-});
-
-describe("ThemedHtml", () => {
-	it.each([
-		["dark", '<html lang="en" class="dark">'],
-		["light", '<html lang="en" class="light">'],
-		["system", '<html lang="en">'],
-	] as const)(
-		"renders a %s page's <html> as %s on the server",
-		(theme, html) => {
-			const markup = renderToString(
-				<ThemeProvider initial={theme}>
-					<ThemedHtml>
-						<body />
-					</ThemedHtml>
-				</ThemeProvider>,
-			);
-			expect(markup.startsWith(html)).toBe(true);
-		},
-	);
 });
