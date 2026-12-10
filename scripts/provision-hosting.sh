@@ -270,6 +270,28 @@ connection_uris() {
   ok "connection strings for $name"
 }
 
+# vercel_env PROJECT KEY VALUE TYPE: set KEY on PROJECT's Production target.
+# TYPE is "sensitive" for secrets (the dashboard's Secret: deploys get it, nobody
+# can read it back) or "encrypted" for the rest (Config). An existing variable is
+# edited in place, type included, because an upsert keeps a Config variable Config;
+# if Vercel refuses that, it's deleted and created again, after a confirm.
+vercel_env() {
+  local project="$1" key="$2" value="$3" type="$4" existing body
+  [[ -n "$value" ]] || die "no value for $key; re-run the stage that captures it"
+  existing=$(vercel GET "/v9/projects/$project/env" \
+    | P_KEY="$key" jget '((j.envs || []).find(v => v.key === process.env.P_KEY && [].concat(v.target || []).includes("production")) || {}).id')
+  body=$(export P_KEY="$key" P_VALUE="$value" P_TYPE="$type"; jbody '{ key: e.P_KEY, value: e.P_VALUE, type: e.P_TYPE, target: ["production"] }')
+  if [[ -n "$existing" ]] && ! vercel PATCH "/v9/projects/$project/env/$existing" "$body" >/dev/null; then
+    warn "Vercel wouldn't change $key in place (see its error above)."
+    confirm "Delete $key on $project and create it again as $type?" || die "stopped before replacing $key"
+    vercel DELETE "/v9/projects/$project/env/$existing" >/dev/null
+    vercel POST "/v10/projects/$project/env" "$body" >/dev/null
+  elif [[ -z "$existing" ]]; then
+    vercel POST "/v10/projects/$project/env" "$body" >/dev/null
+  fi
+  ok "$key set on $project (Production, $([[ "$type" == sensitive ]] && echo Secret || echo Config))"
+}
+
 # vercel_project NAME DATABASE_URL VAR: create the project if it's missing, pin
 # its region, set its runtime DATABASE_URL (Production target), save its id as VAR.
 vercel_project() {
@@ -293,9 +315,9 @@ vercel_project() {
     step "Under Connected Git Repository, click Disconnect."
     pause "Press Enter once it's disconnected."
   fi
-  body=$(export P_VALUE="$db_url"; jbody '{ key: "DATABASE_URL", value: e.P_VALUE, type: "encrypted", target: ["production"] }')
-  vercel POST "/v10/projects/$id/env?upsert=true" "$body" >/dev/null
-  ok "runtime DATABASE_URL set on $name (Production)"
+  note "DATABASE_URL is stored as Secret: Vercel won't show it again. If it's ever"
+  note "wrong, re-run this wizard; this stage fetches it from Neon and sets it anew."
+  vercel_env "$id" DATABASE_URL "$db_url" sensitive
   write_env "$var" "$id"
 }
 
