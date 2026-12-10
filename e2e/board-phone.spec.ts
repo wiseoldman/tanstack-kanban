@@ -130,9 +130,31 @@ test.describe("on a phone", () => {
 		const firstLeft = await leftInList(page, "To do");
 		expect(await wholeOnScreen(page, "Done")).toBe(false);
 
+		// Note every tab selected on the way, however briefly.
+		await page.evaluate(() => {
+			const selected: string[] = [];
+			const record = () => {
+				const name = document.querySelector(
+					'[role="tab"][aria-selected="true"]',
+				)?.textContent;
+				if (name && selected.at(-1) !== name) selected.push(name);
+			};
+			record();
+			new MutationObserver(record).observe(
+				document.querySelector('[role="tablist"]') as Node,
+				{ subtree: true, attributes: true },
+			);
+			(window as unknown as { selected: string[] }).selected = selected;
+		});
 		await tab(page, "Done").tap();
 		await expect.poll(() => wholeOnScreen(page, "Done")).toBe(true);
 		await expect(tab(page, "Done")).toHaveAttribute("aria-selected", "true");
+		// The jump passes Doing without selecting it.
+		expect(
+			await page.evaluate(
+				() => (window as unknown as { selected: string[] }).selected,
+			),
+		).toEqual(["To do", "Done"]);
 
 		await tab(page, "Doing").tap();
 		await expect

@@ -38,11 +38,12 @@ import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
-import { ColumnTabs, useColumnInView } from "./ColumnTabs";
+import { ColumnTabs } from "./ColumnTabs";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
+import { useColumnInView } from "./use-column-in-view";
 
 type ColumnView = Pick<Column, "id" | "name">;
 
@@ -288,10 +289,9 @@ export function ColumnList({
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
 				<ol
-					ref={inView.listRef}
+					{...inView.listProps}
 					aria-label="Columns"
 					className={COLUMNS_CLASSES}
-					onScroll={inView.onScroll}
 				>
 					{columns.map((column) => (
 						<ColumnPanel

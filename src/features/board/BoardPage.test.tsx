@@ -529,14 +529,7 @@ describe("BoardPage's Column tabs", () => {
 	});
 
 	it("scrolls a Column into view when its tab is picked, and selects the tab", async () => {
-		// jsdom has no scrollIntoView: note which Columns it is called on.
-		const scrolled: string[] = [];
-		Element.prototype.scrollIntoView = function (this: Element) {
-			scrolled.push(this.getAttribute("aria-label") ?? "");
-		};
-		onTestFinished(() => {
-			delete (Element.prototype as Partial<Element>).scrollIntoView;
-		});
+		const scrolled = stubScrollIntoView();
 		const { user } = renderPage();
 
 		const done = screen.getByRole("tab", { name: "Done" });
@@ -552,30 +545,82 @@ describe("BoardPage's Column tabs", () => {
 
 	it("selects the tab of the Column scrolled into view", () => {
 		renderPage();
-		const list = screen.getByRole("list", { name: "Columns" });
-		// jsdom lays nothing out: place the Columns 300px wide with 16px gaps
-		// in a list that scrolls at most 500px.
-		const lefts = [0, 316, 632];
-		[...list.children].forEach((column, index) => {
-			vi.spyOn(column, "getBoundingClientRect").mockImplementation(
-				() => ({ left: lefts[index] - list.scrollLeft }) as DOMRect,
-			);
-		});
-		Object.defineProperty(list, "scrollWidth", { value: 932 });
-		Object.defineProperty(list, "clientWidth", { value: 432 });
+		const scrollTo = layOutColumns();
 
-		list.scrollLeft = 320;
-		fireEvent.scroll(list);
-		expect(screen.getByRole("tab", { name: "Doing" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
+		scrollTo(320);
+		expect(selectedTab()).toBe("Doing");
 
-		list.scrollLeft = 500;
-		fireEvent.scroll(list);
-		expect(screen.getByRole("tab", { name: "Done" })).toHaveAttribute(
-			"aria-selected",
-			"true",
-		);
+		scrollTo(500);
+		expect(selectedTab()).toBe("Done");
+	});
+
+	it("keeps a picked tab selected while the list scrolls past other Columns to it", async () => {
+		stubScrollIntoView();
+		const { user } = renderPage();
+		const scrollTo = layOutColumns();
+
+		await user.click(screen.getByRole("tab", { name: "Done" }));
+		scrollTo(320);
+		expect(selectedTab()).toBe("Done");
+		scrollTo(500);
+		expect(selectedTab()).toBe("Done");
+
+		// Once there, the tabs follow the User's swipes again.
+		scrollTo(320);
+		expect(selectedTab()).toBe("Doing");
+	});
+
+	it("follows the User's swipe again when they take over before a picked Column is reached", async () => {
+		stubScrollIntoView();
+		const { user } = renderPage();
+		const scrollTo = layOutColumns();
+
+		await user.click(screen.getByRole("tab", { name: "Done" }));
+		fireEvent.touchStart(screen.getByRole("list", { name: "Columns" }));
+		scrollTo(320);
+
+		expect(selectedTab()).toBe("Doing");
 	});
 });
+
+/** The name of the selected Column tab. */
+const selectedTab = () =>
+	screen
+		.getAllByRole("tab")
+		.find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+
+/**
+ * jsdom has no scrollIntoView: stand one in for the test, noting the names
+ * of the Columns it is called on.
+ */
+function stubScrollIntoView() {
+	const scrolled: string[] = [];
+	Element.prototype.scrollIntoView = function (this: Element) {
+		scrolled.push(this.getAttribute("aria-label") ?? "");
+	};
+	onTestFinished(() => {
+		delete (Element.prototype as Partial<Element>).scrollIntoView;
+	});
+	return scrolled;
+}
+
+/**
+ * jsdom lays nothing out: place the three Columns 300px wide with 16px gaps
+ * in a list that scrolls at most 500px. Returns a function that scrolls the
+ * list to a `scrollLeft`.
+ */
+function layOutColumns() {
+	const list = screen.getByRole("list", { name: "Columns" });
+	const lefts = [0, 316, 632];
+	[...list.children].forEach((column, index) => {
+		vi.spyOn(column, "getBoundingClientRect").mockImplementation(
+			() => ({ left: lefts[index] - list.scrollLeft }) as DOMRect,
+		);
+	});
+	Object.defineProperty(list, "scrollWidth", { value: 932 });
+	Object.defineProperty(list, "clientWidth", { value: 432 });
+	return (scrollLeft: number) => {
+		list.scrollLeft = scrollLeft;
+		fireEvent.scroll(list);
+	};
+}

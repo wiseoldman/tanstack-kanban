@@ -1,66 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { Tabs, TabsList, TabsTrigger } from "#/components/ui/tabs";
 
-import { columnInView } from "./column-in-view";
 import type { Column } from "./schema";
 
 type ColumnView = Pick<Column, "id" | "name">;
-
-/**
- * Which Column is in view in the Columns list on a phone. Put `listRef` and
- * `onScroll` on the list, whose children are the Columns in order: `selected`
- * follows the User's swipes, and `jumpTo` swipes the list to a Column.
- * `selected` is the first Column until the list scrolls.
- */
-export function useColumnInView(columns: ReadonlyArray<ColumnView>) {
-	const listRef = useRef<HTMLOListElement>(null);
-	const [picked, setPickedState] = useState<string>();
-	/** `picked` as last set, before React renders it. */
-	const pickedNow = useRef<string>(undefined);
-	function setPicked(columnId: string) {
-		pickedNow.current = columnId;
-		setPickedState(columnId);
-	}
-	const selected = columns.some((column) => column.id === picked)
-		? picked
-		: columns[0]?.id;
-
-	function jumpTo(columnId: string) {
-		// A tap picks a tab twice, on press and on focus, before it renders.
-		if (pickedNow.current === columnId) return;
-		setPicked(columnId);
-		const index = columns.findIndex((column) => column.id === columnId);
-		listRef.current?.children[index]?.scrollIntoView({
-			behavior: "smooth",
-			block: "nearest",
-			inline: "start",
-		});
-	}
-
-	function onScroll() {
-		const list = listRef.current;
-		if (!list) return;
-		const listLeft = list.getBoundingClientRect().left;
-		const padding =
-			Number.parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
-		const index = columnInView({
-			snapPoints: [...list.children].map(
-				(column) =>
-					column.getBoundingClientRect().left -
-					listLeft +
-					list.scrollLeft -
-					padding,
-			),
-			scrollLeft: list.scrollLeft,
-			maxScrollLeft: list.scrollWidth - list.clientWidth,
-		});
-		const column = columns[index];
-		if (column) setPicked(column.id);
-	}
-
-	return { listRef, onScroll, selected, jumpTo };
-}
 
 /**
  * A row of Column tabs, shown below tablet width only: picking one calls
