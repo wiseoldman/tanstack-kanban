@@ -175,5 +175,7 @@ describe("getDb without DATABASE_URL", () => {
 		};
 
 		expect(rows).toEqual([{ one: 1 }]);
-	});
+		// A cold PGlite boot takes about 3s alone, but past the 5s default
+		// while a full `pnpm test` loads every worker (#148).
+	}, 60_000);
 });
