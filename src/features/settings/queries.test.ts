@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
-import { account, session, user } from "#/features/auth/schema";
+import { account, session, user, verification } from "#/features/auth/schema";
 import { addColumn, createBoard } from "#/features/board/queries";
 import { board, boardColumn } from "#/features/board/schema";
 import { addCard } from "#/features/cards/queries";
@@ -14,7 +14,7 @@ import { createTemplate } from "#/features/templates/queries";
 import { template } from "#/features/templates/schema";
 
 import {
-	deleteAccount,
+	deleteUser,
 	readSettings,
 	renameUser,
 	unlinkProvider,
@@ -108,20 +108,34 @@ describe("Linked sign-ins", () => {
 	});
 });
 
-describe("Deleting an account", () => {
+describe("Deleting a User", () => {
 	let db: Db;
 
 	beforeEach(async () => {
 		db = await openMemoryDb();
 	});
 
-	/** A User with a Board and a Template, each with a Column, Card and Label, a session and a GitHub account. */
+	/**
+	 * A User with a Board and a Template, each with a Column, Card and Label,
+	 * a session, a GitHub account and an unused magic link.
+	 */
 	async function addFullUser(id: string) {
 		await addUser(db, id);
 		await db.insert(session).values({
 			id: `${id}-session`,
 			token: `${id}-token`,
 			userId: id,
+			expiresAt: new Date(Date.now() + 60_000),
+		});
+		// The shape Better Auth's magic-link plugin stores: keyed by the
+		// link's token, with the email inside the value.
+		await db.insert(verification).values({
+			id: `${id}-link`,
+			identifier: `${id}-link-token`,
+			value: JSON.stringify({
+				type: "magic-link",
+				email: `${id}@example.test`,
+			}),
 			expiresAt: new Date(Date.now() + 60_000),
 		});
 		await db.insert(account).values({
@@ -151,6 +165,7 @@ describe("Deleting an account", () => {
 			user,
 			session,
 			account,
+			verification,
 			board,
 			template,
 			boardColumn,
@@ -168,10 +183,18 @@ describe("Deleting an account", () => {
 	it("removes every row the User owns and nothing of other Users", async () => {
 		await addFullUser("ada");
 		await addFullUser("grace");
+		// A row of some other kind that names Ada but isn't a magic link stays.
+		await db.insert(verification).values({
+			id: "other",
+			identifier: "something-else",
+			value: "ada@example.test, not JSON",
+			expiresAt: new Date(Date.now() + 60_000),
+		});
 		const one = {
 			user: 1,
 			session: 1,
 			account: 1,
+			verification: 1,
 			board: 1,
 			template: 1,
 			boardColumn: 2,
@@ -179,13 +202,16 @@ describe("Deleting an account", () => {
 			label: 2,
 			cardLabel: 2,
 		};
-		expect(await counts()).toEqual(
-			Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 2])),
-		);
+		// Two Users' magic links, and the other row.
+		expect(await counts()).toEqual({
+			...Object.fromEntries(Object.entries(one).map(([k, v]) => [k, v * 2])),
+			verification: 3,
+		});
 
-		await deleteAccount(db, "ada");
+		await deleteUser(db, "ada");
 
-		expect(await counts()).toEqual(one);
+		// Grace's magic link, and the other row.
+		expect(await counts()).toEqual({ ...one, verification: 2 });
 		expect(await readSettings(db, "ada")).toBeUndefined();
 		expect((await readSettings(db, "grace"))?.name).toBe("grace");
 	});

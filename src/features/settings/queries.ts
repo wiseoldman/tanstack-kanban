@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Db } from "#/db";
 import { PROVIDER_IDS, type ProviderId } from "#/features/auth/providers";
-import { account, user } from "#/features/auth/schema";
+import { account, user, verification } from "#/features/auth/schema";
 
 import { displayNameError } from "./display-name";
 
@@ -68,10 +68,44 @@ export async function unlinkProvider(
 }
 
 /**
- * Deletes the User for good. One statement: every table that holds their
- * data cascades from `user`, so their sessions and linked sign-ins, their
- * Boards and Templates, and those Columns, Cards and Labels go with it.
+ * Deletes the User for good. Every table that holds their data cascades
+ * from `user`, so their sessions and linked sign-ins, their Boards and
+ * Templates, and those Columns, Cards and Labels go with it. Their unused
+ * magic links go too, so none sent before signs anyone in afterwards.
  */
-export async function deleteAccount(db: Db, userId: string): Promise<void> {
+export async function deleteUser(db: Db, userId: string): Promise<void> {
+	const [found] = await db
+		.select({ email: user.email })
+		.from(user)
+		.where(eq(user.id, userId));
+	if (!found) return;
 	await db.delete(user).where(eq(user.id, userId));
+	await deleteMagicLinks(db, found.email);
+}
+
+/**
+ * Better Auth's magic-link plugin keys each link by its token and keeps the
+ * email inside the JSON `value`, so the rows are found by the email in it
+ * and then checked exactly.
+ */
+async function deleteMagicLinks(db: Db, email: string): Promise<void> {
+	const candidates = await db
+		.select({ id: verification.id, value: verification.value })
+		.from(verification)
+		.where(sql`position(${email} in ${verification.value}) > 0`);
+	const ids = candidates
+		.filter(({ value }) => isMagicLinkFor(value, email))
+		.map(({ id }) => id);
+	if (ids.length > 0) {
+		await db.delete(verification).where(inArray(verification.id, ids));
+	}
+}
+
+function isMagicLinkFor(value: string, email: string): boolean {
+	try {
+		const parsed = JSON.parse(value) as { type?: unknown; email?: unknown };
+		return parsed.type === "magic-link" && parsed.email === email;
+	} catch {
+		return false;
+	}
 }

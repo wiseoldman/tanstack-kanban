@@ -7,7 +7,7 @@ import { isProviderId } from "#/features/auth/providers";
 import { getAuth } from "#/features/auth/server";
 
 import {
-	deleteAccount,
+	deleteUser,
 	readSettings,
 	renameUser,
 	unlinkProvider,
@@ -22,11 +22,12 @@ export const getSettings = createServerFn({ method: "GET" })
 	.middleware([requireUser])
 	.handler(async ({ context }) => {
 		const settings = await readSettings(await getDb(), context.user.id);
+		// Only if the User was deleted mid-request: they are signed out now.
 		if (!settings) throw new Error("Unauthorized");
 		return settings;
 	});
 
-/** Sets the display name: trimmed, not blank, at most 50 characters. */
+/** Sets the display name, by the rules in display-name.ts. */
 export const renameUserFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator((input: { name: string }) => ({ name: String(input.name) }))
@@ -46,14 +47,15 @@ export const unlinkProviderFn = createServerFn({ method: "POST" })
 	});
 
 /**
- * Deletes the User and everything they own, and signs this browser out.
- * Signing out first lets Better Auth clear the session cookie on the
- * response; the delete then removes every other session with the rest.
+ * Delete account: deletes the User and everything they own, sessions
+ * included, then signs this browser out. Deleting first means a failed
+ * delete leaves the User signed in to try again; Better Auth's sign-out
+ * clears the session cookie on the response even once the session is gone.
  */
-export const deleteAccountFn = createServerFn({ method: "POST" })
+export const deleteUserFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.handler(async ({ context }) => {
+		await deleteUser(await getDb(), context.user.id);
 		const auth = await getAuth();
 		await auth.api.signOut({ headers: new Headers(getRequestHeaders()) });
-		await deleteAccount(await getDb(), context.user.id);
 	});

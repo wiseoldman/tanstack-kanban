@@ -6,7 +6,7 @@ import { SIGN_IN_PATH } from "#/features/auth/guard";
 import type { ProviderId } from "#/features/auth/providers";
 import { SettingsPage } from "#/features/settings/SettingsPage";
 import {
-	deleteAccountFn,
+	deleteUserFn,
 	getSettings,
 	renameUserFn,
 	unlinkProviderFn,
@@ -55,8 +55,8 @@ function Settings() {
 		await router.invalidate();
 	}
 
-	async function remove() {
-		await deleteAccountFn();
+	async function deleteMe() {
+		await deleteUserFn();
 		await router.navigate({ to: SIGN_IN_PATH });
 		await router.invalidate();
 	}
@@ -65,11 +65,13 @@ function Settings() {
 		<SettingsPage
 			settings={settings}
 			configured={configured}
-			linkError={error}
+			// Better Auth's codes (email_doesn't_match and the like) all mean
+			// the same thing to fix, so the page only needs to know it failed.
+			linkFailed={error !== undefined}
 			onRename={rename}
 			onLink={link}
 			onUnlink={unlink}
-			onDelete={remove}
+			onDelete={deleteMe}
 		/>
 	);
 }

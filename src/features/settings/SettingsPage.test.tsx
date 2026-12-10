@@ -9,11 +9,11 @@ import { SettingsPage } from "./SettingsPage";
 function renderPage({
 	providers = [],
 	configured = [],
-	linkError,
+	linkFailed = false,
 }: {
 	providers?: ProviderId[];
 	configured?: ProviderId[];
-	linkError?: string;
+	linkFailed?: boolean;
 } = {}) {
 	const handlers = {
 		onRename: vi.fn(async (_name: string) => {}),
@@ -25,7 +25,7 @@ function renderPage({
 		<SettingsPage
 			settings={{ name: "Ada", email: "ada@example.com", providers }}
 			configured={configured}
-			linkError={linkError}
+			linkFailed={linkFailed}
 			{...handlers}
 		/>,
 	);
@@ -71,7 +71,7 @@ describe("SettingsPage linked sign-ins", () => {
 	});
 
 	it("says why when a provider came back without linking", () => {
-		renderPage({ configured: ["google"], linkError: "email_doesn't_match" });
+		renderPage({ configured: ["google"], linkFailed: true });
 
 		expect(screen.getByRole("alert")).toHaveTextContent(
 			"That sign-in couldn't be linked. Link one that uses ada@example.com and isn't linked to another account.",

@@ -23,25 +23,30 @@ const PROVIDER_NAMES: Record<ProviderId, string> = {
 	github: "GitHub",
 };
 
+/** The message an action rejected with, to show on the page. */
+function messageOf(cause: unknown): string {
+	return cause instanceof Error ? cause.message : String(cause);
+}
+
 /** What the page does; each rejects with a message to show when it fails. */
 export interface SettingsActions {
 	onRename: (name: string) => Promise<void>;
 	/** Starts linking: on success the browser leaves for the provider. */
 	onLink: (provider: ProviderId) => Promise<void>;
 	onUnlink: (provider: ProviderId) => Promise<void>;
-	/** Deletes the account and signs out. */
+	/** Deletes the User and signs out. */
 	onDelete: () => Promise<void>;
 }
 
 /**
  * `/settings`: the signed-in User's display name, email, linked sign-ins and
  * Delete account. `configured` are the providers this deploy offers.
- * `linkError` is the error a provider's link came back with, if any.
+ * `linkFailed`: a provider's link came back without linking.
  */
 export function SettingsPage({
 	settings,
 	configured,
-	linkError,
+	linkFailed = false,
 	onRename,
 	onLink,
 	onUnlink,
@@ -49,7 +54,7 @@ export function SettingsPage({
 }: {
 	settings: Settings;
 	configured: readonly ProviderId[];
-	linkError?: string;
+	linkFailed?: boolean;
 } & SettingsActions) {
 	return (
 		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
@@ -64,17 +69,15 @@ export function SettingsPage({
 			<LinkedSignIns
 				linked={settings.providers}
 				configured={configured}
-				// Better Auth's codes (email_doesn't_match and the like) aren't
-				// worth telling apart: each means the same thing to fix.
-				cameBackWith={
-					linkError
+				initialError={
+					linkFailed
 						? `That sign-in couldn't be linked. Link one that uses ${settings.email} and isn't linked to another account.`
 						: null
 				}
 				onLink={onLink}
 				onUnlink={onUnlink}
 			/>
-			<DeleteAccount email={settings.email} onDelete={onDelete} />
+			<DeleteUser email={settings.email} onDelete={onDelete} />
 		</div>
 	);
 }
@@ -84,7 +87,7 @@ export function SettingsPage({
  * surrounding spaces aside), before it calls `onDelete`. It stays open with
  * the reason if that fails.
  */
-function DeleteAccount({
+function DeleteUser({
 	email,
 	onDelete,
 }: {
@@ -106,7 +109,7 @@ function DeleteAccount({
 		setError(null);
 	}
 
-	async function remove(event: FormEvent) {
+	async function confirmDelete(event: FormEvent) {
 		event.preventDefault();
 		if (!confirmed || deleting) return;
 		setDeleting(true);
@@ -114,7 +117,7 @@ function DeleteAccount({
 		try {
 			await onDelete();
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(messageOf(cause));
 		} finally {
 			setDeleting(false);
 		}
@@ -137,7 +140,7 @@ function DeleteAccount({
 					</Button>
 				</AlertDialogTrigger>
 				<AlertDialogContent>
-					<form onSubmit={remove} className="grid gap-4">
+					<form onSubmit={confirmDelete} className="grid gap-4">
 						<AlertDialogHeader>
 							<AlertDialogTitle>Delete your account?</AlertDialogTitle>
 							<AlertDialogDescription>
@@ -210,7 +213,7 @@ function Profile({
 			setDraft(trimmed);
 			setSaved(true);
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(messageOf(cause));
 		} finally {
 			setSaving(false);
 		}
@@ -262,20 +265,20 @@ function Profile({
 function LinkedSignIns({
 	linked,
 	configured,
-	cameBackWith,
+	initialError,
 	onLink,
 	onUnlink,
 }: {
 	linked: readonly ProviderId[];
 	configured: readonly ProviderId[];
 	/** What to say about a link that came back failed; shown until the next click. */
-	cameBackWith: string | null;
+	initialError: string | null;
 	onLink: (provider: ProviderId) => Promise<void>;
 	onUnlink: (provider: ProviderId) => Promise<void>;
 }) {
 	const headingId = useId();
 	const [busy, setBusy] = useState<ProviderId | null>(null);
-	const [error, setError] = useState<string | null>(cameBackWith);
+	const [error, setError] = useState<string | null>(initialError);
 
 	async function run(provider: ProviderId, action: typeof onLink) {
 		setBusy(provider);
@@ -283,7 +286,7 @@ function LinkedSignIns({
 		try {
 			await action(provider);
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
+			setError(messageOf(cause));
 		} finally {
 			setBusy(null);
 		}

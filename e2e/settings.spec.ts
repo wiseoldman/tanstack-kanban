@@ -15,16 +15,23 @@ async function userMenu(page: Page) {
 	return page.getByRole("button", { name: /^User menu for / });
 }
 
-/** Saves the name, retrying a click made before React hydrated. */
+/**
+ * Saves the name. Save turns on only once React has the typed name, so the
+ * fill is retried until it does: typing before hydration is lost. Each try
+ * clears first, because React takes a value typed before hydration as the
+ * field's own and ignores the same value typed again. The click isn't
+ * retried: a second click after a slow save would find Save off again.
+ */
 async function rename(page: Page, name: string) {
 	const field = page.getByLabel("Display name");
+	const save = page.getByRole("button", { name: "Save" });
 	await expect(async () => {
+		await field.fill("");
 		await field.fill(name);
-		await page.getByRole("button", { name: "Save" }).click();
-		await expect(page.getByRole("status")).toHaveText("Saved.", {
-			timeout: 1_000,
-		});
+		await expect(save).toBeEnabled({ timeout: 1_000 });
 	}).toPass();
+	await save.click();
+	await expect(page.getByRole("status")).toHaveText("Saved.");
 }
 
 test("shows the email read-only and both providers unlinked", async ({
@@ -70,7 +77,17 @@ test("deleting the account signs out, and signing in again starts a fresh, empty
 	const email = newEmail("delete");
 	await signIn(page, { email });
 
-	// Something to lose: a Board, and a new name.
+	// Something to lose: a Template, a Board, and a new name.
+	await page.goto("/templates");
+	const newTemplate = page.getByRole("dialog", { name: "New template" });
+	await expect(async () => {
+		await page.getByRole("button", { name: "New" }).click();
+		await expect(newTemplate).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+	await newTemplate.getByLabel("Name").fill("Doomed template");
+	await newTemplate.getByRole("button", { name: "Create" }).click();
+	await expect(page).toHaveURL(/\/templates\/[0-9a-f-]+$/);
+	await page.goto("/");
 	const newBoard = page.getByRole("dialog", { name: "New board" });
 	await expect(async () => {
 		await page.getByRole("button", { name: "New" }).click();
@@ -106,4 +123,6 @@ test("deleting the account signs out, and signing in again starts a fresh, empty
 	await expect(await userMenu(page)).toHaveAccessibleName(
 		`User menu for ${defaultName}`,
 	);
+	await page.goto("/templates");
+	await expect(page.getByText(/^None yet\./)).toBeVisible();
 });
