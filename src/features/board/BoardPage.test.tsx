@@ -1,6 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
 
@@ -496,3 +504,123 @@ describe("BoardPage's Label filter", () => {
 		expect(onLabelFilterChange).toHaveBeenCalledWith([]);
 	});
 });
+
+// The tabs are for phones; wider screens hide them with CSS, which jsdom
+// doesn't apply, so they are always there in these tests.
+describe("BoardPage's Column tabs", () => {
+	it("has a tab per Column, in order, the first selected", () => {
+		renderPage();
+
+		const tabs = within(
+			screen.getByRole("tablist", { name: "Jump to column" }),
+		).getAllByRole("tab");
+		expect(tabs.map((tab) => tab.textContent)).toEqual([
+			"To do",
+			"Doing",
+			"Done",
+		]);
+		expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+	});
+
+	it("has no tabs when the Board has no Columns", () => {
+		renderPage(actions(), []);
+
+		expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+	});
+
+	it("scrolls a Column into view when its tab is picked, and selects the tab", async () => {
+		const scrolled = stubScrollIntoView();
+		const { user } = renderPage();
+
+		const done = screen.getByRole("tab", { name: "Done" });
+		await user.click(done);
+
+		expect(scrolled).toEqual(["Done"]);
+		expect(done).toHaveAttribute("aria-selected", "true");
+		expect(done).toHaveAttribute(
+			"aria-controls",
+			screen.getByRole("listitem", { name: "Done" }).id,
+		);
+	});
+
+	it("selects the tab of the Column scrolled into view", () => {
+		renderPage();
+		const scrollTo = layOutColumns();
+
+		scrollTo(320);
+		expect(selectedTab()).toBe("Doing");
+
+		scrollTo(500);
+		expect(selectedTab()).toBe("Done");
+	});
+
+	it("keeps a picked tab selected while the list scrolls past other Columns to it", async () => {
+		stubScrollIntoView();
+		const { user } = renderPage();
+		const scrollTo = layOutColumns();
+
+		await user.click(screen.getByRole("tab", { name: "Done" }));
+		scrollTo(320);
+		expect(selectedTab()).toBe("Done");
+		scrollTo(500);
+		expect(selectedTab()).toBe("Done");
+
+		// Once there, the tabs follow the User's swipes again.
+		scrollTo(320);
+		expect(selectedTab()).toBe("Doing");
+	});
+
+	it("follows the User's swipe again when they take over before a picked Column is reached", async () => {
+		stubScrollIntoView();
+		const { user } = renderPage();
+		const scrollTo = layOutColumns();
+
+		await user.click(screen.getByRole("tab", { name: "Done" }));
+		fireEvent.touchStart(screen.getByRole("list", { name: "Columns" }));
+		scrollTo(320);
+
+		expect(selectedTab()).toBe("Doing");
+	});
+});
+
+/** The name of the selected Column tab. */
+const selectedTab = () =>
+	screen
+		.getAllByRole("tab")
+		.find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+
+/**
+ * jsdom has no scrollIntoView: stand one in for the test, noting the names
+ * of the Columns it is called on.
+ */
+function stubScrollIntoView() {
+	const scrolled: string[] = [];
+	Element.prototype.scrollIntoView = function (this: Element) {
+		scrolled.push(this.getAttribute("aria-label") ?? "");
+	};
+	onTestFinished(() => {
+		delete (Element.prototype as Partial<Element>).scrollIntoView;
+	});
+	return scrolled;
+}
+
+/**
+ * jsdom lays nothing out: place the three Columns 300px wide with 16px gaps
+ * in a list that scrolls at most 500px. Returns a function that scrolls the
+ * list to a `scrollLeft`.
+ */
+function layOutColumns() {
+	const list = screen.getByRole("list", { name: "Columns" });
+	const lefts = [0, 316, 632];
+	[...list.children].forEach((column, index) => {
+		vi.spyOn(column, "getBoundingClientRect").mockImplementation(
+			() => ({ left: lefts[index] - list.scrollLeft }) as DOMRect,
+		);
+	});
+	Object.defineProperty(list, "scrollWidth", { value: 932 });
+	Object.defineProperty(list, "clientWidth", { value: 432 });
+	return (scrollLeft: number) => {
+		list.scrollLeft = scrollLeft;
+		fireEvent.scroll(list);
+	};
+}

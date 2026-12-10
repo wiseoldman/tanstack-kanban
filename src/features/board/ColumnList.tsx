@@ -38,10 +38,12 @@ import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
+import { ColumnTabs } from "./ColumnTabs";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
+import { useColumnInView } from "./use-column-in-view";
 
 type ColumnView = Pick<Column, "id" | "name">;
 
@@ -51,12 +53,18 @@ const COLUMN_DATA = { type: "column" } as const;
 /** A draggable or drop target, as dnd-kit hands it back, with its data. */
 type DragItem = { data: { current?: Record<string, unknown> | null } } | null;
 
+/** dnd-kit's auto-scrolling, up and down only: 20% is its default edge. */
+const CARD_AUTO_SCROLL_ON_PHONE = { threshold: { x: 0, y: 0.2 } };
+
 const isCard = (item: DragItem) => item?.data.current?.type === "card";
 const isColumn = (item: DragItem) => item?.data.current?.type === "column";
 
 /**
  * The Board's Columns side by side, in the order given, scrolling sideways
  * when they don't fit, each with its Cards and Add card at the bottom.
+ * Below tablet width each Column takes most of the width and snaps into
+ * place, the next one peeking in, under a row of Column tabs: picking one
+ * scrolls to its Column, and the tab of the Column in view is selected.
  *
  * Columns drag by their handle and Cards by themselves, with a mouse, touch
  * (press and hold) or the keyboard (Space to pick up, arrows to move, Space
@@ -124,6 +132,9 @@ export function ColumnList({
 	 * It stays set after the drop, so a Card's drop animation can finish.
 	 */
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
+
+	const inView = useColumnInView(columns);
+	const panelId = (columnId: string) => `${id}-column-${columnId}`;
 
 	const nameOf = (columnId: string | number) =>
 		columns.find((column) => column.id === columnId)?.name ?? "column";
@@ -258,18 +269,34 @@ export function ColumnList({
 			onDragOver={onDragOver}
 			onDragEnd={onDragEnd}
 			onDragCancel={onDragCancel}
+			// On a phone a Card stays in its Column, so its drag scrolls the
+			// page up and down but never the Columns sideways.
+			autoScroll={
+				isMobile && lastDragWasCard ? CARD_AUTO_SCROLL_ON_PHONE : true
+			}
 			accessibility={{ announcements }}
 		>
 			<SortableContext
 				items={columns.map((column) => column.id)}
 				strategy={horizontalListSortingStrategy}
 			>
+				<ColumnTabs
+					columns={columns}
+					selected={inView.selected}
+					onSelect={inView.jumpTo}
+					panelId={panelId}
+				/>
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
-				<ol aria-label="Columns" className={COLUMNS_CLASSES}>
+				<ol
+					{...inView.listProps}
+					aria-label="Columns"
+					className={COLUMNS_CLASSES}
+				>
 					{columns.map((column) => (
 						<ColumnPanel
 							key={column.id}
+							id={panelId(column.id)}
 							column={column}
 							onRename={(name) => onRename(column.id, name)}
 							onDelete={() => onDelete(column.id)}
@@ -299,11 +326,14 @@ export function ColumnList({
 }
 
 function ColumnPanel({
+	id,
 	column,
 	onRename,
 	onDelete,
 	children,
 }: {
+	/** The panel's element id, which its Column tab points to. */
+	id: string;
 	column: ColumnView;
 	onRename: (name: string) => Promise<void>;
 	onDelete: () => void;
@@ -323,6 +353,7 @@ function ColumnPanel({
 	return (
 		<li
 			ref={setNodeRef}
+			id={id}
 			aria-label={column.name}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
 			className={cn(COLUMN_CLASSES, isDragging && "z-10 opacity-80 shadow-lg")}

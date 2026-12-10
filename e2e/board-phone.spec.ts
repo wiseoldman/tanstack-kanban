@@ -1,0 +1,260 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { signIn } from "./helpers/auth";
+
+// The board view on a phone (#114): each Column takes most of the screen and
+// snaps into place, with the next one peeking in; Column tabs jump to a
+// Column and show which is in view; press and hold drags a Card within its
+// Column. Tablets and desktops keep their layout. Each test signs in as its
+// own new User.
+
+/** Clicks `button` until `opened` shows: a click before hydration is lost. */
+async function clickUntil(button: Locator, opened: Locator) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** Signs in as a new User, creates a Board with these Columns and opens it. */
+async function openNewBoard(page: Page, columns: string[]) {
+	await signIn(page);
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), dialog);
+	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+
+	const addColumn = page.getByRole("dialog", { name: "Add column" });
+	for (const name of columns) {
+		await clickUntil(
+			page.getByRole("button", { name: "Add column" }),
+			addColumn,
+		);
+		await addColumn.getByLabel("Name").fill(name);
+		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
+		await expect(addColumn).toBeHidden();
+		await expect(column(page, name)).toBeAttached();
+	}
+}
+
+const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
+
+const column = (page: Page, name: string) =>
+	page.getByRole("listitem", { name, exact: true });
+
+const tab = (page: Page, name: string) =>
+	page
+		.getByRole("tablist", { name: "Jump to column" })
+		.getByRole("tab", { name, exact: true });
+
+/** The Card buttons in a Column, top to bottom. */
+const cards = (page: Page, columnName: string) =>
+	page
+		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
+		.getByRole("button");
+
+/** Adds each Card from the Column's Add card, through the New card dialog. */
+async function addCards(page: Page, columnName: string, titles: string[]) {
+	const dialog = page.getByRole("dialog", { name: "New card" });
+	for (const title of titles) {
+		await clickUntil(
+			column(page, columnName).getByRole("button", { name: "Add card" }),
+			dialog,
+		);
+		const titleBox = dialog.getByRole("textbox", { name: "Title" });
+		await titleBox.fill(title);
+		await titleBox.press("Enter");
+		await expect(dialog).toBeHidden();
+		await expect(cards(page, columnName).last()).toHaveText(title);
+	}
+}
+
+async function box(locator: Locator) {
+	const found = await locator.boundingBox();
+	if (!found) throw new Error("not laid out");
+	return found;
+}
+
+/** Where the Column's left edge is, from the Columns list's left edge. */
+async function leftInList(page: Page, name: string) {
+	return (await box(column(page, name))).x - (await box(columnList(page))).x;
+}
+
+/** Whether the Column shows from edge to edge in the window. */
+async function wholeOnScreen(page: Page, name: string) {
+	const width = page.viewportSize()?.width ?? 0;
+	const { x, width: columnWidth } = await box(column(page, name));
+	return x >= 0 && x + columnWidth <= width;
+}
+
+test.describe("on a phone", () => {
+	test.skip(({ isMobile }) => !isMobile, "phone layout");
+
+	test("a Column takes most of the screen, the next one peeks in, and a swipe snaps to it", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Doing", "Done"]);
+		const width = page.viewportSize()?.width ?? 0;
+
+		const first = await box(column(page, "To do"));
+		expect(first.x).toBeGreaterThanOrEqual(0);
+		expect(first.width).toBeGreaterThan(width * 0.7);
+		expect(first.x + first.width).toBeLessThan(width);
+		// The next Column starts on-screen and runs off it.
+		const next = await box(column(page, "Doing"));
+		expect(next.x).toBeLessThan(width - 16);
+		expect(next.x + next.width).toBeGreaterThan(width);
+
+		// Let go a third of the way to the next Column: it snaps into place,
+		// left where the first one was.
+		const firstLeft = await leftInList(page, "To do");
+		await columnList(page).evaluate((list) =>
+			list.scrollBy({ left: list.clientWidth / 3 }),
+		);
+		await expect
+			.poll(() => leftInList(page, "Doing"))
+			.toBeCloseTo(firstLeft, 0);
+		await expect(tab(page, "Doing")).toHaveAttribute("aria-selected", "true");
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth),
+		).toBeLessThanOrEqual(width);
+	});
+
+	test("Column tabs jump to a Column and show which one is in view", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Doing", "Done"]);
+		await expect(tab(page, "To do")).toHaveAttribute("aria-selected", "true");
+		const firstLeft = await leftInList(page, "To do");
+		expect(await wholeOnScreen(page, "Done")).toBe(false);
+
+		// Note every tab selected on the way, however briefly.
+		await page.evaluate(() => {
+			const selected: string[] = [];
+			const record = () => {
+				const name = document.querySelector(
+					'[role="tab"][aria-selected="true"]',
+				)?.textContent;
+				if (name && selected.at(-1) !== name) selected.push(name);
+			};
+			record();
+			new MutationObserver(record).observe(
+				document.querySelector('[role="tablist"]') as Node,
+				{ subtree: true, attributes: true },
+			);
+			(window as unknown as { selected: string[] }).selected = selected;
+		});
+		await tab(page, "Done").tap();
+		await expect.poll(() => wholeOnScreen(page, "Done")).toBe(true);
+		await expect(tab(page, "Done")).toHaveAttribute("aria-selected", "true");
+		// The jump passes Doing without selecting it.
+		expect(
+			await page.evaluate(
+				() => (window as unknown as { selected: string[] }).selected,
+			),
+		).toEqual(["To do", "Done"]);
+
+		await tab(page, "Doing").tap();
+		await expect
+			.poll(() => leftInList(page, "Doing"))
+			.toBeCloseTo(firstLeft, 0);
+		await expect(tab(page, "Doing")).toHaveAttribute("aria-selected", "true");
+
+		// Swiping back moves the selected tab with it.
+		await columnList(page).evaluate((list) => list.scrollTo({ left: 0 }));
+		await expect(tab(page, "To do")).toHaveAttribute("aria-selected", "true");
+	});
+
+	test("press and hold drags a Card within its Column, and the order stays after a reload", async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do", "Done"]);
+		await addCards(page, "To do", ["A", "B", "C"]);
+
+		const moved = saved(page);
+		await pressHoldAndDrag(
+			page,
+			cards(page, "To do").filter({ hasText: "C" }),
+			cards(page, "To do").filter({ hasText: "A" }),
+		);
+		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+		await moved;
+
+		await page.reload();
+		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+	});
+});
+
+test.describe("on a desktop", () => {
+	test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+	for (const width of [1280, 800]) {
+		test(`at ${width}px wide, the Columns keep their size and don't snap, and there are no tabs`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: 720 });
+			await openNewBoard(page, ["To do", "Doing", "Done"]);
+
+			for (const name of ["To do", "Doing", "Done"]) {
+				expect((await box(column(page, name))).width).toBe(288);
+			}
+			const gap =
+				(await box(column(page, "Doing"))).x -
+				(await box(column(page, "To do"))).x -
+				288;
+			expect(gap).toBe(16);
+			expect(
+				await columnList(page).evaluate(
+					(list) => getComputedStyle(list).scrollSnapType,
+				),
+			).toBe("none");
+			await expect(
+				page.getByRole("tablist", { name: "Jump to column" }),
+			).toBeHidden();
+		});
+	}
+});
+
+/**
+ * Presses on `from` with a finger, holds it there past the board's
+ * press-and-hold delay, then slides it to just above `to`'s middle and lets
+ * go. Playwright can only tap, so this sends the touches through Chrome's
+ * DevTools protocol, as a phone's touchscreen would.
+ */
+async function pressHoldAndDrag(page: Page, from: Locator, to: Locator) {
+	const start = await box(from);
+	const end = await box(to);
+	const x = start.x + start.width / 2;
+	const fromY = start.y + start.height / 2;
+	const toY = end.y + end.height / 4;
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+		cdp.send("Input.dispatchTouchEvent", {
+			type,
+			touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+		});
+	await touch("touchStart", fromY);
+	await page.waitForTimeout(500);
+	const steps = 15;
+	for (let step = 1; step <= steps; step++) {
+		await touch("touchMove", fromY + ((toY - fromY) * step) / steps);
+		await page.waitForTimeout(16);
+	}
+	await page.waitForTimeout(100);
+	await touch("touchEnd", toY);
+	await cdp.detach();
+}
+
+/**
+ * Resolves when the next save answers: an optimistic move shows before its
+ * save is done, so leaving the page at once could cut it off.
+ */
+function saved(page: Page) {
+	return page.waitForResponse(
+		(response) =>
+			response.url().includes("/_serverFn/") &&
+			response.request().method() === "POST",
+	);
+}
