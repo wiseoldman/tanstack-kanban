@@ -252,13 +252,26 @@ fixed_domain() {
   ok "$project is served at https://$domain"
 }
 
-# vercel_env PROJECT KEY VALUE: upsert an encrypted variable on the Production target.
+# vercel_env PROJECT KEY VALUE TYPE: set KEY on PROJECT's Production target.
+# TYPE is "sensitive" for secrets (the dashboard's Secret: deploys get it, nobody
+# can read it back) or "encrypted" for the rest (Config). An existing variable is
+# edited in place, type included, because an upsert keeps a Config variable Config;
+# if Vercel refuses that, it's deleted and created again, after a confirm.
 vercel_env() {
-  local project="$1" key="$2" value="$3" body
+  local project="$1" key="$2" value="$3" type="$4" existing body
   [[ -n "$value" ]] || die "no value for $key; re-run the stage that captures it"
-  body=$(export P_KEY="$key" P_VALUE="$value"; jbody '{ key: e.P_KEY, value: e.P_VALUE, type: "encrypted", target: ["production"] }')
-  vercel POST "/v10/projects/$project/env?upsert=true" "$body" >/dev/null
-  ok "$key set on $project (Production)"
+  existing=$(vercel GET "/v9/projects/$project/env" \
+    | P_KEY="$key" jget '((j.envs || []).find(v => v.key === process.env.P_KEY && [].concat(v.target || []).includes("production")) || {}).id')
+  body=$(export P_KEY="$key" P_VALUE="$value" P_TYPE="$type"; jbody '{ key: e.P_KEY, value: e.P_VALUE, type: e.P_TYPE, target: ["production"] }')
+  if [[ -n "$existing" ]] && ! vercel PATCH "/v9/projects/$project/env/$existing" "$body" >/dev/null; then
+    warn "Vercel wouldn't change $key in place (see its error above)."
+    confirm "Delete $key on $project and create it again as $type?" || die "stopped before replacing $key"
+    vercel DELETE "/v9/projects/$project/env/$existing" >/dev/null
+    vercel POST "/v10/projects/$project/env" "$body" >/dev/null
+  elif [[ -z "$existing" ]]; then
+    vercel POST "/v10/projects/$project/env" "$body" >/dev/null
+  fi
+  ok "$key set on $project (Production, $([[ "$type" == sensitive ]] && echo Secret || echo Config))"
 }
 
 # google_client ENV DOMAIN PREFIX: create one Google web client for DOMAIN.
@@ -375,16 +388,18 @@ pause
 stage "Vercel: set the variables on both projects"
 say "Each project gets its own four variables, on its Production target only."
 say "Previews get none, so they stay magic-link only."
+note "The client secrets are stored as Secret: Vercel won't show them again. If one is"
+note "wrong, re-run this wizard and paste it again; Enter keeps every other value."
 confirm "Set GOOGLE_* and GITHUB_* on $STAGING_PROJECT and $PRODUCTION_PROJECT now?" \
   || die "stopped before setting the variables"
-vercel_env "$STAGING_PROJECT" GOOGLE_CLIENT_ID "$STAGING_GOOGLE_CLIENT_ID"
-vercel_env "$STAGING_PROJECT" GOOGLE_CLIENT_SECRET "$STAGING_GOOGLE_CLIENT_SECRET"
-vercel_env "$STAGING_PROJECT" GITHUB_CLIENT_ID "$STAGING_GITHUB_CLIENT_ID"
-vercel_env "$STAGING_PROJECT" GITHUB_CLIENT_SECRET "$STAGING_GITHUB_CLIENT_SECRET"
-vercel_env "$PRODUCTION_PROJECT" GOOGLE_CLIENT_ID "$PRODUCTION_GOOGLE_CLIENT_ID"
-vercel_env "$PRODUCTION_PROJECT" GOOGLE_CLIENT_SECRET "$PRODUCTION_GOOGLE_CLIENT_SECRET"
-vercel_env "$PRODUCTION_PROJECT" GITHUB_CLIENT_ID "$PRODUCTION_GITHUB_CLIENT_ID"
-vercel_env "$PRODUCTION_PROJECT" GITHUB_CLIENT_SECRET "$PRODUCTION_GITHUB_CLIENT_SECRET"
+vercel_env "$STAGING_PROJECT" GOOGLE_CLIENT_ID "$STAGING_GOOGLE_CLIENT_ID" encrypted
+vercel_env "$STAGING_PROJECT" GOOGLE_CLIENT_SECRET "$STAGING_GOOGLE_CLIENT_SECRET" sensitive
+vercel_env "$STAGING_PROJECT" GITHUB_CLIENT_ID "$STAGING_GITHUB_CLIENT_ID" encrypted
+vercel_env "$STAGING_PROJECT" GITHUB_CLIENT_SECRET "$STAGING_GITHUB_CLIENT_SECRET" sensitive
+vercel_env "$PRODUCTION_PROJECT" GOOGLE_CLIENT_ID "$PRODUCTION_GOOGLE_CLIENT_ID" encrypted
+vercel_env "$PRODUCTION_PROJECT" GOOGLE_CLIENT_SECRET "$PRODUCTION_GOOGLE_CLIENT_SECRET" sensitive
+vercel_env "$PRODUCTION_PROJECT" GITHUB_CLIENT_ID "$PRODUCTION_GITHUB_CLIENT_ID" encrypted
+vercel_env "$PRODUCTION_PROJECT" GITHUB_CLIENT_SECRET "$PRODUCTION_GITHUB_CLIENT_SECRET" sensitive
 pause
 
 stage "Try it after the next deploys"

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { waitForHydration } from "./helpers/hydration";
 
 // Boards belong to their User (#110), at both viewports. Each test signs in
 // as its own new User, who starts with no Boards.
@@ -9,12 +10,8 @@ const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
 
 async function createBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
-	// A click on the server-rendered button before React hydrates is lost,
-	// so click again until the dialog opens.
-	await expect(async () => {
-		await page.getByRole("button", { name: "New" }).click();
-		await expect(dialog).toBeVisible({ timeout: 1_000 });
-	}).toPass();
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "New" }).click();
 	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await expect(dialog).toBeHidden();
