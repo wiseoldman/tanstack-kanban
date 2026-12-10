@@ -1,12 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
+import { waitForHydration } from "./helpers/hydration";
 
 // Sign-in, redirect-back and sign-out, at both viewports. Each test signs in
 // as its own new User.
 
 /** Opens the sidebar's User menu; on phones the sidebar is a sheet first. */
 async function openUserMenu(page: Page, isMobile: boolean, name: string) {
+	await waitForHydration(page);
 	if (isMobile) {
 		await page.getByRole("button", { name: "Open menu" }).click();
 	}

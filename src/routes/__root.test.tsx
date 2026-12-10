@@ -1,6 +1,7 @@
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Route } from "./__root";
+import { Route, useHydratedMarker } from "./__root";
 
 async function buildShaMeta() {
 	const head = await Route.options.head?.({} as never);
@@ -25,5 +26,21 @@ describe("root route head", () => {
 
 	it("says dev when the build has no commit", async () => {
 		expect(await buildShaMeta()).toEqual({ name: "build-sha", content: "dev" });
+	});
+});
+
+describe("hydrated marker", () => {
+	afterEach(() => {
+		document.documentElement.removeAttribute("data-hydrated");
+	});
+
+	// e2e waits for this before clicking: a click on the server-rendered
+	// page before React hydrates is lost.
+	it("marks <html> once React has hydrated", () => {
+		expect(document.documentElement).not.toHaveAttribute("data-hydrated");
+
+		renderHook(() => useHydratedMarker());
+
+		expect(document.documentElement).toHaveAttribute("data-hydrated", "true");
 	});
 });

@@ -6,7 +6,7 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { getCurrentUser } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
@@ -50,7 +50,21 @@ export const Route = createRootRoute({
 	shellComponent: RootDocument,
 });
 
+/**
+ * Sets `data-hydrated` on <html> once React has hydrated the page. Until
+ * then the server-rendered buttons and forms are on screen but nothing
+ * listens to them, so a click or submit is lost. The e2e helpers wait for
+ * this marker before acting (#125). A User can still lose a click made that
+ * early: making the app itself catch it was judged not worth it.
+ */
+export function useHydratedMarker() {
+	useEffect(() => {
+		document.documentElement.dataset.hydrated = "true";
+	}, []);
+}
+
 function RootDocument({ children }: { children: ReactNode }) {
+	useHydratedMarker();
 	const user = Route.useRouteContext({ select: (context) => context.user });
 	const sidebarOpen = Route.useRouteContext({
 		select: (context) => context.sidebarOpen,
