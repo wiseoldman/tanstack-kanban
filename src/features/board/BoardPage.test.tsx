@@ -1,6 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
 
@@ -494,5 +502,80 @@ describe("BoardPage's Label filter", () => {
 		await user.click(screen.getByRole("button", { name: "Clear filter" }));
 
 		expect(onLabelFilterChange).toHaveBeenCalledWith([]);
+	});
+});
+
+// The tabs are for phones; wider screens hide them with CSS, which jsdom
+// doesn't apply, so they are always there in these tests.
+describe("BoardPage's Column tabs", () => {
+	it("has a tab per Column, in order, the first selected", () => {
+		renderPage();
+
+		const tabs = within(
+			screen.getByRole("tablist", { name: "Jump to column" }),
+		).getAllByRole("tab");
+		expect(tabs.map((tab) => tab.textContent)).toEqual([
+			"To do",
+			"Doing",
+			"Done",
+		]);
+		expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+	});
+
+	it("has no tabs when the Board has no Columns", () => {
+		renderPage(actions(), []);
+
+		expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+	});
+
+	it("scrolls a Column into view when its tab is picked, and selects the tab", async () => {
+		// jsdom has no scrollIntoView: note which Columns it is called on.
+		const scrolled: string[] = [];
+		Element.prototype.scrollIntoView = function (this: Element) {
+			scrolled.push(this.getAttribute("aria-label") ?? "");
+		};
+		onTestFinished(() => {
+			delete (Element.prototype as Partial<Element>).scrollIntoView;
+		});
+		const { user } = renderPage();
+
+		const done = screen.getByRole("tab", { name: "Done" });
+		await user.click(done);
+
+		expect(scrolled).toEqual(["Done"]);
+		expect(done).toHaveAttribute("aria-selected", "true");
+		expect(done).toHaveAttribute(
+			"aria-controls",
+			screen.getByRole("listitem", { name: "Done" }).id,
+		);
+	});
+
+	it("selects the tab of the Column scrolled into view", () => {
+		renderPage();
+		const list = screen.getByRole("list", { name: "Columns" });
+		// jsdom lays nothing out: place the Columns 300px wide with 16px gaps
+		// in a list that scrolls at most 500px.
+		const lefts = [0, 316, 632];
+		[...list.children].forEach((column, index) => {
+			vi.spyOn(column, "getBoundingClientRect").mockImplementation(
+				() => ({ left: lefts[index] - list.scrollLeft }) as DOMRect,
+			);
+		});
+		Object.defineProperty(list, "scrollWidth", { value: 932 });
+		Object.defineProperty(list, "clientWidth", { value: 432 });
+
+		list.scrollLeft = 320;
+		fireEvent.scroll(list);
+		expect(screen.getByRole("tab", { name: "Doing" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+
+		list.scrollLeft = 500;
+		fireEvent.scroll(list);
+		expect(screen.getByRole("tab", { name: "Done" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
 	});
 });

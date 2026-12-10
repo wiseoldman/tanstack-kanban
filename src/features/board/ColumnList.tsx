@@ -23,9 +23,10 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVerticalIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { AddCard } from "#/features/cards/AddCard";
 import {
 	CardList,
@@ -40,6 +41,7 @@ import { cn } from "#/lib/utils";
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
+import { columnInView } from "./column-in-view";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 
@@ -51,12 +53,18 @@ const COLUMN_DATA = { type: "column" } as const;
 /** A draggable or drop target, as dnd-kit hands it back, with its data. */
 type DragItem = { data: { current?: Record<string, unknown> | null } } | null;
 
+/** dnd-kit's auto-scrolling, up and down only: 20% is its default edge. */
+const CARD_AUTO_SCROLL_ON_PHONE = { threshold: { x: 0, y: 0.2 } };
+
 const isCard = (item: DragItem) => item?.data.current?.type === "card";
 const isColumn = (item: DragItem) => item?.data.current?.type === "column";
 
 /**
  * The Board's Columns side by side, in the order given, scrolling sideways
  * when they don't fit, each with its Cards and Add card at the bottom.
+ * Below tablet width each Column takes most of the width and snaps into
+ * place, the next one peeking in, under a row of Column tabs: picking one
+ * scrolls to its Column, and the tab of the Column in view is selected.
  *
  * Columns drag by their handle and Cards by themselves, with a mouse, touch
  * (press and hold) or the keyboard (Space to pick up, arrows to move, Space
@@ -124,6 +132,72 @@ export function ColumnList({
 	 * It stays set after the drop, so a Card's drop animation can finish.
 	 */
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
+
+	const listRef = useRef<HTMLOListElement>(null);
+	const tabsRef = useRef<HTMLDivElement>(null);
+	/** The Column in view on a phone, which its tab shows; the first at first. */
+	const [inView, setInViewState] = useState<string>();
+	/** `inView` as last set, before React renders it. */
+	const inViewNow = useRef<string>(undefined);
+	function setInView(columnId: string) {
+		inViewNow.current = columnId;
+		setInViewState(columnId);
+	}
+	const shownInView = columns.some((column) => column.id === inView)
+		? inView
+		: columns[0]?.id;
+	const panelId = (columnId: string) => `${id}-column-${columnId}`;
+
+	/** A Column's tab was picked: swipe the list to that Column. */
+	function jumpTo(columnId: string) {
+		// A tap picks a tab twice, on press and on focus, before it renders.
+		if (inViewNow.current === columnId) return;
+		setInView(columnId);
+		const index = columns.findIndex((column) => column.id === columnId);
+		listRef.current?.children[index]?.scrollIntoView({
+			behavior: "smooth",
+			block: "nearest",
+			inline: "start",
+		});
+	}
+
+	/** The list scrolled: select the tab of the Column now in view. */
+	function followScroll() {
+		const list = listRef.current;
+		if (!list) return;
+		const listLeft = list.getBoundingClientRect().left;
+		const padding =
+			Number.parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
+		const index = columnInView({
+			starts: [...list.children].map(
+				(column) =>
+					column.getBoundingClientRect().left -
+					listLeft +
+					list.scrollLeft -
+					padding,
+			),
+			scrollLeft: list.scrollLeft,
+			maxScrollLeft: list.scrollWidth - list.clientWidth,
+		});
+		const column = columns[index];
+		if (column) setInView(column.id);
+	}
+
+	// Keep the selected tab in sight when the tabs scroll sideways. Only the
+	// tabs scroll: scrollIntoView would scroll the page too.
+	useEffect(() => {
+		const tabs = tabsRef.current;
+		const tab = tabs?.querySelector<HTMLElement>('[data-state="active"]');
+		if (!tabs || !tab || shownInView === undefined) return;
+		if (tab.offsetLeft < tabs.scrollLeft) {
+			tabs.scrollLeft = tab.offsetLeft;
+		} else if (
+			tab.offsetLeft + tab.offsetWidth >
+			tabs.scrollLeft + tabs.clientWidth
+		) {
+			tabs.scrollLeft = tab.offsetLeft + tab.offsetWidth - tabs.clientWidth;
+		}
+	}, [shownInView]);
 
 	const nameOf = (columnId: string | number) =>
 		columns.find((column) => column.id === columnId)?.name ?? "column";
@@ -258,18 +332,54 @@ export function ColumnList({
 			onDragOver={onDragOver}
 			onDragEnd={onDragEnd}
 			onDragCancel={onDragCancel}
+			// On a phone a Card stays in its Column, so its drag scrolls the
+			// page up and down but never the Columns sideways.
+			autoScroll={
+				isMobile && lastDragWasCard ? CARD_AUTO_SCROLL_ON_PHONE : true
+			}
 			accessibility={{ announcements }}
 		>
 			<SortableContext
 				items={columns.map((column) => column.id)}
 				strategy={horizontalListSortingStrategy}
 			>
+				{columns.length > 0 && (
+					<Tabs
+						value={shownInView}
+						onValueChange={jumpTo}
+						className="px-4 pb-3 md:hidden"
+					>
+						<TabsList
+							ref={tabsRef}
+							aria-label="Jump to column"
+							// relative: the tabs' offsetLeft counts from here.
+							className="relative w-full justify-start overflow-x-auto"
+						>
+							{columns.map((column) => (
+								<TabsTrigger
+									key={column.id}
+									value={column.id}
+									aria-controls={panelId(column.id)}
+									className="flex-none"
+								>
+									{column.name}
+								</TabsTrigger>
+							))}
+						</TabsList>
+					</Tabs>
+				)}
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
-				<ol aria-label="Columns" className={COLUMNS_CLASSES}>
+				<ol
+					ref={listRef}
+					aria-label="Columns"
+					className={COLUMNS_CLASSES}
+					onScroll={followScroll}
+				>
 					{columns.map((column) => (
 						<ColumnPanel
 							key={column.id}
+							id={panelId(column.id)}
 							column={column}
 							onRename={(name) => onRename(column.id, name)}
 							onDelete={() => onDelete(column.id)}
@@ -299,11 +409,14 @@ export function ColumnList({
 }
 
 function ColumnPanel({
+	id,
 	column,
 	onRename,
 	onDelete,
 	children,
 }: {
+	/** The panel's element id, which its Column tab points to. */
+	id: string;
 	column: ColumnView;
 	onRename: (name: string) => Promise<void>;
 	onDelete: () => void;
@@ -323,6 +436,7 @@ function ColumnPanel({
 	return (
 		<li
 			ref={setNodeRef}
+			id={id}
 			aria-label={column.name}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
 			className={cn(COLUMN_CLASSES, isDragging && "z-10 opacity-80 shadow-lg")}
