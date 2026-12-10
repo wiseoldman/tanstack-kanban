@@ -32,6 +32,7 @@ export async function getAuth(): Promise<Auth> {
 				: outboxSender(),
 		// e2e signs in many times a minute from one address; hosted keeps limits.
 		rateLimit: !settings.outboxReadable,
+		providers: settings.providers,
 	});
 	cache.__kanbanAuth = { db, settingsKey, auth };
 	return auth;

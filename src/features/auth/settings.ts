@@ -1,5 +1,7 @@
 import { onVercelDeploy } from "#/db";
 
+import { PROVIDER_IDS, type ProviderId } from "./providers";
+
 type Env = Record<string, string | undefined>;
 
 /** Where magic links go: Resend's email API, or the in-process outbox. */
@@ -12,10 +14,19 @@ export type BaseURLSettings =
 	| string
 	| { allowedHosts: string[]; protocol: "http" | "https" };
 
+export interface OAuthClient {
+	clientId: string;
+	clientSecret: string;
+}
+
+/** Only the configured providers have an entry. */
+export type ProviderSettings = Partial<Record<ProviderId, OAuthClient>>;
+
 export interface AuthSettings {
 	secret: string;
 	baseURL: BaseURLSettings;
 	sender: SenderSettings;
+	providers: ProviderSettings;
 	/** Whether the dev and test-only outbox endpoint may answer. */
 	outboxReadable: boolean;
 }
@@ -56,7 +67,33 @@ export function authSettings(env: Env = process.env): AuthSettings {
 		baseURL: BETTER_AUTH_URL || deployHosts(env, hosted),
 		sender: resend ?? { kind: "outbox" },
 		outboxReadable: !hosted && !resend,
+		providers: providerSettings(env),
 	};
+}
+
+/**
+ * Google and GitHub, each when its client id and secret are both set. Their
+ * callback URLs are registered for staging's and production's fixed domains
+ * only, so a preview deploy never offers them, whatever its variables say.
+ * Half a pair leaves that provider off and logs why, so a typo in one
+ * variable never takes magic links down with it.
+ */
+function providerSettings(env: Env): ProviderSettings {
+	const providers: ProviderSettings = {};
+	if (env.VERCEL_ENV === "preview") return providers;
+	for (const id of PROVIDER_IDS) {
+		const prefix = id.toUpperCase();
+		const clientId = env[`${prefix}_CLIENT_ID`];
+		const clientSecret = env[`${prefix}_CLIENT_SECRET`];
+		if (Boolean(clientId) !== Boolean(clientSecret)) {
+			console.error(
+				`${id} sign-in is off: set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither`,
+			);
+			continue;
+		}
+		if (clientId && clientSecret) providers[id] = { clientId, clientSecret };
+	}
+	return providers;
 }
 
 /**

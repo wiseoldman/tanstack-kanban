@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { authSettings } from "./settings";
 
@@ -93,6 +93,83 @@ describe("authSettings", () => {
 		expect(authSettings({}).baseURL).toEqual({
 			allowedHosts: ["localhost:*", "127.0.0.1:*"],
 			protocol: "http",
+		});
+	});
+
+	describe("providers", () => {
+		const google = {
+			GOOGLE_CLIENT_ID: "google-id",
+			GOOGLE_CLIENT_SECRET: "google-secret",
+		};
+		const github = {
+			GITHUB_CLIENT_ID: "github-id",
+			GITHUB_CLIENT_SECRET: "github-secret",
+		};
+		const hosted = {
+			VERCEL: "1",
+			BETTER_AUTH_SECRET: "s".repeat(32),
+			RESEND_API_KEY: "re_123",
+			RESEND_FROM: "login@example.com",
+		};
+
+		it("has none when no provider variables are set", () => {
+			expect(authSettings({}).providers).toEqual({});
+		});
+
+		it("enables each provider whose client id and secret are set", () => {
+			expect(authSettings(google).providers).toEqual({
+				google: { clientId: "google-id", clientSecret: "google-secret" },
+			});
+			expect(authSettings({ ...google, ...github }).providers).toEqual({
+				google: { clientId: "google-id", clientSecret: "google-secret" },
+				github: { clientId: "github-id", clientSecret: "github-secret" },
+			});
+		});
+
+		it("leaves a provider with half its config off and logs why, keeping the rest", () => {
+			const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+			const settings = authSettings({
+				...google,
+				GITHUB_CLIENT_ID: "github-id",
+			});
+
+			expect(settings.providers).toEqual({
+				google: { clientId: "google-id", clientSecret: "google-secret" },
+			});
+			expect(settings.sender).toEqual({ kind: "outbox" });
+			expect(logged).toHaveBeenCalledWith(
+				"github sign-in is off: set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither",
+			);
+			logged.mockRestore();
+		});
+
+		it("keeps providers on staging and production deploys", () => {
+			expect(
+				Object.keys(
+					authSettings({ ...hosted, VERCEL_ENV: "production", ...google })
+						.providers,
+				),
+			).toEqual(["google"]);
+		});
+
+		it("leaves previews magic-link only, since their URLs can't be registered", () => {
+			expect(
+				authSettings({
+					...hosted,
+					VERCEL_ENV: "preview",
+					...google,
+					...github,
+				}).providers,
+			).toEqual({});
+			// Not even half a pair stops a preview: it never offers providers.
+			expect(
+				authSettings({
+					...hosted,
+					VERCEL_ENV: "preview",
+					GITHUB_CLIENT_ID: "github-id",
+				}).providers,
+			).toEqual({});
 		});
 	});
 });
