@@ -10,7 +10,7 @@ import {
 	deleteBoard,
 	deleteColumn,
 	findBoard,
-	listBoards,
+	listBoardsWithCardCounts,
 	moveColumn,
 	renameBoard,
 	renameColumn,
@@ -22,10 +22,12 @@ import { readView } from "./view";
 // write to something missing or someone else's rejects with "Not found", the
 // same for both.
 
-/** The User's Boards, newest first, for the `/` loader. */
+/** The User's Boards, newest first, each with its Card count, for the `/` loader. */
 export const getBoards = createServerFn({ method: "GET" })
 	.middleware([requireUser])
-	.handler(async ({ context }) => listBoards(await getDb(), context.user.id));
+	.handler(async ({ context }) =>
+		listBoardsWithCardCounts(await getDb(), context.user.id),
+	);
 
 /**
  * One of the User's Boards with its Columns in order, its Cards (Column by

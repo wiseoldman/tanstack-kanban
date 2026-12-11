@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, e.g. from the
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
+import { card } from "../cards/schema.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
 	type Holder,
@@ -34,6 +35,26 @@ export function listBoards(db: Db, ownerId: string): Promise<Board[]> {
 		.select()
 		.from(board)
 		.where(eq(board.ownerId, ownerId))
+		.orderBy(desc(board.createdAt), desc(board.createdSeq));
+}
+
+/** A Board with the number of Cards on it, across all its Columns. */
+export type BoardWithCardCount = Board & { cardCount: number };
+
+/** The User's Boards, newest first, each with its Card count, for `/`. */
+export function listBoardsWithCardCounts(
+	db: Db,
+	ownerId: string,
+): Promise<BoardWithCardCount[]> {
+	// Left joins keep Boards with no Columns or no Cards, at 0. Grouping by
+	// the primary key lets Postgres select every Board column.
+	return db
+		.select({ ...getTableColumns(board), cardCount: count(card.id) })
+		.from(board)
+		.leftJoin(boardColumn, eq(boardColumn.boardId, board.id))
+		.leftJoin(card, eq(card.columnId, boardColumn.id))
+		.where(eq(board.ownerId, ownerId))
+		.groupBy(board.id)
 		.orderBy(desc(board.createdAt), desc(board.createdSeq));
 }
 

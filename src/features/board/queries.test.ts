@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
-
+import { addCard } from "#/features/cards/queries";
+import { createTemplate } from "#/features/templates/queries";
+import type { Holder } from "./holder";
 import {
 	addColumn,
 	createBoard,
@@ -11,6 +13,7 @@ import {
 	deleteColumn,
 	findBoard,
 	listBoards,
+	listBoardsWithCardCounts,
 	listColumns,
 	moveColumn,
 	renameBoard,
@@ -376,5 +379,87 @@ describe("Board rename and delete", () => {
 		expect(await deleteBoard(db, ada, "not-a-uuid")).toBe(false);
 
 		expect(await findBoard(db, bob, bobs.id)).toMatchObject({ name: "Bob's" });
+	});
+});
+
+describe("Board list with Card counts", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+	});
+
+	/** A new Column's id on the Board or Template. */
+	async function columnOn(owner: string, holder: Holder): Promise<string> {
+		const column = await addColumn(db, owner, holder, { name: "To do" });
+		if (!column) throw new Error("No Column added");
+		return column.id;
+	}
+
+	async function addCards(columnId: string, owner: string, n: number) {
+		for (let i = 1; i <= n; i++) {
+			await addCard(db, owner, columnId, { title: `Card ${i}` });
+		}
+	}
+
+	it("counts every Card on each Board, across its Columns, newest Board first", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		const todo = await columnOn(ada, { boardId: garden.id });
+		const done = await columnOn(ada, { boardId: garden.id });
+		await addCards(todo, ada, 2);
+		await addCards(done, ada, 1);
+		const home = await createBoard(db, ada, { name: "Home" });
+		const homeTodo = await columnOn(ada, { boardId: home.id });
+		await addCards(homeTodo, ada, 1);
+
+		const boards = await listBoardsWithCardCounts(db, ada);
+
+		expect(boards.map((b) => [b.name, b.cardCount])).toEqual([
+			["Home", 1],
+			["Garden", 3],
+		]);
+		expect(boards[1]).toEqual({ ...garden, cardCount: 3 });
+	});
+
+	it("counts 0 for a Board with no Columns, and for one with only empty Columns", async () => {
+		await createBoard(db, ada, { name: "Bare" });
+		const empty = await createBoard(db, ada, { name: "Empty" });
+		await addColumn(db, ada, { boardId: empty.id }, { name: "To do" });
+
+		const boards = await listBoardsWithCardCounts(db, ada);
+
+		expect(boards.map((b) => [b.name, b.cardCount])).toEqual([
+			["Empty", 0],
+			["Bare", 0],
+		]);
+	});
+
+	it("never counts another User's Cards, or a Template's", async () => {
+		const mine = await createBoard(db, ada, { name: "Mine" });
+		const mineTodo = await columnOn(ada, { boardId: mine.id });
+		await addCards(mineTodo, ada, 1);
+		const theirs = await createBoard(db, bob, { name: "Theirs" });
+		const theirsTodo = await columnOn(bob, { boardId: theirs.id });
+		await addCards(theirsTodo, bob, 4);
+		const template = await createTemplate(db, ada, { name: "Sprint" });
+		const templateTodo = await columnOn(ada, { templateId: template.id });
+		await addCards(templateTodo, ada, 5);
+
+		expect(
+			(await listBoardsWithCardCounts(db, ada)).map((b) => [
+				b.name,
+				b.cardCount,
+			]),
+		).toEqual([["Mine", 1]]);
+		expect(
+			(await listBoardsWithCardCounts(db, bob)).map((b) => [
+				b.name,
+				b.cardCount,
+			]),
+		).toEqual([["Theirs", 4]]);
 	});
 });
