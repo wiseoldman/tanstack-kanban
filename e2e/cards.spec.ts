@@ -146,6 +146,35 @@ async function drag(page: Page, from: Locator, to: Locator) {
 	await page.mouse.up();
 }
 
+test("Add card sits at the bottom of a short Column, and right below the Cards of a long one", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	const panel = column(page, "To do");
+	const addCard = panel.getByRole("button", { name: "Add card" });
+
+	/** Pixels between Add card's bottom and the panel's bottom edge. */
+	async function gapBelowAddCard() {
+		const [panelBox, buttonBox] = await Promise.all([
+			panel.boundingBox(),
+			addCard.boundingBox(),
+		]);
+		if (!panelBox || !buttonBox) throw new Error("not on screen");
+		return panelBox.y + panelBox.height - (buttonBox.y + buttonBox.height);
+	}
+
+	// Empty: only the wrapper's padding and the border below Add card.
+	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
+
+	// Taller than the minimum height: Add card follows the last Card.
+	await addCards(page, "To do", ["Dig beds", "Sow peas", "Water", "Weed"]);
+	const lastCard = await cards(page, "To do").last().boundingBox();
+	const buttonBox = await addCard.boundingBox();
+	if (!lastCard || !buttonBox) throw new Error("not on screen");
+	expect(buttonBox.y - (lastCard.y + lastCard.height)).toBeLessThanOrEqual(16);
+	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
+});
+
 test.describe("on a desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout");
 
