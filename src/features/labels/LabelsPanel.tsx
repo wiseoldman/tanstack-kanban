@@ -44,21 +44,34 @@ export interface LabelsPanelActions {
 }
 
 /**
+ * Picking Labels for one Card in the Labels panel: which it carries, and
+ * what ticking or unticking one does.
+ */
+export interface LabelsPanelPick {
+	/** The ids of the Labels the Card carries. */
+	carried: ReadonlyArray<string>;
+	toggle: (labelId: string, on: boolean) => void;
+}
+
+/**
  * The Labels panel, a centred dialog the board header's actions menu opens
  * (`open`, `onOpenChange`): the Board's Labels, each renamed by clicking its
  * name, recoloured from its swatch and deleted after confirming, and a form
  * to add one. `onCloseAutoFocus` sends focus back when it closes, since the
- * menu item that opened it is gone by then.
+ * menu item that opened it is gone by then. With `pick`, the Card and New
+ * card dialogs open it too, and each Label gets a tick box for the Card.
  */
 export function LabelsPanel({
 	labels,
 	actions,
+	pick,
 	open,
 	onOpenChange,
 	onCloseAutoFocus,
 }: {
 	labels: ReadonlyArray<LabelView>;
 	actions: LabelsPanelActions;
+	pick?: LabelsPanelPick;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onCloseAutoFocus?: (event: Event) => void;
@@ -88,6 +101,7 @@ export function LabelsPanel({
 				<DialogHeader>
 					<DialogTitle>Labels</DialogTitle>
 					<DialogDescription>
+						{pick && "Tick the labels this card carries. "}
 						Click a name to rename it. Deleting a label takes it off every card.
 					</DialogDescription>
 				</DialogHeader>
@@ -102,6 +116,17 @@ export function LabelsPanel({
 									aria-label={label.name}
 									className="flex list-none items-center gap-1"
 								>
+									{pick && (
+										<input
+											type="checkbox"
+											aria-label={label.name}
+											checked={pick.carried.includes(label.id)}
+											onChange={(event) =>
+												pick.toggle(label.id, event.target.checked)
+											}
+											className="mx-1.5 size-4 shrink-0 accent-primary"
+										/>
+									)}
 									<ColorMenu
 										label={`Colour of ${label.name}`}
 										color={label.color}
@@ -174,6 +199,9 @@ function NewLabelForm({
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
+		// React events bubble through portals: opened from the New card
+		// dialog, this submit would also submit the New card form.
+		event.stopPropagation();
 		if (!trimmed || busy) return;
 		if (nameTaken(trimmed)) {
 			setError(`There's already a label named “${trimmed}”.`);

@@ -80,8 +80,9 @@ async function addLabel(sheet: Locator, name: string) {
 }
 
 /**
- * Opens the Labels dialog of the Card dialog open now. It hides the Card
- * dialog from the accessibility tree until it closes.
+ * Opens the Board's Labels dialog from the Card dialog open now, with tick
+ * boxes for the Card. It hides the Card dialog from the accessibility tree
+ * until it closes.
  */
 async function openPicker(page: Page, cardDialog: Locator): Promise<Locator> {
 	await cardDialog.getByRole("button", { name: "Labels" }).click();
@@ -166,18 +167,18 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	await card(page, "Dig beds").click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	const picker = await openPicker(page, dialog);
-	await picker.getByRole("option", { name: "Weeds" }).click();
-	await expect(picker.getByRole("option", { name: "Weeds" })).toHaveAttribute(
-		"data-checked",
-		"true",
-	);
+	await picker.getByRole("checkbox", { name: "Weeds" }).click();
+	await expect(picker.getByRole("checkbox", { name: "Weeds" })).toBeChecked();
+	// Create one in a colour of our choosing: it goes on the Card too.
 	await picker
-		.getByRole("combobox", { name: "Find or create a label" })
-		.fill("Slugs");
-	await picker.getByRole("option", { name: "Create “Slugs”" }).click();
+		.getByRole("button", { name: /^Colour of the new label/ })
+		.click();
+	await page.getByRole("menuitemradio", { name: "Purple" }).click();
+	await addLabel(picker, "Slugs");
+	await expect(picker.getByRole("checkbox", { name: "Slugs" })).toBeChecked();
 	await expect(
-		picker.getByRole("option", { name: "Slugs", exact: true }),
-	).toHaveAttribute("data-checked", "true");
+		picker.getByRole("button", { name: "Colour of Slugs: Purple" }),
+	).toBeVisible();
 	// Escape closes only the Labels dialog: the Card dialog shows the chips,
 	// and focus is back on its Labels button.
 	await page.keyboard.press("Escape");
@@ -191,10 +192,10 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	await card(page, "Buy seeds").click();
 	const buy = page.getByRole("dialog", { name: "Buy seeds" });
 	const buyPicker = await openPicker(page, buy);
-	await buyPicker.getByRole("option", { name: "Urgent" }).click();
+	await buyPicker.getByRole("checkbox", { name: "Urgent" }).click();
 	await expect(
-		buyPicker.getByRole("option", { name: "Urgent" }),
-	).toHaveAttribute("data-checked", "true");
+		buyPicker.getByRole("checkbox", { name: "Urgent" }),
+	).toBeChecked();
 	await closePickerThenDialog(page, buy);
 
 	// Chips on the Cards.

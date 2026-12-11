@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { LabelView } from "#/features/labels/LabelChip";
 
@@ -25,6 +25,8 @@ function actions(
 	return {
 		create: vi.fn(async () => {}),
 		createLabel: vi.fn(async () => "slugs"),
+		updateLabel: vi.fn(async () => {}),
+		deleteLabel: vi.fn(async () => {}),
 		close: vi.fn(),
 		...overrides,
 	};
@@ -144,28 +146,24 @@ describe("NewCardDialog", () => {
 	});
 
 	describe("with Labels", () => {
-		// cmdk measures and scrolls its list, which jsdom can't do.
-		beforeAll(() => {
-			vi.stubGlobal(
-				"ResizeObserver",
-				class {
-					observe() {}
-					unobserve() {}
-					disconnect() {}
-				},
-			);
-			Element.prototype.scrollIntoView = () => {};
-		});
+		const pick = async (
+			user: ReturnType<typeof userEvent.setup>,
+			...names: string[]
+		) => {
+			await user.click(screen.getByRole("button", { name: "Labels" }));
+			const dialog = screen.getByRole("dialog", { name: "Labels" });
+			for (const name of names) {
+				await user.click(within(dialog).getByRole("checkbox", { name }));
+			}
+			return dialog;
+		};
 
-		it("saves nothing while Labels are picked, then creates the Card with its description and Labels", async () => {
+		it("saves nothing while Labels are ticked, then creates the Card with its description and Labels", async () => {
 			const { actions, user } = renderDialog();
 
 			await user.type(titleBox(), "Dig beds");
 			await user.type(descriptionBox(), "Front{Enter}and back.");
-			await user.click(screen.getByRole("button", { name: "Labels" }));
-			await user.click(screen.getByRole("option", { name: "Bugs" }));
-			await user.click(screen.getByRole("option", { name: "Weeds" }));
-			await user.click(screen.getByRole("option", { name: "Bugs" }));
+			await pick(user, "Bugs", "Weeds", "Bugs");
 			await user.keyboard("{Escape}");
 
 			expect(actions.create).not.toHaveBeenCalled();
@@ -182,13 +180,14 @@ describe("NewCardDialog", () => {
 			});
 		});
 
-		it("picks Labels in a Labels dialog, and Escape returns to the New card dialog", async () => {
+		it("picks Labels in the Board's Labels dialog, and Escape returns to the New card dialog", async () => {
 			const { user } = renderDialog();
 			const labelsButton = screen.getByRole("button", { name: "Labels" });
 
-			await user.click(labelsButton);
-			const picker = screen.getByRole("dialog", { name: "Labels" });
-			await user.click(within(picker).getByRole("option", { name: "Weeds" }));
+			const dialog = await pick(user, "Weeds");
+			expect(
+				within(dialog).getByRole("checkbox", { name: "Weeds" }),
+			).toBeChecked();
 			await user.keyboard("{Escape}");
 
 			expect(
@@ -197,7 +196,7 @@ describe("NewCardDialog", () => {
 			expect(
 				screen.getByRole("dialog", { name: "New card" }),
 			).toHaveTextContent("Weeds");
-			expect(labelsButton).toHaveFocus();
+			await vi.waitFor(() => expect(labelsButton).toHaveFocus());
 		});
 
 		it("keeps the Labels picked when the save fails", async () => {
@@ -208,8 +207,7 @@ describe("NewCardDialog", () => {
 			const { user } = renderDialog(actions({ create }));
 
 			await user.type(titleBox(), "Dig beds");
-			await user.click(screen.getByRole("button", { name: "Labels" }));
-			await user.click(screen.getByRole("option", { name: "Weeds" }));
+			await pick(user, "Weeds");
 			await user.keyboard("{Escape}");
 			await user.click(createButton());
 			expect(
@@ -222,22 +220,79 @@ describe("NewCardDialog", () => {
 			);
 		});
 
-		it("adds a Label created from the picker to the Board at once, and picks it", async () => {
-			const { actions, user } = renderDialog();
-
-			await user.click(screen.getByRole("button", { name: "Labels" }));
-			await user.type(
-				screen.getByRole("combobox", { name: "Find or create a label" }),
-				"Slugs",
+		it("adds a Label created there to the Board at once, in the colour picked, and picks it", async () => {
+			const given = actions();
+			const { rerender } = render(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					labels={labels}
+					actions={given}
+				/>,
 			);
-			await user.click(screen.getByRole("option", { name: "Create “Slugs”" }));
-			expect(actions.createLabel).toHaveBeenCalledWith("Slugs");
+			const user = userEvent.setup();
+			await user.type(titleBox(), "Dig beds");
+
+			const dialog = await pick(user);
+			await user.click(
+				within(dialog).getByRole("button", {
+					name: /^Colour of the new label/,
+				}),
+			);
+			await user.click(
+				await screen.findByRole("menuitemradio", { name: "Purple" }),
+			);
+			await user.type(within(dialog).getByLabelText("New label"), "Slugs");
+			await user.click(within(dialog).getByRole("button", { name: "Add" }));
+			expect(given.createLabel).toHaveBeenCalledWith("Slugs", "purple");
+			// Adding the Label doesn't submit the New card form underneath.
+			expect(given.create).not.toHaveBeenCalled();
+			// The Board's Labels now include it.
+			rerender(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					labels={[...labels, { id: "slugs", name: "Slugs", color: "purple" }]}
+					actions={given}
+				/>,
+			);
+			expect(
+				within(dialog).getByRole("checkbox", { name: "Slugs" }),
+			).toBeChecked();
 			await user.keyboard("{Escape}");
 
-			await user.type(titleBox(), "Dig beds");
 			await user.click(createButton());
-			expect(actions.create).toHaveBeenCalledWith(
+			expect(given.create).toHaveBeenCalledWith(
 				expect.objectContaining({ labelIds: ["slugs"] }),
+			);
+		});
+
+		it("drops a picked Label that is deleted from the Board", async () => {
+			const given = actions();
+			const { rerender } = render(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					labels={labels}
+					actions={given}
+				/>,
+			);
+			const user = userEvent.setup();
+			await user.type(titleBox(), "Dig beds");
+			await pick(user, "Bugs", "Weeds");
+			await user.keyboard("{Escape}");
+
+			rerender(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					labels={labels.filter((label) => label.id !== "bugs")}
+					actions={given}
+				/>,
+			);
+			await user.click(createButton());
+			expect(given.create).toHaveBeenCalledWith(
+				expect.objectContaining({ labelIds: ["weeds"] }),
 			);
 		});
 	});

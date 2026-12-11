@@ -120,11 +120,8 @@ async function labelCard(page: Page, title: string, label: string) {
 	const dialog = page.getByRole("dialog", { name: title });
 	await dialog.getByRole("button", { name: "Labels" }).click();
 	const picker = page.getByRole("dialog", { name: "Labels" });
-	await picker.getByRole("option", { name: label }).click();
-	await expect(picker.getByRole("option", { name: label })).toHaveAttribute(
-		"data-checked",
-		"true",
-	);
+	await picker.getByRole("checkbox", { name: label }).click();
+	await expect(picker.getByRole("checkbox", { name: label })).toBeChecked();
 	await page.keyboard.press("Escape");
 	await expect(picker).toBeHidden();
 	await expect(dialog).toContainText(label);
