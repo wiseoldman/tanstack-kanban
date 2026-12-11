@@ -143,9 +143,14 @@ test.describe("on a phone", () => {
 		await page.evaluate(() => {
 			const selected: string[] = [];
 			const record = () => {
-				const name = document.querySelector(
-					'[role="tab"][aria-selected="true"]',
-				)?.textContent;
+				// The tab's text ends in its Card count, so name the Column the
+				// tab points to.
+				const panel = document
+					.querySelector('[role="tab"][aria-selected="true"]')
+					?.getAttribute("aria-controls");
+				const name = panel
+					? document.getElementById(panel)?.getAttribute("aria-label")
+					: undefined;
 				if (name && selected.at(-1) !== name) selected.push(name);
 			};
 			record();

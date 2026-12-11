@@ -38,7 +38,7 @@ import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
-import { ColumnTabs } from "./ColumnTabs";
+import { CardCount, ColumnTabs } from "./ColumnTabs";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
 import { InlineName } from "./InlineName";
@@ -72,10 +72,15 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * dropped Card calls `onMoveCard` with its Column and its index there. A
  * Card moves into another Column only on wider screens: on a phone it stays
  * in its own, and the Card dialog's Move to takes it elsewhere.
+ *
+ * Each Column shows its number of Cards after its name, in its header and
+ * its tab, counting `allCards`, while `cards` may be only those a Label
+ * filter leaves.
  */
 export function ColumnList({
 	columns,
 	cards,
+	allCards,
 	labels = [],
 	onMove,
 	onMoveCard,
@@ -87,6 +92,8 @@ export function ColumnList({
 	columns: ReadonlyArray<ColumnView>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardView>;
+	/** All of the Board's Cards, unfiltered, which the counts count. */
+	allCards: ReadonlyArray<Pick<CardView, "columnId">>;
 	/** The Board's Labels, for the Cards' chips. */
 	labels?: ReadonlyArray<LabelView>;
 	onMove: (columnId: string, toIndex: number) => void;
@@ -134,6 +141,7 @@ export function ColumnList({
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
 
 	const inView = useColumnInView(columns);
+	const cardCounts = countByColumn(allCards);
 	const panelId = (columnId: string) => `${id}-column-${columnId}`;
 
 	const nameOf = (columnId: string | number) =>
@@ -282,6 +290,7 @@ export function ColumnList({
 			>
 				<ColumnTabs
 					columns={columns}
+					cardCounts={cardCounts}
 					selected={inView.selected}
 					onSelect={inView.jumpTo}
 					panelId={panelId}
@@ -298,6 +307,7 @@ export function ColumnList({
 							key={column.id}
 							id={panelId(column.id)}
 							column={column}
+							cardCount={cardCounts.get(column.id) ?? 0}
 							onRename={(name) => onRename(column.id, name)}
 							onDelete={() => onDelete(column.id)}
 						>
@@ -328,9 +338,21 @@ export function ColumnList({
 	);
 }
 
+/** How many of `cards` each Column holds, by the Column's id. */
+function countByColumn(
+	cards: ReadonlyArray<Pick<CardView, "columnId">>,
+): ReadonlyMap<string, number> {
+	const counts = new Map<string, number>();
+	for (const card of cards) {
+		counts.set(card.columnId, (counts.get(card.columnId) ?? 0) + 1);
+	}
+	return counts;
+}
+
 function ColumnPanel({
 	id,
 	column,
+	cardCount,
 	onRename,
 	onDelete,
 	children,
@@ -338,6 +360,7 @@ function ColumnPanel({
 	/** The panel's element id, which its Column tab points to. */
 	id: string;
 	column: ColumnView;
+	cardCount: number;
 	onRename: (name: string) => Promise<void>;
 	onDelete: () => void;
 	/** The Column's Cards and Add card. */
@@ -372,15 +395,21 @@ function ColumnPanel({
 				>
 					<GripVerticalIcon aria-hidden="true" className="size-4" />
 				</button>
-				<h2 className="min-w-0 flex-1 font-semibold text-sm">
-					<InlineName
-						name={column.name}
-						label="Column name"
-						maxLength={COLUMN_NAME_MAX_LENGTH}
-						onRename={onRename}
-						className="w-full"
-					/>
-				</h2>
+				{/* The name and its count share a baseline, so the smaller
+				    number doesn't look raised. They grow only while the name
+				    holds the rename box, so the count sits right after it. */}
+				<div className="flex min-w-0 items-baseline has-[input]:flex-1">
+					<h2 className="min-w-0 font-semibold text-sm has-[input]:flex-1">
+						<InlineName
+							name={column.name}
+							label="Column name"
+							maxLength={COLUMN_NAME_MAX_LENGTH}
+							onRename={onRename}
+							className="w-full"
+						/>
+					</h2>
+					<CardCount count={cardCount} />
+				</div>
 				<ConfirmDelete
 					title={`Delete the column “${column.name}”?`}
 					description="The column and its cards are deleted for good."
@@ -389,6 +418,7 @@ function ColumnPanel({
 						<Button
 							variant="ghost"
 							size="icon-sm"
+							className="ml-auto"
 							aria-label={`Delete column ${column.name}`}
 						>
 							<Trash2Icon aria-hidden="true" />
