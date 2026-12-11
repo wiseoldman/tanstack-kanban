@@ -5,7 +5,11 @@ import type { Label } from "./schema";
 
 export type LabelView = Pick<Label, "id" | "name" | "color">;
 
-/** A Label as a small chip in its colour. */
+/**
+ * A Label as a small chip in its colour. The line height is as tall as the
+ * chip (`text-xs/5` with `h-5`), which centres the name. It rides on the size
+ * class because cn() drops a `leading-*` class written before `text-xs`.
+ */
 export function LabelChip({
 	label,
 	className,
@@ -16,7 +20,7 @@ export function LabelChip({
 	return (
 		<span
 			className={cn(
-				"inline-block h-5 max-w-full truncate leading-5 rounded-full px-2 font-medium text-xs",
+				"inline-block h-5 max-w-full truncate rounded-full px-2 font-medium text-xs/5",
 				CHIP_CLASSES[label.color],
 				className,
 			)}
