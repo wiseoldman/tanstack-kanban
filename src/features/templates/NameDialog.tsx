@@ -18,10 +18,15 @@ import { useBoardNameDialog } from "#/features/board/use-board-name-dialog";
 /**
  * A button (`trigger`) that opens a dialog asking for one name, for a new
  * Board or Template, and hands it, trimmed, to `onSubmit`. Closes when that
- * resolves; stays open with `failed` shown if it rejects.
+ * resolves; stays open with `failed` shown if it rejects. Without a
+ * `trigger`, `open` and `onOpenChange` open and close it (e.g. from a menu
+ * item), and `onCloseAutoFocus` can send focus somewhere sensible.
  */
 export function NameDialog({
 	trigger,
+	open: controlledOpen,
+	onOpenChange,
+	onCloseAutoFocus,
 	title,
 	description,
 	nameLabel,
@@ -29,7 +34,10 @@ export function NameDialog({
 	failed: failedText,
 	onSubmit,
 }: {
-	trigger: ReactNode;
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
 	title: string;
 	description: string;
 	nameLabel: string;
@@ -38,13 +46,19 @@ export function NameDialog({
 	onSubmit: (name: string) => Promise<void>;
 }) {
 	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
-		useBoardNameDialog(onSubmit);
+		useBoardNameDialog(
+			onSubmit,
+			undefined,
+			controlledOpen === undefined
+				? undefined
+				: { open: controlledOpen, onOpenChange: onOpenChange ?? (() => {}) },
+		);
 	const nameId = useId();
 
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
-			<DialogTrigger asChild>{trigger}</DialogTrigger>
-			<DialogContent>
+			{trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+			<DialogContent onCloseAutoFocus={onCloseAutoFocus}>
 				<form onSubmit={submit} className="grid gap-4">
 					<DialogHeader>
 						<DialogTitle>{title}</DialogTitle>

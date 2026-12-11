@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
 	afterEach,
@@ -105,6 +111,7 @@ function renderPage(
 ) {
 	const onOpenCard = vi.fn();
 	const onLabelFilterChange = vi.fn();
+	const onMakeTemplate = vi.fn(async (_name: string) => {});
 	render(
 		<BoardPage
 			board={board}
@@ -116,14 +123,32 @@ function renderPage(
 			onOpenCard={onOpenCard}
 			labelFilter={labelFilter}
 			onLabelFilterChange={onLabelFilterChange}
+			onMakeTemplate={onMakeTemplate}
 		/>,
 	);
 	return {
 		actions: given,
 		onOpenCard,
 		onLabelFilterChange,
+		onMakeTemplate,
 		user: userEvent.setup(),
 	};
+}
+
+/** The accessible names of the header's buttons, in order. */
+const headerButtons = () =>
+	within(screen.getByRole("banner"))
+		.getAllByRole("button")
+		.map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+/** Opens the header's actions menu and picks `item`. */
+async function pickFromMenu(
+	user: ReturnType<typeof userEvent.setup>,
+	menu: string,
+	item: string,
+) {
+	await user.click(screen.getByRole("button", { name: menu }));
+	await user.click(await screen.findByRole("menuitem", { name: item }));
 }
 
 /**
@@ -188,17 +213,17 @@ describe("BoardPage", () => {
 		).toBeInTheDocument();
 	});
 
-	it("deletes the Board only after confirming", async () => {
+	it("deletes the Board from the actions menu, only after confirming", async () => {
 		const { actions, user } = renderPage();
 
-		await user.click(screen.getByRole("button", { name: "Delete board" }));
+		await pickFromMenu(user, "Board actions", "Delete board");
 		const dialog = screen.getByRole("alertdialog", {
 			name: "Delete this board?",
 		});
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(actions.deleteBoard).not.toHaveBeenCalled();
 
-		await user.click(screen.getByRole("button", { name: "Delete board" }));
+		await pickFromMenu(user, "Board actions", "Delete board");
 		await user.click(
 			within(screen.getByRole("alertdialog")).getByRole("button", {
 				name: "Delete",
@@ -207,18 +232,136 @@ describe("BoardPage", () => {
 		expect(actions.deleteBoard).toHaveBeenCalledOnce();
 	});
 
-	it("puts Add column in the header, just before Delete board, not after the Columns", () => {
+	it("has one header row: the name, Filter, Add column, then the actions menu", () => {
 		renderPage();
 
-		const header = screen.getByRole("banner");
-		expect(
-			within(header)
-				.getAllByRole("button")
-				.map((b) => b.textContent),
-		).toEqual(["Garden", "Add column", "Delete board", "Labels", "Filter"]);
+		expect(headerButtons()).toEqual([
+			"Garden",
+			"Filter by label",
+			"Add column",
+			"Board actions",
+		]);
 		expect(screen.getAllByRole("button", { name: "Add column" })).toHaveLength(
 			1,
 		);
+		expect(
+			screen.queryByRole("button", { name: "Delete board" }),
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Labels" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("puts Labels, Make template and Delete board in the actions menu", async () => {
+		const { user } = renderPage();
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		const menu = await screen.findByRole("menu", { name: "Board actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Make template", "Delete board"]);
+	});
+
+	it("opens and works the menu by keyboard", async () => {
+		const { actions, user } = renderPage();
+
+		screen.getByRole("button", { name: "Board actions" }).focus();
+		await user.keyboard("{Enter}");
+		const menu = await screen.findByRole("menu", { name: "Board actions" });
+		expect(
+			within(menu).getByRole("menuitem", { name: "Labels" }),
+		).toHaveFocus();
+		await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+		await user.click(
+			within(
+				await screen.findByRole("alertdialog", { name: "Delete this board?" }),
+			).getByRole("button", { name: "Delete" }),
+		);
+
+		expect(actions.deleteBoard).toHaveBeenCalledOnce();
+	});
+
+	it("opens the Board's Labels in a dialog from the menu, and focus goes back to the menu button", async () => {
+		const { user } = renderPage();
+
+		await pickFromMenu(user, "Board actions", "Labels");
+		const dialog = await screen.findByRole("dialog", { name: "Labels" });
+		expect(
+			within(dialog)
+				.getAllByRole("listitem")
+				.map((item) => item.getAttribute("aria-label")),
+		).toEqual(["Urgent", "Weeds"]);
+
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("dialog", { name: "Labels" }),
+			).not.toBeInTheDocument(),
+		);
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Board actions" }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("adds, renames, recolours and deletes Labels in the Labels dialog", async () => {
+		const { actions, user } = renderPage();
+
+		await pickFromMenu(user, "Board actions", "Labels");
+		const dialog = await screen.findByRole("dialog", { name: "Labels" });
+
+		await user.type(within(dialog).getByLabelText("New label"), "Shade");
+		await user.click(within(dialog).getByRole("button", { name: "Add" }));
+		expect(actions.createLabel).toHaveBeenCalledWith("Shade", "teal");
+
+		await user.click(within(dialog).getByRole("button", { name: "Weeds" }));
+		const name = within(dialog).getByRole("textbox", { name: "Label name" });
+		await user.clear(name);
+		await user.type(name, "Pests{Enter}");
+		expect(actions.updateLabel).toHaveBeenCalledWith("weeds", {
+			name: "Pests",
+		});
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Colour of Urgent: Red" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: "Blue" }),
+		);
+		expect(actions.updateLabel).toHaveBeenCalledWith("urgent", {
+			color: "blue",
+		});
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Delete label Urgent" }),
+		);
+		await user.click(
+			within(
+				screen.getByRole("alertdialog", {
+					name: "Delete the label “Urgent”?",
+				}),
+			).getByRole("button", { name: "Delete" }),
+		);
+		expect(actions.deleteLabel).toHaveBeenCalledWith("urgent");
+	});
+
+	it("makes a Template from the menu with the name asked for", async () => {
+		const { onMakeTemplate, user } = renderPage();
+
+		await pickFromMenu(user, "Board actions", "Make template");
+		const dialog = await screen.findByRole("dialog", {
+			name: "New template from Garden",
+		});
+		await user.type(
+			within(dialog).getByLabelText("Template name"),
+			" Weekly {Enter}",
+		);
+
+		expect(onMakeTemplate).toHaveBeenCalledExactlyOnceWith("Weekly");
+		await waitFor(() => expect(dialog).not.toBeInTheDocument());
 	});
 
 	it("adds a Column through the Add column dialog", async () => {
@@ -403,21 +546,28 @@ describe("BoardPage for a Template", () => {
 		return { actions: given, user: userEvent.setup() };
 	}
 
-	it("has rename, its header actions, Add column and Delete template in the header", () => {
+	it("has one header row: the name, Filter, Add column, Use template, then the actions menu", () => {
 		renderTemplate();
 
-		expect(
-			within(screen.getByRole("banner"))
-				.getAllByRole("button")
-				.map((b) => b.textContent),
-		).toEqual([
+		expect(headerButtons()).toEqual([
 			"Sprint",
-			"Use template",
+			"Filter by label",
 			"Add column",
-			"Delete template",
-			"Labels",
-			"Filter",
+			"Use template",
+			"Template actions",
 		]);
+	});
+
+	it("puts Labels and Delete template in the actions menu, but not Make template", async () => {
+		const { user } = renderTemplate();
+
+		await user.click(screen.getByRole("button", { name: "Template actions" }));
+		const menu = await screen.findByRole("menu", { name: "Template actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Delete template"]);
 	});
 
 	it("renames the Template when its name is clicked", async () => {
@@ -434,7 +584,7 @@ describe("BoardPage for a Template", () => {
 	it("deletes the Template only after confirming, saying Boards made from it stay", async () => {
 		const { actions, user } = renderTemplate();
 
-		await user.click(screen.getByRole("button", { name: "Delete template" }));
+		await pickFromMenu(user, "Template actions", "Delete template");
 		const dialog = screen.getByRole("alertdialog", {
 			name: "Delete this template?",
 		});

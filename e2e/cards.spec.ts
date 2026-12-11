@@ -69,12 +69,13 @@ test("creates a Card with a description and Labels in another Column, from the N
 	await openNewBoard(page, ["To do", "Done"]);
 	await addCards(page, "Done", ["Buy seeds"]);
 
-	// One Label already on the Board, from the Labels panel.
+	// One Label already on the Board, from the Labels dialog.
 	const sheet = page.getByRole("dialog", { name: "Labels" });
 	await clickUntil(
-		page.getByRole("button", { name: "Labels", exact: true }),
-		sheet,
+		page.getByRole("button", { name: "Board actions" }),
+		page.getByRole("menu"),
 	);
+	await page.getByRole("menuitem", { name: "Labels" }).click();
 	await sheet.getByRole("textbox", { name: "New label" }).fill("Weeds");
 	await sheet.getByRole("button", { name: "Add", exact: true }).click();
 	await expect(sheet.getByRole("listitem", { name: "Weeds" })).toBeVisible();

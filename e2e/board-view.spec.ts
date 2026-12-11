@@ -32,6 +32,22 @@ async function clickUntil(
 	}).toPass();
 }
 
+/**
+ * Picks `item` from the board header's actions menu ("⋯") and waits for
+ * `opened`. Clicks the menu button until the menu shows: a click before
+ * hydration is lost.
+ */
+async function pickFromMenu(
+	page: Page,
+	item: string,
+	opened: ReturnType<Page["getByRole"]>,
+) {
+	const menu = page.getByRole("menu");
+	await clickUntil(page.getByRole("button", { name: "Board actions" }), menu);
+	await menu.getByRole("menuitem", { name: item, exact: true }).click();
+	await expect(opened).toBeVisible();
+}
+
 /** Signs in as a new User, creates a Board and opens it. */
 async function openNewBoard(page: Page, name: string) {
 	await signIn(page);
@@ -122,11 +138,11 @@ test("renames the Board by clicking its name, and deletes it after confirming", 
 	const boardUrl = page.url();
 
 	const confirm = page.getByRole("alertdialog", { name: "Delete this board?" });
-	await clickUntil(page.getByRole("button", { name: "Delete board" }), confirm);
+	await pickFromMenu(page, "Delete board", confirm);
 	await confirm.getByRole("button", { name: "Cancel" }).click();
 	await expect(page).toHaveURL(boardUrl);
 
-	await page.getByRole("button", { name: "Delete board" }).click();
+	await pickFromMenu(page, "Delete board", confirm);
 	await confirm.getByRole("button", { name: "Delete" }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByText("No boards yet.")).toBeVisible();
@@ -165,17 +181,17 @@ test("Add column sits in the header and adds through a dialog that can be closed
 	page,
 }) => {
 	await openNewBoard(page, "Garden");
-	// Add column sits immediately left of Delete board, level with the name.
+	// Add column sits immediately left of the actions menu, level with it.
 	const addBox = await page
 		.getByRole("button", { name: "Add column" })
 		.boundingBox();
-	const deleteBox = await page
-		.getByRole("button", { name: "Delete board" })
+	const menuBox = await page
+		.getByRole("button", { name: "Board actions" })
 		.boundingBox();
-	if (!addBox || !deleteBox) throw new Error("header buttons not on screen");
-	expect(addBox.x + addBox.width).toBeLessThanOrEqual(deleteBox.x);
-	expect(deleteBox.x - (addBox.x + addBox.width)).toBeLessThan(16);
-	expect(Math.abs(addBox.y - deleteBox.y)).toBeLessThan(2);
+	if (!addBox || !menuBox) throw new Error("header buttons not on screen");
+	expect(addBox.x + addBox.width).toBeLessThanOrEqual(menuBox.x);
+	expect(menuBox.x - (addBox.x + addBox.width)).toBeLessThan(16);
+	expect(Math.abs(addBox.y - menuBox.y)).toBeLessThan(2);
 	await expect(page.getByRole("button", { name: "Add column" })).toHaveCount(1);
 
 	// Cancel, Escape and a click outside each close it and add nothing.
@@ -230,13 +246,86 @@ test("on a phone, a long Board name truncates and the header buttons stay on-scr
 	await openNewBoard(page, name);
 
 	const width = page.viewportSize()?.width ?? 0;
-	for (const label of ["Add column", "Delete board"]) {
+	for (const label of ["Filter by label", "Add column", "Board actions"]) {
 		const box = await page.getByRole("button", { name: label }).boundingBox();
 		if (!box) throw new Error(`${label} not on screen`);
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(width);
 	}
 	expect(await pageScrollsSideways(page)).toBe(false);
+});
+
+test("the header is one row, and its actions menu works by mouse and keyboard", async ({
+	page,
+}) => {
+	await openNewBoard(page, "W".repeat(40));
+	const width = page.viewportSize()?.width ?? 0;
+
+	// Name, Filter, Add column and the menu share one row, all on-screen.
+	const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
+	if (!heading) throw new Error("name not on screen");
+	let right = heading.x + heading.width;
+	for (const label of ["Filter by label", "Add column", "Board actions"]) {
+		const box = await page.getByRole("button", { name: label }).boundingBox();
+		if (!box) throw new Error(`${label} not on screen`);
+		expect(box.x).toBeGreaterThanOrEqual(right);
+		expect(box.x + box.width).toBeLessThanOrEqual(width);
+		expect(
+			Math.abs(box.y + box.height / 2 - (heading.y + heading.height / 2)),
+		).toBeLessThan(8);
+		right = box.x + box.width;
+	}
+	expect(await pageScrollsSideways(page)).toBe(false);
+
+	// The menu holds Labels, Make template and Delete board.
+	const button = page.getByRole("button", { name: "Board actions" });
+	const menu = page.getByRole("menu", { name: "Board actions" });
+	await clickUntil(button, menu);
+	await expect(menu.getByRole("menuitem")).toHaveText([
+		"Labels",
+		"Make template",
+		"Delete board",
+	]);
+	await page.keyboard.press("Escape");
+	await expect(menu).toBeHidden();
+	await expect(button).toBeFocused();
+
+	// By keyboard: Enter opens it on Labels, which opens a centred dialog.
+	await page.keyboard.press("Enter");
+	await expect(menu.getByRole("menuitem", { name: "Labels" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	const labels = page.getByRole("dialog", { name: "Labels" });
+	await expect(labels).toBeVisible();
+	await expect(labels.getByText("No labels yet.")).toBeVisible();
+	const box = await labels.boundingBox();
+	const viewport = page.viewportSize();
+	if (!box || !viewport) throw new Error("Labels dialog not on screen");
+	expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+	expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(
+		2,
+	);
+
+	// Closing it puts focus back on the menu button.
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+	await expect(button).toBeFocused();
+
+	// Make template opens its dialog from the menu, by keyboard too.
+	await page.keyboard.press("Enter");
+	await expect(menu.getByRole("menuitem", { name: "Labels" })).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(
+		menu.getByRole("menuitem", { name: "Make template" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	const make = page.getByRole("dialog", {
+		name: `New template from ${"W".repeat(40)}`,
+	});
+	await expect(make).toBeVisible();
+	await expect(make.getByLabel("Template name")).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(make).toBeHidden();
+	await expect(button).toBeFocused();
 });
 
 test("reorders Columns by dragging with the mouse, and the order stays after a reload", async ({

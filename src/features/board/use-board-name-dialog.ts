@@ -5,25 +5,35 @@ import { type FormEvent, useState } from "react";
  * each time it opens (when `onOpen` can reset more), and `submit` hands the
  * trimmed name to `create`. The dialog closes when that resolves, and stays
  * open with `failed` set when it rejects. Blank names and a second submit
- * while one is saving do nothing.
+ * while one is saving do nothing. With `control` the caller holds whether it
+ * is open (e.g. to open it from a menu item); it still starts empty.
  */
 export function useBoardNameDialog(
 	create: (name: string) => Promise<void>,
 	onOpen?: () => void,
+	control?: { open: boolean; onOpenChange: (open: boolean) => void },
 ) {
-	const [open, setOpen] = useState(false);
+	const [ownOpen, setOwnOpen] = useState(false);
+	const open = control ? control.open : ownOpen;
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const trimmed = name.trim();
 
-	function changeOpen(next: boolean) {
-		setOpen(next);
-		if (next) {
+	// Starts empty each time it opens, however it was opened.
+	const [wasOpen, setWasOpen] = useState(open);
+	if (open !== wasOpen) {
+		setWasOpen(open);
+		if (open) {
 			setName("");
 			setFailed(false);
 			onOpen?.();
 		}
+	}
+
+	function changeOpen(next: boolean) {
+		if (control) control.onOpenChange(next);
+		else setOwnOpen(next);
 	}
 
 	async function submit(event: FormEvent) {
@@ -33,7 +43,7 @@ export function useBoardNameDialog(
 		setFailed(false);
 		try {
 			await create(trimmed);
-			setOpen(false);
+			changeOpen(false);
 		} catch {
 			setFailed(true);
 		} finally {

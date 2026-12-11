@@ -1,8 +1,15 @@
-import { PlusIcon, TagsIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "#/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -12,14 +19,6 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Input } from "#/components/ui/input";
-import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-	SheetTrigger,
-} from "#/components/ui/sheet";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
 import { InlineName } from "#/features/board/InlineName";
 
@@ -45,16 +44,24 @@ export interface LabelsPanelActions {
 }
 
 /**
- * The board header's Labels button and the panel it opens: the Board's
- * Labels, each renamed by clicking its name, recoloured from its swatch and
- * deleted after confirming, and a form to add one.
+ * The Labels panel, a centred dialog the board header's actions menu opens
+ * (`open`, `onOpenChange`): the Board's Labels, each renamed by clicking its
+ * name, recoloured from its swatch and deleted after confirming, and a form
+ * to add one. `onCloseAutoFocus` sends focus back when it closes, since the
+ * menu item that opened it is gone by then.
  */
 export function LabelsPanel({
 	labels,
 	actions,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
 }: {
 	labels: ReadonlyArray<LabelView>;
 	actions: LabelsPanelActions;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	function nameTaken(name: string, exceptId?: string) {
 		return labels.some(
@@ -73,21 +80,18 @@ export function LabelsPanel({
 	}
 
 	return (
-		<Sheet>
-			<SheetTrigger asChild>
-				<Button variant="outline" size="sm">
-					<TagsIcon aria-hidden="true" />
-					Labels
-				</Button>
-			</SheetTrigger>
-			<SheetContent className="w-full gap-0 sm:max-w-sm">
-				<SheetHeader>
-					<SheetTitle>Labels</SheetTitle>
-					<SheetDescription>
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				onCloseAutoFocus={onCloseAutoFocus}
+				className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-md"
+			>
+				<DialogHeader>
+					<DialogTitle>Labels</DialogTitle>
+					<DialogDescription>
 						Click a name to rename it. Deleting a label takes it off every card.
-					</SheetDescription>
-				</SheetHeader>
-				<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+					</DialogDescription>
+				</DialogHeader>
+				<div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4">
 					{labels.length === 0 ? (
 						<p className="text-muted-foreground">No labels yet.</p>
 					) : (
@@ -146,8 +150,8 @@ export function LabelsPanel({
 						onCreate={actions.create}
 					/>
 				</div>
-			</SheetContent>
-		</Sheet>
+			</DialogContent>
+		</Dialog>
 	);
 }
 

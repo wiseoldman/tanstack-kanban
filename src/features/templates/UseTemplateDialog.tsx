@@ -1,4 +1,4 @@
-import { BookmarkPlusIcon, CopyPlusIcon, PlusIcon } from "lucide-react";
+import { CopyPlusIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/utils";
@@ -45,25 +45,28 @@ export function UseTemplateDialog({
 }
 
 /**
- * The Make template button in a Board's header, only its icon on a phone,
- * and its dialog: asks for the new Template's name and hands it, trimmed,
- * to `onMake`.
+ * The Make template dialog, opened from a Board's actions menu (`open`,
+ * `onOpenChange`): asks for the new Template's name and hands it, trimmed,
+ * to `onMake`. `onCloseAutoFocus` sends focus back when it closes.
  */
 export function MakeTemplateDialog({
 	boardName,
 	onMake,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
 }: {
 	boardName: string;
 	onMake: (name: string) => Promise<void>;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	return (
 		<NameDialog
-			trigger={
-				<Button variant="outline">
-					<BookmarkPlusIcon aria-hidden="true" />
-					<span className={PHONE_HIDDEN}>Make template</span>
-				</Button>
-			}
+			open={open}
+			onOpenChange={onOpenChange}
+			onCloseAutoFocus={onCloseAutoFocus}
 			title={`New template from ${boardName}`}
 			description="A template with a copy of this board's columns, cards and labels. Later changes to either don't reach the other."
 			nameLabel="Template name"

@@ -8,7 +8,6 @@ import {
 	renameBoardFn,
 } from "#/features/board/boards.functions";
 import { makeTemplateFn } from "#/features/templates/templates.functions";
-import { MakeTemplateDialog } from "#/features/templates/UseTemplateDialog";
 
 export const Route = createFileRoute("/boards/$boardId")({
 	validateSearch: validateBoardSearch,
@@ -62,9 +61,7 @@ function BoardRoute() {
 			rename={(name) => renameBoardFn({ data: { boardId, name } })}
 			remove={() => deleteBoardFn({ data: { boardId } })}
 			afterDelete={() => router.navigate({ to: "/" })}
-			headerActions={
-				<MakeTemplateDialog boardName={board.name} onMake={makeTemplate} />
-			}
+			makeTemplate={makeTemplate}
 		/>
 	);
 }

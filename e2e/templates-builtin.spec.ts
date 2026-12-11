@@ -36,9 +36,10 @@ async function expectSoftwareBoard(page: Page, name: string) {
 
 	const labels = page.getByRole("dialog", { name: "Labels" });
 	await clickUntil(
-		page.getByRole("button", { name: "Labels", exact: true }),
-		labels,
+		page.getByRole("button", { name: "Board actions" }),
+		page.getByRole("menu"),
 	);
+	await page.getByRole("menuitem", { name: "Labels" }).click();
 	for (const label of ["Bug", "Feature", "Chore"]) {
 		await expect(labels.getByText(label, { exact: true })).toBeVisible();
 	}
@@ -119,10 +120,9 @@ test("a built-in Template's preview offers no editing", async ({ page }) => {
 	await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
 	for (const name of [
 		"Add column",
-		"Delete board",
-		"Labels",
+		"Board actions",
+		"Template actions",
 		"Add card",
-		"Make template",
 	]) {
 		await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
 			0,
