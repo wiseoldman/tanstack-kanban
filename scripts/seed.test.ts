@@ -13,9 +13,6 @@ import { findBuiltinTemplate } from "../src/features/templates/builtin.ts";
 import { readContents } from "../src/features/templates/queries.ts";
 import { giveDemoBoards, SEED_USER, seed } from "./seed.ts";
 
-const basic = findBuiltinTemplate("basic");
-const software = findBuiltinTemplate("software-development");
-
 /** The User's Boards, each with what it holds. */
 async function boardsOf(db: Db, ownerId: string) {
 	const boards = await listBoards(db, ownerId);
@@ -43,6 +40,24 @@ async function rowCounts(db: Db) {
 	};
 }
 
+/** How many Labels a Card carries. */
+const labelCount = (c: { labelIds?: ReadonlyArray<string> }) =>
+	(c.labelIds ?? []).length;
+
+/** The Board among `boards` that has this built-in Template's Columns. */
+function boardFrom<B extends { columns: ReadonlyArray<{ name: string }> }>(
+	boards: ReadonlyArray<B>,
+	templateId: string,
+): B | undefined {
+	const names = (columns: ReadonlyArray<{ name: string }>) =>
+		columns.map((c) => c.name).join("|");
+	const template = findBuiltinTemplate(templateId);
+	if (!template) throw new Error(`No built-in Template ${templateId}`);
+	return boards.find(
+		(b) => names(b.columns) === names(template.contents.columns),
+	);
+}
+
 async function addUser(db: Db, id: string) {
 	await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
 }
@@ -60,13 +75,8 @@ describe("seed", () => {
 		expect(SEED_USER.email).toBe("seed@example.test");
 		const boards = await boardsOf(db, SEED_USER.id);
 		expect(boards).toHaveLength(2);
-		const columnNames = boards.map((b) => b.columns.map((c) => c.name));
-		expect(columnNames).toContainEqual(
-			basic?.contents.columns.map((c) => c.name),
-		);
-		expect(columnNames).toContainEqual(
-			software?.contents.columns.map((c) => c.name),
-		);
+		expect(boardFrom(boards, "basic")).toBeDefined();
+		expect(boardFrom(boards, "software-development")).toBeDefined();
 	});
 
 	it("gives each demo Board Cards with and without Labels, and exactly one empty Column", async () => {
@@ -75,11 +85,11 @@ describe("seed", () => {
 		for (const demo of await boardsOf(db, SEED_USER.id)) {
 			const cards = demo.columns.flatMap((c) => c.cards);
 			expect(
-				cards.some((c) => (c.labelIds ?? []).length > 0),
+				cards.some((c) => labelCount(c) > 0),
 				demo.name,
 			).toBe(true);
 			expect(
-				cards.some((c) => (c.labelIds ?? []).length === 0),
+				cards.some((c) => labelCount(c) === 0),
 				demo.name,
 			).toBe(true);
 			const empty = demo.columns.filter((c) => c.cards.length === 0);
@@ -90,14 +100,9 @@ describe("seed", () => {
 	it("gives the Basic Board two Board Labels that its Template doesn't have", async () => {
 		await seed(db);
 
-		const basicColumns = basic?.contents.columns.map((c) => c.name);
-		const boards = await boardsOf(db, SEED_USER.id);
-		const fromBasic = boards.find(
-			(b) =>
-				JSON.stringify(b.columns.map((c) => c.name)) ===
-				JSON.stringify(basicColumns),
-		);
-		const templateLabels = basic?.contents.labels.map((l) => l.name) ?? [];
+		const fromBasic = boardFrom(await boardsOf(db, SEED_USER.id), "basic");
+		const templateLabels =
+			findBuiltinTemplate("basic")?.contents.labels.map((l) => l.name) ?? [];
 		const added = fromBasic?.labels.filter(
 			(l) => !templateLabels.includes(l.name),
 		);
@@ -107,9 +112,11 @@ describe("seed", () => {
 	it("keeps the Software Development Template's Labels on its Board", async () => {
 		await seed(db);
 
-		const boards = await boardsOf(db, SEED_USER.id);
-		const labelNames = boards.flatMap((b) => b.labels.map((l) => l.name));
-		for (const templateLabel of software?.contents.labels ?? []) {
+		const id = "software-development";
+		const fromSoftware = boardFrom(await boardsOf(db, SEED_USER.id), id);
+		const labelNames = fromSoftware?.labels.map((l) => l.name);
+		for (const templateLabel of findBuiltinTemplate(id)?.contents.labels ??
+			[]) {
 			expect(labelNames).toContain(templateLabel.name);
 		}
 	});
@@ -123,6 +130,21 @@ describe("seed", () => {
 
 		expect(await rowCounts(db)).toEqual(once);
 		expect(await boardsOf(db, SEED_USER.id)).toEqual(boards);
+	});
+
+	it("removes the empty Boards an earlier seed gave the seed User", async () => {
+		await db.insert(user).values(SEED_USER);
+		await db.insert(board).values({
+			id: "00000000-0000-4000-8000-000000000001",
+			name: "Getting started",
+			ownerId: SEED_USER.id,
+		});
+
+		await seed(db);
+
+		const names = (await listBoards(db, SEED_USER.id)).map((b) => b.name);
+		expect(names).not.toContain("Getting started");
+		expect(names).toHaveLength(2);
 	});
 
 	it("keeps Boards that are already there", async () => {
@@ -152,16 +174,16 @@ describe("giveDemoBoards", () => {
 		expect(await giveDemoBoards(db, "ada")).toBe(0);
 
 		const adas = await boardsOf(db, "ada");
-		const strip = (boards: typeof adas) =>
+		const comparable = (boards: typeof adas) =>
 			boards.map((b) => ({
 				name: b.name,
 				columns: b.columns.map((c) => ({
 					name: c.name,
-					cards: c.cards.map((x) => [x.title, (x.labelIds ?? []).length]),
+					cards: c.cards.map((each) => [each.title, labelCount(each)]),
 				})),
 				labels: b.labels.map((l) => [l.name, l.color]),
 			}));
-		expect(strip(adas)).toEqual(strip(seedBoards));
+		expect(comparable(adas)).toEqual(comparable(seedBoards));
 		expect(await boardsOf(db, SEED_USER.id)).toEqual(seedBoards);
 	});
 

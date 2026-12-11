@@ -1,9 +1,12 @@
 // The known fake data: local PGlite, e2e and Neon `test` all get it from
 // here, through `pnpm db:seed` (scripts/db-seed.ts). Previews inherit it by
 // branching from test. Never run against production.
+import { and, eq, inArray } from "drizzle-orm";
+
 import type { Db } from "../src/db.ts";
 import { user } from "../src/features/auth/schema.ts";
 import { listBoards } from "../src/features/board/queries.ts";
+import { board } from "../src/features/board/schema.ts";
 import {
 	findBuiltinTemplate,
 	type TemplateContents,
@@ -21,6 +24,16 @@ export const SEED_USER = {
 	email: "seed@example.test",
 	emailVerified: true,
 };
+
+/**
+ * The ids of the empty Boards the seed gave the seed User before the demo
+ * Boards. Removed again, so a database seeded before ends up like a new one.
+ */
+const RETIRED_SEED_BOARD_IDS = [
+	"00000000-0000-4000-8000-000000000001",
+	"00000000-0000-4000-8000-000000000002",
+	"00000000-0000-4000-8000-000000000003",
+];
 
 type DemoCard = TemplateContents["columns"][number]["cards"][number];
 
@@ -141,14 +154,22 @@ export async function giveDemoBoards(db: Db, ownerId: string): Promise<number> {
 }
 
 /**
- * Inserts the seed User if missing and gives them the demo Boards they
- * don't have, leaves every other row alone, and says how many Boards it
- * inserted.
+ * Inserts the seed User if missing, removes their retired seed Boards, and
+ * gives them the demo Boards they don't have. Leaves every other row alone,
+ * and says how many Boards it inserted.
  */
 export async function seed(db: Db): Promise<number> {
 	await db
 		.insert(user)
 		.values(SEED_USER)
 		.onConflictDoNothing({ target: user.id });
+	await db
+		.delete(board)
+		.where(
+			and(
+				eq(board.ownerId, SEED_USER.id),
+				inArray(board.id, RETIRED_SEED_BOARD_IDS),
+			),
+		);
 	return giveDemoBoards(db, SEED_USER.id);
 }
