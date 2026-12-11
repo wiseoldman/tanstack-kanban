@@ -546,28 +546,33 @@ describe("BoardPage for a Template", () => {
 		return { actions: given, user: userEvent.setup() };
 	}
 
-	it("has one header row: the name, Filter, Add column, Use template, then the actions menu", () => {
+	it("keeps its header buttons, with no actions menu", () => {
 		renderTemplate();
 
 		expect(headerButtons()).toEqual([
 			"Sprint",
-			"Filter by label",
-			"Add column",
 			"Use template",
-			"Template actions",
+			"Add column",
+			"Delete template",
+			"Labels",
+			"Filter by label",
 		]);
+		expect(
+			screen.queryByRole("button", { name: /actions/ }),
+		).not.toBeInTheDocument();
 	});
 
-	it("puts Labels and Delete template in the actions menu, but not Make template", async () => {
+	it("opens the Template's Labels in a dialog from its Labels button, and focus goes back to it", async () => {
 		const { user } = renderTemplate();
 
-		await user.click(screen.getByRole("button", { name: "Template actions" }));
-		const menu = await screen.findByRole("menu", { name: "Template actions" });
-		expect(
-			within(menu)
-				.getAllByRole("menuitem")
-				.map((item) => item.textContent),
-		).toEqual(["Labels", "Delete template"]);
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		const dialog = await screen.findByRole("dialog", { name: "Labels" });
+		expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Labels" })).toHaveFocus(),
+		);
 	});
 
 	it("renames the Template when its name is clicked", async () => {
@@ -584,7 +589,7 @@ describe("BoardPage for a Template", () => {
 	it("deletes the Template only after confirming, saying Boards made from it stay", async () => {
 		const { actions, user } = renderTemplate();
 
-		await pickFromMenu(user, "Template actions", "Delete template");
+		await user.click(screen.getByRole("button", { name: "Delete template" }));
 		const dialog = screen.getByRole("alertdialog", {
 			name: "Delete this template?",
 		});

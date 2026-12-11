@@ -121,7 +121,8 @@ test("a built-in Template's preview offers no editing", async ({ page }) => {
 	for (const name of [
 		"Add column",
 		"Board actions",
-		"Template actions",
+		"Delete template",
+		"Labels",
 		"Add card",
 	]) {
 		await expect(page.getByRole("button", { name, exact: true })).toHaveCount(

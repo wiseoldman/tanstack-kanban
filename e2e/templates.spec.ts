@@ -25,10 +25,7 @@ async function clickUntil(button: Locator, opened: Locator) {
  */
 async function pickFromMenu(page: Page, item: string, opened: Locator) {
 	const menu = page.getByRole("menu");
-	await clickUntil(
-		page.getByRole("button", { name: /^(Board|Template) actions$/ }),
-		menu,
-	);
+	await clickUntil(page.getByRole("button", { name: "Board actions" }), menu);
 	await menu.getByRole("menuitem", { name: item, exact: true }).click();
 	await expect(opened).toBeVisible();
 }
@@ -99,7 +96,15 @@ async function addCard(page: Page, column: string, title: string) {
 
 async function addLabel(page: Page, name: string) {
 	const sheet = page.getByRole("dialog", { name: "Labels" });
-	await pickFromMenu(page, "Labels", sheet);
+	// A Board has Labels in its actions menu; a Template, as a button.
+	if (TEMPLATE_URL.test(page.url())) {
+		await clickUntil(
+			page.getByRole("button", { name: "Labels", exact: true }),
+			sheet,
+		);
+	} else {
+		await pickFromMenu(page, "Labels", sheet);
+	}
 	await sheet.getByRole("textbox", { name: "New label" }).fill(name);
 	await sheet.getByRole("button", { name: "Add", exact: true }).click();
 	await expect(
@@ -150,18 +155,10 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await newTemplate(page, "Sprint");
 	await expect(page).toHaveTitle("Sprint · Templates · TanStack Kanban");
 	await expect(page.getByText("No columns yet.")).toBeVisible();
-	// A Template's actions menu has no Make template.
-	const menu = page.getByRole("menu", { name: "Template actions" });
-	await clickUntil(
-		page.getByRole("button", { name: "Template actions" }),
-		menu,
+	await expect(page.getByRole("button", { name: "Make template" })).toHaveCount(
+		0,
 	);
-	await expect(menu.getByRole("menuitem")).toHaveText([
-		"Labels",
-		"Delete template",
-	]);
-	await page.keyboard.press("Escape");
-	await expect(menu).toBeHidden();
+	await expect(page.getByRole("button", { name: /actions/ })).toHaveCount(0);
 
 	await addColumn(page, "To do");
 	await addColumn(page, "Done");
@@ -284,11 +281,17 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	const confirm = page.getByRole("alertdialog", {
 		name: "Delete this template?",
 	});
-	await pickFromMenu(page, "Delete template", confirm);
+	await clickUntil(
+		page.getByRole("button", { name: "Delete template" }),
+		confirm,
+	);
 	await confirm.getByRole("button", { name: "Cancel" }).click();
 	await expect(heading(page)).toHaveText("Temp");
 
-	await pickFromMenu(page, "Delete template", confirm);
+	await clickUntil(
+		page.getByRole("button", { name: "Delete template" }),
+		confirm,
+	);
 	await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL("/templates");
 	await expect(page.getByText("None yet.", { exact: false })).toBeVisible();
@@ -326,12 +329,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
-	await fits("Sprint", [
-		"Filter by label",
-		"Add column",
-		"Use template",
-		"Template actions",
-	]);
+	await fits("Sprint", ["Add column", "Use template", "Delete template"]);
 
 	await nameIt(
 		page,

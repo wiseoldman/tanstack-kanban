@@ -59,10 +59,7 @@ const card = (page: Page, title: string) =>
  */
 async function pickFromMenu(page: Page, item: string, opened: Locator) {
 	const menu = page.getByRole("menu");
-	await clickUntil(
-		page.getByRole("button", { name: /^(Board|Template) actions$/ }),
-		menu,
-	);
+	await clickUntil(page.getByRole("button", { name: "Board actions" }), menu);
 	await menu.getByRole("menuitem", { name: item, exact: true }).click();
 	await expect(opened).toBeVisible();
 }
