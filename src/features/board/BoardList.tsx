@@ -40,7 +40,7 @@ export function BoardList({
 							>
 								<span className="min-w-0 truncate">{board.name}</span>{" "}
 								<span className="shrink-0 text-muted-foreground text-sm tabular-nums">
-									{cardCount(board.cardCount)}
+									{describeCardCount(board.cardCount)}
 								</span>
 							</Link>
 						</li>
@@ -52,6 +52,6 @@ export function BoardList({
 }
 
 /** "0 cards", "1 card", "12 cards". */
-function cardCount(n: number): string {
+function describeCardCount(n: number): string {
 	return `${n} ${n === 1 ? "card" : "cards"}`;
 }

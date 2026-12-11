@@ -400,7 +400,7 @@ describe("Board list with Card counts", () => {
 		return column.id;
 	}
 
-	async function addCards(columnId: string, owner: string, n: number) {
+	async function addCards(owner: string, columnId: string, n: number) {
 		for (let i = 1; i <= n; i++) {
 			await addCard(db, owner, columnId, { title: `Card ${i}` });
 		}
@@ -410,11 +410,11 @@ describe("Board list with Card counts", () => {
 		const garden = await createBoard(db, ada, { name: "Garden" });
 		const todo = await columnOn(ada, { boardId: garden.id });
 		const done = await columnOn(ada, { boardId: garden.id });
-		await addCards(todo, ada, 2);
-		await addCards(done, ada, 1);
+		await addCards(ada, todo, 2);
+		await addCards(ada, done, 1);
 		const home = await createBoard(db, ada, { name: "Home" });
 		const homeTodo = await columnOn(ada, { boardId: home.id });
-		await addCards(homeTodo, ada, 1);
+		await addCards(ada, homeTodo, 1);
 
 		const boards = await listBoardsWithCardCounts(db, ada);
 
@@ -441,13 +441,13 @@ describe("Board list with Card counts", () => {
 	it("never counts another User's Cards, or a Template's", async () => {
 		const mine = await createBoard(db, ada, { name: "Mine" });
 		const mineTodo = await columnOn(ada, { boardId: mine.id });
-		await addCards(mineTodo, ada, 1);
+		await addCards(ada, mineTodo, 1);
 		const theirs = await createBoard(db, bob, { name: "Theirs" });
 		const theirsTodo = await columnOn(bob, { boardId: theirs.id });
-		await addCards(theirsTodo, bob, 4);
+		await addCards(bob, theirsTodo, 4);
 		const template = await createTemplate(db, ada, { name: "Sprint" });
 		const templateTodo = await columnOn(ada, { templateId: template.id });
-		await addCards(templateTodo, ada, 5);
+		await addCards(ada, templateTodo, 5);
 
 		expect(
 			(await listBoardsWithCardCounts(db, ada)).map((b) => [
