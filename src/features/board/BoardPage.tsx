@@ -27,7 +27,7 @@ import {
 import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
-import { type LabelColor, nextLabelColor } from "#/features/labels/label-text";
+import type { LabelColor } from "#/features/labels/label-text";
 import { MakeTemplateDialog } from "#/features/templates/UseTemplateDialog";
 
 import { AddColumnDialog } from "./AddColumnDialog";
@@ -384,8 +384,9 @@ export function BoardPage({
 					labels={labels}
 					actions={{
 						create: actions.addCard,
-						createLabel: (name) =>
-							actions.createLabel(name, nextLabelColor(labels)),
+						createLabel: (name, color) => actions.createLabel(name, color),
+						updateLabel: actions.updateLabel,
+						deleteLabel: actions.deleteLabel,
 						close: () => setAddingTo(null),
 					}}
 				/>
@@ -399,13 +400,11 @@ export function BoardPage({
 					labelActions={{
 						add: (labelId) => actions.addCardLabel(openCard.id, labelId),
 						remove: (labelId) => actions.removeCardLabel(openCard.id, labelId),
-						create: async (name) => {
-							await actions.createLabel(
-								name,
-								nextLabelColor(labels),
-								openCard.id,
-							);
+						create: async (name, color) => {
+							await actions.createLabel(name, color, openCard.id);
 						},
+						update: actions.updateLabel,
+						delete: actions.deleteLabel,
 					}}
 					actions={{
 						update: (changes) => actions.updateCard(openCard.id, changes),

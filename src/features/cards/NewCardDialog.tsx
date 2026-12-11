@@ -16,6 +16,7 @@ import { Label } from "#/components/ui/label";
 import { Textarea } from "#/components/ui/textarea";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
+import type { LabelColor } from "#/features/labels/label-text";
 
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
@@ -28,7 +29,13 @@ export interface NewCardDialogActions {
 	/** Creates the Card; rejects when nothing was saved. */
 	create: (card: NewCard) => Promise<void>;
 	/** Adds a Label to the Board, and resolves with its id. */
-	createLabel: (name: string) => Promise<string>;
+	createLabel: (name: string, color: LabelColor) => Promise<string>;
+	updateLabel: (
+		labelId: string,
+		changes: { name?: string; color?: LabelColor },
+	) => Promise<void>;
+	/** Deletes the Label from the Board for good. */
+	deleteLabel: (labelId: string) => Promise<void>;
 	/** Closes the dialog. */
 	close: () => void;
 }
@@ -64,6 +71,10 @@ export function NewCardDialog({
 	const descriptionId = useId();
 	const columnSelectId = useId();
 	const trimmed = title.trim();
+	// A picked Label deleted from the Board meanwhile is no longer picked.
+	const picked = labelIds.filter((id) =>
+		labels.some((label) => label.id === id),
+	);
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
@@ -74,7 +85,7 @@ export function NewCardDialog({
 				columnId: column,
 				title: trimmed,
 				description,
-				labelIds,
+				labelIds: picked,
 			});
 			actions.close();
 		} catch {
@@ -120,21 +131,24 @@ export function NewCardDialog({
 					</div>
 					<div className="flex flex-wrap items-center gap-2">
 						{/* Picking only changes the selection: nothing is saved until
-						    Create card. A new Label goes on the Board at once. */}
+						    Create card. Labels created, changed or deleted here change
+						    the Board at once. */}
 						<LabelPicker
 							labels={labels}
-							carried={labelIds}
+							carried={picked}
 							actions={{
 								add: async (id) => setLabelIds((ids) => [...ids, id]),
 								remove: async (id) =>
 									setLabelIds((ids) => ids.filter((other) => other !== id)),
-								create: async (name) => {
-									const id = await actions.createLabel(name);
+								create: async (name, color) => {
+									const id = await actions.createLabel(name, color);
 									setLabelIds((ids) => [...ids, id]);
 								},
+								update: actions.updateLabel,
+								delete: actions.deleteLabel,
 							}}
 						/>
-						<LabelChips labels={labels} ids={labelIds} />
+						<LabelChips labels={labels} ids={picked} />
 					</div>
 					<div className="grid gap-2">
 						<Label htmlFor={columnSelectId}>Column</Label>

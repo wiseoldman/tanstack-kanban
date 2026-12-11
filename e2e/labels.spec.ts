@@ -80,13 +80,27 @@ async function addLabel(sheet: Locator, name: string) {
 }
 
 /**
- * Escape closes the open picker, then the Card dialog. The picker must be
- * gone first: while it animates out it takes the second Escape too.
+ * Opens the Board's Labels dialog from the Card dialog open now, with tick
+ * boxes for the Card. It hides the Card dialog from the accessibility tree
+ * until it closes.
  */
-async function closePopoverThenDialog(page: Page) {
+async function openPicker(page: Page, cardDialog: Locator): Promise<Locator> {
+	await cardDialog.getByRole("button", { name: "Labels" }).click();
+	const picker = page.getByRole("dialog", { name: "Labels" });
+	await expect(picker).toBeVisible();
+	return picker;
+}
+
+/**
+ * Escape closes the Labels dialog, then the Card dialog. The Labels dialog
+ * must be gone first: while it animates out it takes the second Escape too.
+ */
+async function closePickerThenDialog(page: Page, cardDialog: Locator) {
 	await page.keyboard.press("Escape");
-	await expect(page.getByRole("listbox")).toBeHidden();
+	await expect(page.getByRole("dialog", { name: "Labels" })).toBeHidden();
+	await expect(cardDialog).toBeVisible();
 	await page.keyboard.press("Escape");
+	await expect(cardDialog).toBeHidden();
 }
 
 const boardLabels = (sheet: Locator) =>
@@ -152,27 +166,37 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	// Pick an existing Label for Dig beds, and create one from the picker.
 	await card(page, "Dig beds").click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
-	await dialog.getByRole("button", { name: "Labels" }).click();
-	await page.getByRole("option", { name: "Weeds" }).click();
-	await expect(dialog).toContainText("Weeds");
-	await page
-		.getByRole("combobox", { name: "Find or create a label" })
-		.fill("Slugs");
-	await page.getByRole("option", { name: "Create “Slugs”" }).click();
-	await expect(dialog).toContainText("Slugs");
+	const picker = await openPicker(page, dialog);
+	await picker.getByRole("checkbox", { name: "Weeds" }).click();
+	await expect(picker.getByRole("checkbox", { name: "Weeds" })).toBeChecked();
+	// Create one in a colour of our choosing: it goes on the Card too.
+	await picker
+		.getByRole("button", { name: /^Colour of the new label/ })
+		.click();
+	await page.getByRole("menuitemradio", { name: "Purple" }).click();
+	await addLabel(picker, "Slugs");
+	await expect(picker.getByRole("checkbox", { name: "Slugs" })).toBeChecked();
 	await expect(
-		page.getByRole("option", { name: "Slugs", exact: true }),
-	).toHaveAttribute("data-checked", "true");
-	await closePopoverThenDialog(page);
+		picker.getByRole("button", { name: "Colour of Slugs: Purple" }),
+	).toBeVisible();
+	// Escape closes only the Labels dialog: the Card dialog shows the chips,
+	// and focus is back on its Labels button.
+	await page.keyboard.press("Escape");
+	await expect(picker).toBeHidden();
+	await expect(dialog).toContainText("Weeds");
+	await expect(dialog).toContainText("Slugs");
+	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
+	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 
 	await card(page, "Buy seeds").click();
 	const buy = page.getByRole("dialog", { name: "Buy seeds" });
-	await buy.getByRole("button", { name: "Labels" }).click();
-	await page.getByRole("option", { name: "Urgent" }).click();
-	await expect(buy).toContainText("Urgent");
-	await closePopoverThenDialog(page);
-	await expect(buy).toBeHidden();
+	const buyPicker = await openPicker(page, buy);
+	await buyPicker.getByRole("checkbox", { name: "Urgent" }).click();
+	await expect(
+		buyPicker.getByRole("checkbox", { name: "Urgent" }),
+	).toBeChecked();
+	await closePickerThenDialog(page, buy);
 
 	// Chips on the Cards.
 	await expect(cards(page)).toHaveText([

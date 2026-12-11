@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
 
@@ -147,20 +147,7 @@ describe("CardDialog", () => {
 	});
 });
 
-describe("CardDialog's label picker", () => {
-	// cmdk measures and scrolls its list, which jsdom can't do.
-	beforeAll(() => {
-		vi.stubGlobal(
-			"ResizeObserver",
-			class {
-				observe() {}
-				unobserve() {}
-				disconnect() {}
-			},
-		);
-		Element.prototype.scrollIntoView = () => {};
-	});
-
+describe("CardDialog's Labels", () => {
 	const labels = [
 		{ id: "bugs", name: "Bugs", color: "red" as const },
 		{ id: "weeds", name: "Weeds", color: "green" as const },
@@ -171,6 +158,8 @@ describe("CardDialog's label picker", () => {
 			add: vi.fn(async () => {}),
 			remove: vi.fn(async () => {}),
 			create: vi.fn(async () => {}),
+			update: vi.fn(async () => {}),
+			delete: vi.fn(async () => {}),
 		};
 		render(
 			<CardDialog
@@ -184,38 +173,108 @@ describe("CardDialog's label picker", () => {
 		return { labelActions, user: userEvent.setup() };
 	}
 
-	it("shows the Card's Labels, and adds and removes them", async () => {
+	async function openLabels(user: ReturnType<typeof userEvent.setup>) {
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		return screen.getByRole("dialog", { name: "Labels" });
+	}
+
+	it("shows the Card's Labels, and ticks Labels in the Board's Labels dialog to add and remove them", async () => {
 		const { labelActions, user } = renderWithLabels();
 
 		expect(screen.getByRole("dialog")).toHaveTextContent("Weeds");
-		await user.click(screen.getByRole("button", { name: "Labels" }));
-		expect(screen.getByRole("option", { name: "Weeds" })).toHaveAttribute(
-			"data-checked",
-			"true",
-		);
-		await user.click(screen.getByRole("option", { name: "Bugs" }));
-		await user.click(screen.getByRole("option", { name: "Weeds" }));
+		const dialog = await openLabels(user);
+		expect(
+			within(dialog).getByRole("checkbox", { name: "Weeds" }),
+		).toBeChecked();
+		expect(
+			within(dialog).getByRole("checkbox", { name: "Bugs" }),
+		).not.toBeChecked();
+
+		await user.click(within(dialog).getByRole("checkbox", { name: "Bugs" }));
+		await user.click(within(dialog).getByRole("checkbox", { name: "Weeds" }));
 
 		expect(labelActions.add).toHaveBeenCalledWith("bugs");
 		expect(labelActions.remove).toHaveBeenCalledWith("weeds");
 	});
 
-	it("offers to create a Label for a new name, but not for one the Board has", async () => {
+	it("creates a Label in the colour picked, for the Card", async () => {
 		const { labelActions, user } = renderWithLabels();
 
-		await user.click(screen.getByRole("button", { name: "Labels" }));
-		const find = screen.getByRole("combobox", {
-			name: "Find or create a label",
-		});
-		await user.type(find, "bugs");
+		const dialog = await openLabels(user);
+		await user.click(
+			within(dialog).getByRole("button", {
+				name: /^Colour of the new label/,
+			}),
+		);
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: "Purple" }),
+		);
+		await user.type(within(dialog).getByLabelText("New label"), " Slugs ");
+		await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+		expect(labelActions.create).toHaveBeenCalledWith("Slugs", "purple");
+	});
+
+	it("renames, recolours and deletes the Board's Labels there too", async () => {
+		const { labelActions, user } = renderWithLabels();
+
+		const dialog = await openLabels(user);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Colour of Bugs: Red" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: "Blue" }),
+		);
+		expect(labelActions.update).toHaveBeenCalledWith("bugs", { color: "blue" });
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Delete label Bugs" }),
+		);
+		await user.click(
+			within(
+				screen.getByRole("alertdialog", { name: "Delete the label “Bugs”?" }),
+			).getByRole("button", { name: "Delete" }),
+		);
+		expect(labelActions.delete).toHaveBeenCalledWith("bugs");
+	});
+
+	it("stacks the Labels dialog over the Card dialog, and Escape closes only that", async () => {
+		const { user } = renderWithLabels();
+		const labelsButton = screen.getByRole("button", { name: "Labels" });
+
+		await openLabels(user);
+		await user.keyboard("{Escape}");
+
 		expect(
-			screen.queryByRole("option", { name: /Create/ }),
+			screen.queryByRole("dialog", { name: "Labels" }),
 		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+		await vi.waitFor(() => expect(labelsButton).toHaveFocus());
+	});
 
-		await user.clear(find);
-		await user.type(find, " Slugs ");
-		await user.click(screen.getByRole("option", { name: "Create “Slugs”" }));
+	it("closes the Labels dialog with its close button, keeping the Card dialog open", async () => {
+		const { user } = renderWithLabels();
 
-		expect(labelActions.create).toHaveBeenCalledWith("Slugs");
+		const dialog = await openLabels(user);
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+		expect(
+			screen.queryByRole("dialog", { name: "Labels" }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+	});
+
+	it("closes the Labels dialog on a click outside it, keeping the Card dialog open", async () => {
+		const { user } = renderWithLabels();
+
+		await openLabels(user);
+		// The top overlay is the Labels dialog's, over the Card dialog.
+		const overlays = document.querySelectorAll("[data-slot=dialog-overlay]");
+		await user.click(overlays[overlays.length - 1] as HTMLElement);
+
+		expect(
+			screen.queryByRole("dialog", { name: "Labels" }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
 	});
 });
