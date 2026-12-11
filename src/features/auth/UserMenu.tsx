@@ -52,10 +52,8 @@ export function UserMenu({
 							size="lg"
 							aria-label={`User menu for ${user.name}`}
 						>
-							<Avatar className="rounded-lg">
-								<AvatarFallback className="rounded-lg">
-									{initials(user.name)}
-								</AvatarFallback>
+							<Avatar>
+								<AvatarFallback>{initials(user.name)}</AvatarFallback>
 							</Avatar>
 							<span className="truncate">{user.name}</span>
 							<ChevronsUpDown aria-hidden="true" className="ml-auto" />

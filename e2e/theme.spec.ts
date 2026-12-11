@@ -85,3 +85,77 @@ test.describe("collapsed sidebar", () => {
 		await expect.poll(() => background(page)).toBe(DARK);
 	});
 });
+
+// Grey borders (#159): a bare `border` or `divide-y` draws in the theme's
+// `--border` token, not in the text colour (black in Light, white in Dark).
+// Values are the tokens in styles.css, as Chromium computes them.
+const BORDER = {
+	light: "oklch(0.922 0 0)",
+	dark: "oklch(1 0 0 / 0.1)",
+} as const;
+/** `--input` in Dark: differs from `--border`, so it shows an explicit colour survives. */
+const DARK_INPUT = "oklch(1 0 0 / 0.15)";
+
+const borderTop = (page: Page, selector: string) =>
+	page.locator(selector).evaluate((el) => getComputedStyle(el).borderTopColor);
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`bare borders are the theme's grey in ${scheme}`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page, { path: "/settings" });
+
+		// The Settings list: `border` on the list, `divide-y` between its rows.
+		const list = 'ul[aria-label="Linked sign-ins"]';
+		await expect.poll(() => borderTop(page, list)).toBe(BORDER[scheme]);
+		expect(await borderTop(page, `${list} > li:nth-child(2)`)).toBe(
+			BORDER[scheme],
+		);
+	});
+}
+
+test("an explicitly coloured border keeps its colour", async ({ page }) => {
+	await page.emulateMedia({ colorScheme: "dark" });
+	await page.goto("/sign-in");
+	// The Email field sets `border-input`, a lighter grey than `--border` in Dark.
+	await expect
+		.poll(() =>
+			page
+				.getByLabel("Email")
+				.evaluate((el) => getComputedStyle(el).borderTopColor),
+		)
+		.toBe(DARK_INPUT);
+});
+
+/**
+ * Whether the User menu avatar, its initials and its outline ring are all
+ * circles: each one's border radius is at least half its size.
+ */
+const avatarIsRound = (page: Page) =>
+	page
+		.getByRole("button", { name: /^User menu for / })
+		.locator('[data-slot="avatar"]')
+		.evaluate((avatar) => {
+			const fallback = avatar.querySelector('[data-slot="avatar-fallback"]');
+			if (!fallback) return false;
+			const round = (el: Element, pseudo?: string) => {
+				const style = getComputedStyle(el, pseudo);
+				const half =
+					Math.min(parseFloat(style.width), parseFloat(style.height)) / 2;
+				return parseFloat(style.borderTopLeftRadius) >= half;
+			};
+			return round(avatar) && round(fallback) && round(avatar, "::after");
+		});
+
+test("the User menu avatar is round", async ({ page, isMobile }) => {
+	await signIn(page);
+	await waitForHydration(page);
+	if (isMobile) {
+		await page.getByRole("button", { name: "Open menu" }).click();
+	}
+	expect(await avatarIsRound(page)).toBe(true);
+
+	if (!isMobile) {
+		await page.getByRole("button", { name: "Collapse sidebar" }).click();
+		expect(await avatarIsRound(page)).toBe(true);
+	}
+});
