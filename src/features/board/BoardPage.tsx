@@ -369,7 +369,7 @@ export function BoardPage({
 			<ColumnList
 				columns={order.columns}
 				cards={shownCards}
-				counted={cardOrder.cards}
+				allCards={cardOrder.cards}
 				labels={labels}
 				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
 				onMoveCard={dropCard}

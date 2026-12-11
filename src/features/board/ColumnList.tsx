@@ -74,13 +74,13 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * in its own, and the Card dialog's Move to takes it elsewhere.
  *
  * Each Column shows its number of Cards after its name, in its header and
- * its tab, counting `counted`: all of the Board's Cards, while `cards` may
- * be only those a Label filter leaves.
+ * its tab, counting `allCards`, while `cards` may be only those a Label
+ * filter leaves.
  */
 export function ColumnList({
 	columns,
 	cards,
-	counted = cards,
+	allCards,
 	labels = [],
 	onMove,
 	onMoveCard,
@@ -92,8 +92,8 @@ export function ColumnList({
 	columns: ReadonlyArray<ColumnView>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardView>;
-	/** The Cards the Columns' counts count; `cards` when not given. */
-	counted?: ReadonlyArray<Pick<CardView, "columnId">>;
+	/** All of the Board's Cards, unfiltered, which the counts count. */
+	allCards: ReadonlyArray<Pick<CardView, "columnId">>;
 	/** The Board's Labels, for the Cards' chips. */
 	labels?: ReadonlyArray<LabelView>;
 	onMove: (columnId: string, toIndex: number) => void;
@@ -141,7 +141,7 @@ export function ColumnList({
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
 
 	const inView = useColumnInView(columns);
-	const cardCounts = countByColumn(counted);
+	const cardCounts = countByColumn(allCards);
 	const panelId = (columnId: string) => `${id}-column-${columnId}`;
 
 	const nameOf = (columnId: string | number) =>

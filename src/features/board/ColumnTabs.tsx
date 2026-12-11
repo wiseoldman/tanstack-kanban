@@ -8,7 +8,7 @@ import type { Column } from "./schema";
 type ColumnView = Pick<Column, "id" | "name">;
 
 /** A number of Cards as it is read out: "1 card", "3 cards". */
-export function cardCountText(count: number): string {
+function cardCountText(count: number): string {
 	return `${count} ${count === 1 ? "card" : "cards"}`;
 }
 
@@ -102,23 +102,27 @@ export function ColumnTabs({
 				// only: overflow-x auto alone would let the row scroll vertically.
 				className="relative w-full justify-start overflow-x-auto overflow-y-hidden"
 			>
-				{columns.map((column) => (
-					<TabsTrigger
-						key={column.id}
-						value={column.id}
-						aria-controls={panelId(column.id)}
-						aria-describedby={`${panelId(column.id)}-count`}
-						// The tab's ::after is the underline of the `line` style, unused
-						// here; it hangs below the tab and made the row 1px too tall.
-						className="flex-none after:hidden"
-					>
-						{column.name}
-						<CardCount
-							count={cardCounts.get(column.id) ?? 0}
-							describes={`${panelId(column.id)}-count`}
-						/>
-					</TabsTrigger>
-				))}
+				{columns.map((column) => {
+					// The count's text, which describes the tab.
+					const countId = `${panelId(column.id)}-count`;
+					return (
+						<TabsTrigger
+							key={column.id}
+							value={column.id}
+							aria-controls={panelId(column.id)}
+							aria-describedby={countId}
+							// The tab's ::after is the underline of the `line` style, unused
+							// here; it hangs below the tab and made the row 1px too tall.
+							className="flex-none after:hidden"
+						>
+							{column.name}
+							<CardCount
+								count={cardCounts.get(column.id) ?? 0}
+								describes={countId}
+							/>
+						</TabsTrigger>
+					);
+				})}
 			</TabsList>
 		</Tabs>
 	);
