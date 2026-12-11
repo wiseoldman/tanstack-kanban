@@ -85,7 +85,7 @@ test("System follows the OS setting, even as it changes", async ({ page }) => {
 // Values are the tokens in styles.css, as Chromium computes them.
 const BORDER = {
 	light: "oklch(0.9276 0.0058 264.531)",
-	dark: "oklch(0.35 0.015 265)",
+	dark: "oklch(0.36 0.015 265)",
 } as const;
 /** `--primary` and `--ring`: Modern Minimal's blue in both schemes, as Chromium rounds it. */
 const BLUE = "oklch(0.6231 0.188 259.815)";
