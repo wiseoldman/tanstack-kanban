@@ -1,10 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 
-// The Theme choice in the User menu (#156), at both viewports. Each test
-// signs in as its own new User in a fresh browser, so starts on System.
+// The Theme choice in the User menu (#156), and the theme's grey borders
+// and round avatar (#159), at both viewports. Each test signs in as its own
+// new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
 const LIGHT = "oklch(1 0 0)";
@@ -13,13 +14,18 @@ const DARK = "oklch(0.145 0 0)";
 const background = (page: Page) =>
 	page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-/** Opens the sidebar's User menu; on phones the sidebar is a sheet first. */
-async function openUserMenu(page: Page) {
+/** Shows the sidebar: on phones it is a sheet, opened from the header. */
+async function showSidebar(page: Page) {
 	await waitForHydration(page);
 	const openMenu = page.getByRole("button", { name: "Open menu" });
 	if (await openMenu.isVisible()) {
 		await openMenu.click();
 	}
+}
+
+/** Opens the sidebar's User menu. */
+async function openUserMenu(page: Page) {
+	await showSidebar(page);
 	await page.getByRole("button", { name: /^User menu for / }).click();
 }
 
@@ -73,19 +79,6 @@ test("System follows the OS setting, even as it changes", async ({ page }) => {
 	await expect.poll(() => background(page)).toBe(DARK);
 });
 
-test.describe("collapsed sidebar", () => {
-	test.skip(({ isMobile }) => isMobile, "desktop layout only");
-
-	test("the User menu still offers the Theme", async ({ page }) => {
-		await page.emulateMedia({ colorScheme: "light" });
-		await signIn(page);
-		await page.getByRole("button", { name: "Collapse sidebar" }).click();
-
-		await pickTheme(page, "Dark");
-		await expect.poll(() => background(page)).toBe(DARK);
-	});
-});
-
 // Grey borders (#159): a bare `border` or `divide-y` draws in the theme's
 // `--border` token, not in the text colour (black in Light, white in Dark).
 // Values are the tokens in styles.css, as Chromium computes them.
@@ -96,8 +89,8 @@ const BORDER = {
 /** `--input` in Dark: differs from `--border`, so it shows an explicit colour survives. */
 const DARK_INPUT = "oklch(1 0 0 / 0.15)";
 
-const borderTop = (page: Page, selector: string) =>
-	page.locator(selector).evaluate((el) => getComputedStyle(el).borderTopColor);
+const borderTop = (element: Locator) =>
+	element.evaluate((el) => getComputedStyle(el).borderTopColor);
 
 for (const scheme of ["light", "dark"] as const) {
 	test(`bare borders are the theme's grey in ${scheme}`, async ({ page }) => {
@@ -105,9 +98,9 @@ for (const scheme of ["light", "dark"] as const) {
 		await signIn(page, { path: "/settings" });
 
 		// The Settings list: `border` on the list, `divide-y` between its rows.
-		const list = 'ul[aria-label="Linked sign-ins"]';
-		await expect.poll(() => borderTop(page, list)).toBe(BORDER[scheme]);
-		expect(await borderTop(page, `${list} > li:nth-child(2)`)).toBe(
+		const list = page.getByRole("list", { name: "Linked sign-ins" });
+		await expect.poll(() => borderTop(list)).toBe(BORDER[scheme]);
+		expect(await borderTop(list.getByRole("listitem").nth(1))).toBe(
 			BORDER[scheme],
 		);
 	});
@@ -117,13 +110,7 @@ test("an explicitly coloured border keeps its colour", async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.goto("/sign-in");
 	// The Email field sets `border-input`, a lighter grey than `--border` in Dark.
-	await expect
-		.poll(() =>
-			page
-				.getByLabel("Email")
-				.evaluate((el) => getComputedStyle(el).borderTopColor),
-		)
-		.toBe(DARK_INPUT);
+	await expect.poll(() => borderTop(page.getByLabel("Email"))).toBe(DARK_INPUT);
 });
 
 /**
@@ -146,16 +133,28 @@ const avatarIsRound = (page: Page) =>
 			return round(avatar) && round(fallback) && round(avatar, "::after");
 		});
 
-test("the User menu avatar is round", async ({ page, isMobile }) => {
+test("the User menu avatar is round", async ({ page }) => {
 	await signIn(page);
-	await waitForHydration(page);
-	if (isMobile) {
-		await page.getByRole("button", { name: "Open menu" }).click();
-	}
+	await showSidebar(page);
 	expect(await avatarIsRound(page)).toBe(true);
+});
 
-	if (!isMobile) {
+test.describe("collapsed sidebar", () => {
+	test.skip(({ isMobile }) => isMobile, "desktop layout only");
+
+	test("the User menu still offers the Theme", async ({ page }) => {
+		await page.emulateMedia({ colorScheme: "light" });
+		await signIn(page);
+		await page.getByRole("button", { name: "Collapse sidebar" }).click();
+
+		await pickTheme(page, "Dark");
+		await expect.poll(() => background(page)).toBe(DARK);
+	});
+
+	test("the User menu avatar is still round", async ({ page }) => {
+		await signIn(page);
+		await waitForHydration(page);
 		await page.getByRole("button", { name: "Collapse sidebar" }).click();
 		expect(await avatarIsRound(page)).toBe(true);
-	}
+	});
 });
