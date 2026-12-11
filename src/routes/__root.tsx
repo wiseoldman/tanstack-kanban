@@ -14,6 +14,8 @@ import { guard, SIGN_IN_PATH } from "#/features/auth/guard";
 import { UserMenu } from "#/features/auth/UserMenu";
 import { AppShell } from "#/features/shell/AppShell";
 import { readSidebarOpen } from "#/features/shell/sidebar-state";
+import { readTheme } from "#/features/theme/read-theme";
+import { ThemedHtml, ThemeProvider } from "#/features/theme/ThemeProvider";
 
 import appCss from "../styles.css?url";
 
@@ -26,11 +28,12 @@ declare const __BUILD_SHA__: string | undefined;
 export const Route = createRootRoute({
 	// Every page is guarded: signed out, it redirects to /sign-in. The User
 	// goes on the router context for the pages under it.
-	// The sidebar's stored state rides along, so the server renders the
-	// sidebar collapsed or expanded as it was left.
+	// The sidebar's stored state and the Theme ride along, so the server
+	// renders the sidebar as it was left and the page in the right colours.
 	beforeLoad: async ({ location }) => ({
 		...(await guard(location, () => getCurrentUser())),
 		sidebarOpen: readSidebarOpen(),
+		theme: readTheme(),
 	}),
 	head: () => ({
 		meta: [
@@ -69,6 +72,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const sidebarOpen = Route.useRouteContext({
 		select: (context) => context.sidebarOpen,
 	});
+	const theme = Route.useRouteContext({ select: (context) => context.theme });
 	const router = useRouter();
 
 	async function signOut() {
@@ -78,33 +82,35 @@ function RootDocument({ children }: { children: ReactNode }) {
 	}
 
 	return (
-		<html lang="en">
-			<head>
-				<HeadContent />
-			</head>
-			<body className="bg-slate-50 font-sans text-slate-900 antialiased">
-				{/* Signed out, the only page is sign-in, which has no shell. */}
-				{user ? (
-					<AppShell
-						sidebarOpen={sidebarOpen}
-						userMenu={<UserMenu user={user} onSignOut={signOut} />}
-					>
-						{children}
-					</AppShell>
-				) : (
-					children
-				)}
-				<TanStackDevtools
-					config={{ position: "bottom-right" }}
-					plugins={[
-						{
-							name: "TanStack Router",
-							render: <TanStackRouterDevtoolsPanel />,
-						},
-					]}
-				/>
-				<Scripts />
-			</body>
-		</html>
+		<ThemeProvider initial={theme}>
+			<ThemedHtml>
+				<head>
+					<HeadContent />
+				</head>
+				<body className="bg-background font-sans text-foreground antialiased">
+					{/* Signed out, the only page is sign-in, which has no shell. */}
+					{user ? (
+						<AppShell
+							sidebarOpen={sidebarOpen}
+							userMenu={<UserMenu user={user} onSignOut={signOut} />}
+						>
+							{children}
+						</AppShell>
+					) : (
+						children
+					)}
+					<TanStackDevtools
+						config={{ position: "bottom-right" }}
+						plugins={[
+							{
+								name: "TanStack Router",
+								render: <TanStackRouterDevtoolsPanel />,
+							},
+						]}
+					/>
+					<Scripts />
+				</body>
+			</ThemedHtml>
+		</ThemeProvider>
 	);
 }
