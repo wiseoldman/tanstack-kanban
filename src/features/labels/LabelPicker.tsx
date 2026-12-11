@@ -11,10 +11,13 @@ import {
 	CommandList,
 } from "#/components/ui/command";
 import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "#/components/ui/popover";
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "#/components/ui/dialog";
 
 import { type LabelView, Swatch } from "./LabelChip";
 import { LABEL_NAME_MAX_LENGTH } from "./label-text";
@@ -31,9 +34,11 @@ export interface LabelPickerActions {
 }
 
 /**
- * The Labels button of the Card and New card dialogs: lists the Board's
- * Labels, ticking the chosen ones, and picking one adds or removes it.
- * Typing a name the Board has no Label for offers to create it.
+ * The Labels button of the Card and New card dialogs. It opens a Labels
+ * dialog over them that lists the Board's Labels, ticking the chosen ones,
+ * and picking one adds or removes it. Typing a name the Board has no Label
+ * for offers to create it. Closing it (Escape, Close, a click outside)
+ * returns to the dialog underneath, with focus back on the button.
  */
 export function LabelPicker({
 	labels,
@@ -70,15 +75,21 @@ export function LabelPicker({
 	}
 
 	return (
-		<Popover onOpenChange={() => setSearch("")}>
-			<PopoverTrigger asChild>
+		<Dialog onOpenChange={() => setSearch("")}>
+			<DialogTrigger asChild>
 				<Button variant="outline" size="sm">
 					<TagIcon aria-hidden="true" />
 					Labels
 				</Button>
-			</PopoverTrigger>
-			<PopoverContent align="start" className="w-64 p-0">
-				<Command label="Find or create a label">
+			</DialogTrigger>
+			<DialogContent className="gap-2 p-2 sm:max-w-xs">
+				<DialogHeader className="px-2 pt-2 pr-10">
+					<DialogTitle>Labels</DialogTitle>
+					<DialogDescription className="sr-only">
+						Pick the card's labels, or type a name to create one.
+					</DialogDescription>
+				</DialogHeader>
+				<Command label="Find or create a label" className="p-0">
 					<CommandInput
 						placeholder="Find or create a label…"
 						value={search}
@@ -118,7 +129,7 @@ export function LabelPicker({
 						)}
 					</CommandList>
 				</Command>
-			</PopoverContent>
-		</Popover>
+			</DialogContent>
+		</Dialog>
 	);
 }

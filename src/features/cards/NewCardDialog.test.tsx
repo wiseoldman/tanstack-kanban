@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -180,6 +180,24 @@ describe("NewCardDialog", () => {
 				description: "Front\nand back.",
 				labelIds: ["weeds"],
 			});
+		});
+
+		it("picks Labels in a Labels dialog, and Escape returns to the New card dialog", async () => {
+			const { user } = renderDialog();
+			const labelsButton = screen.getByRole("button", { name: "Labels" });
+
+			await user.click(labelsButton);
+			const picker = screen.getByRole("dialog", { name: "Labels" });
+			await user.click(within(picker).getByRole("option", { name: "Weeds" }));
+			await user.keyboard("{Escape}");
+
+			expect(
+				screen.queryByRole("dialog", { name: "Labels" }),
+			).not.toBeInTheDocument();
+			expect(
+				screen.getByRole("dialog", { name: "New card" }),
+			).toHaveTextContent("Weeds");
+			expect(labelsButton).toHaveFocus();
 		});
 
 		it("keeps the Labels picked when the save fails", async () => {

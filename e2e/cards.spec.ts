@@ -98,13 +98,17 @@ test("creates a Card with a description and Labels in another Column, from the N
 
 	// Pick the Board's Label, and create a second one from the picker.
 	await dialog.getByRole("button", { name: "Labels" }).click();
-	await page.getByRole("option", { name: "Weeds" }).click();
-	await page
+	const picker = page.getByRole("dialog", { name: "Labels" });
+	await picker.getByRole("option", { name: "Weeds" }).click();
+	await picker
 		.getByRole("combobox", { name: "Find or create a label" })
 		.fill("Slugs");
-	await page.getByRole("option", { name: "Create “Slugs”" }).click();
+	await picker.getByRole("option", { name: "Create “Slugs”" }).click();
+	await expect(
+		picker.getByRole("option", { name: "Slugs", exact: true }),
+	).toHaveAttribute("data-checked", "true");
 	await page.keyboard.press("Escape");
-	await expect(page.getByRole("listbox")).toBeHidden();
+	await expect(picker).toBeHidden();
 	await expect(dialog).toContainText("Weeds");
 	await expect(dialog).toContainText("Slugs");
 

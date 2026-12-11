@@ -200,6 +200,38 @@ describe("CardDialog's label picker", () => {
 		expect(labelActions.remove).toHaveBeenCalledWith("weeds");
 	});
 
+	it("picks Labels in a Labels dialog over the Card dialog, and Escape closes only that", async () => {
+		const { user } = renderWithLabels();
+		const labelsButton = screen.getByRole("button", { name: "Labels" });
+
+		await user.click(labelsButton);
+		const picker = screen.getByRole("dialog", { name: "Labels" });
+		expect(
+			within(picker).getByRole("combobox", { name: "Find or create a label" }),
+		).toHaveFocus();
+		expect(within(picker).getByRole("option", { name: "Bugs" })).toBeVisible();
+
+		await user.keyboard("{Escape}");
+		expect(
+			screen.queryByRole("dialog", { name: "Labels" }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+		expect(labelsButton).toHaveFocus();
+	});
+
+	it("closes the Labels dialog with its close button, keeping the Card dialog open", async () => {
+		const { user } = renderWithLabels();
+
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		const picker = screen.getByRole("dialog", { name: "Labels" });
+		await user.click(within(picker).getByRole("button", { name: "Close" }));
+
+		expect(
+			screen.queryByRole("dialog", { name: "Labels" }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+	});
+
 	it("offers to create a Label for a new name, but not for one the Board has", async () => {
 		const { labelActions, user } = renderWithLabels();
 
