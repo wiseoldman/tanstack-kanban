@@ -64,11 +64,10 @@ describe("prepareDb", () => {
 
 		const report = await prepareDb({ seed: true }, connection);
 
-		expect(report).toEqual({ target: "PGlite (memory)", seeded: 3 });
+		expect(report).toEqual({ target: "PGlite (memory)", seeded: 2 });
 		expect(await boardNames(connection.db)).toEqual([
-			"Product launch",
-			"Home renovation",
-			"Getting started",
+			"Mobile app launch",
+			"Kitchen renovation",
 		]);
 		expect(connection.closed).toBe(true);
 	});
@@ -80,7 +79,7 @@ describe("prepareDb", () => {
 		const report = await prepareDb({ seed: true }, connection);
 
 		expect(report.seeded).toBe(0);
-		expect(await boardNames(connection.db)).toHaveLength(3);
+		expect(await boardNames(connection.db)).toHaveLength(2);
 	});
 
 	it("refuses to seed a hosted database without the opt-in, before touching it", async () => {
@@ -103,7 +102,7 @@ describe("prepareDb", () => {
 			connection,
 		);
 
-		expect(report.seeded).toBe(3);
+		expect(report.seeded).toBe(2);
 	});
 
 	it("migrates a hosted database without the opt-in", async () => {

@@ -24,7 +24,7 @@ it("`pnpm db:seed` migrates and seeds a fresh PGlite folder", () => {
 	});
 
 	expect(out).toContain("Migrations applied to PGlite");
-	expect(out).toContain("3 Boards inserted");
+	expect(out).toContain("2 Boards inserted");
 }, 60_000);
 
 it("`pnpm db:seed` refuses a hosted database without --allow-hosted", () => {

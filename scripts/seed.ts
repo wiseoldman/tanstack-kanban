@@ -3,7 +3,12 @@
 // branching from test. Never run against production.
 import type { Db } from "../src/db.ts";
 import { user } from "../src/features/auth/schema.ts";
-import { board } from "../src/features/board/schema.ts";
+import { listBoards } from "../src/features/board/queries.ts";
+import {
+	findBuiltinTemplate,
+	type TemplateContents,
+} from "../src/features/templates/builtin.ts";
+import { copyContents } from "../src/features/templates/queries.ts";
 
 /**
  * The User who owns the seed Boards. Sign in as them with a magic link to
@@ -17,28 +22,133 @@ export const SEED_USER = {
 	emailVerified: true,
 };
 
-// Fixed ids make the seed idempotent: a second run finds every row already
-// there and inserts nothing. A seed row deleted by hand comes back on the
-// next run, which is why test is seeded only when it is reset.
-const BOARDS = [
-	{ id: "00000000-0000-4000-8000-000000000001", name: "Getting started" },
-	{ id: "00000000-0000-4000-8000-000000000002", name: "Home renovation" },
-	{ id: "00000000-0000-4000-8000-000000000003", name: "Product launch" },
-].map((b) => ({ ...b, ownerId: SEED_USER.id }));
+type DemoCard = TemplateContents["columns"][number]["cards"][number];
 
 /**
- * Inserts the seed User and the seed Boards that are missing, leaves every
- * other row alone, and says how many Boards it inserted.
+ * A demo Board: a built-in Template, plus Cards for some of its Columns (by
+ * Column name) and any Board Labels of its own. A Card names its Labels by
+ * their `id` in the Template or in `labels`.
+ */
+interface DemoBoard {
+	name: string;
+	templateId: string;
+	labels?: TemplateContents["labels"];
+	cards: Record<string, ReadonlyArray<DemoCard>>;
+}
+
+/**
+ * The demo Boards, newest last. Each leaves exactly one Column empty, and
+ * has Cards with Labels and Cards without.
+ */
+const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
+	{
+		name: "Kitchen renovation",
+		templateId: "basic",
+		labels: [
+			{ id: "urgent", name: "Urgent", color: "red" },
+			{ id: "to-buy", name: "To buy", color: "yellow" },
+		],
+		cards: {
+			"To do": [
+				{
+					title: "Get a quote from the electrician",
+					description: "Three new sockets above the worktop.",
+					labelIds: ["urgent"],
+				},
+				{ title: "Pick tiles for the backsplash", labelIds: ["to-buy"] },
+				{ title: "Choose a paint colour for the walls" },
+			],
+			"In progress": [
+				{ title: "Order the new worktop", labelIds: ["to-buy", "urgent"] },
+				{ title: "Take out the old cabinets" },
+			],
+			Done: [],
+		},
+	},
+	{
+		name: "Mobile app launch",
+		templateId: "software-development",
+		cards: {
+			Backlog: [
+				{ title: "Offline mode", labelIds: ["feature"] },
+				{ title: "Write the App Store description" },
+			],
+			"To Do": [
+				{
+					title: "App crashes when rotating the settings screen",
+					description: "Only on Android tablets.",
+					labelIds: ["bug"],
+				},
+				{ title: "Update dependencies", labelIds: ["chore"] },
+			],
+			"In Progress": [
+				{ title: "Push notifications for comments", labelIds: ["feature"] },
+				{ title: "Take screenshots for the store listing" },
+			],
+			"Code Review": [],
+			Done: [
+				{ title: "Set up CI", labelIds: ["chore"] },
+				{
+					title: "Sign in with an email link",
+					labelIds: ["feature", "bug"],
+				},
+			],
+		},
+	},
+];
+
+/**
+ * What a demo Board holds: its built-in Template's contents as they are now,
+ * with the demo Cards and Labels added. Throws when the Template is gone or
+ * no longer has a Column the demo puts Cards in, so a Template change shows
+ * up in the seed's tests instead of quietly dropping Cards.
+ */
+function demoContents(demo: DemoBoard): TemplateContents {
+	const template = findBuiltinTemplate(demo.templateId);
+	if (!template) throw new Error(`No built-in Template ${demo.templateId}`);
+	const { columns, labels } = template.contents;
+	for (const name of Object.keys(demo.cards)) {
+		if (!columns.some((column) => column.name === name)) {
+			throw new Error(`Template ${template.name} has no Column ${name}`);
+		}
+	}
+	return {
+		labels: [...labels, ...(demo.labels ?? [])],
+		columns: columns.map((column) => ({
+			name: column.name,
+			cards: [...column.cards, ...(demo.cards[column.name] ?? [])],
+		})),
+	};
+}
+
+/**
+ * Gives the User each demo Board they don't have yet, made from its built-in
+ * Template like the app's New dialog does, and says how many it gave.
+ *
+ * A User has a demo Board when they own a Board with its name: Boards get
+ * random ids, so the name is what a second run can recognise. Each Board is
+ * written in one statement, so a failed run leaves no half-made Board.
+ */
+export async function giveDemoBoards(db: Db, ownerId: string): Promise<number> {
+	const owned = new Set((await listBoards(db, ownerId)).map((b) => b.name));
+	let given = 0;
+	for (const demo of DEMO_BOARDS) {
+		if (owned.has(demo.name)) continue;
+		await copyContents(db, ownerId, { name: demo.name }, demoContents(demo));
+		given++;
+	}
+	return given;
+}
+
+/**
+ * Inserts the seed User if missing and gives them the demo Boards they
+ * don't have, leaves every other row alone, and says how many Boards it
+ * inserted.
  */
 export async function seed(db: Db): Promise<number> {
 	await db
 		.insert(user)
 		.values(SEED_USER)
 		.onConflictDoNothing({ target: user.id });
-	const inserted = await db
-		.insert(board)
-		.values(BOARDS)
-		.onConflictDoNothing({ target: board.id })
-		.returning({ id: board.id });
-	return inserted.length;
+	return giveDemoBoards(db, SEED_USER.id);
 }
