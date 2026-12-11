@@ -18,6 +18,18 @@ async function clickUntil(button: Locator, opened: Locator) {
 	}).toPass();
 }
 
+/**
+ * Picks `item` from the board header's actions menu ("⋯") and waits for
+ * `opened`. Clicks the menu button until the menu shows: a click before
+ * hydration is lost.
+ */
+async function pickFromMenu(page: Page, item: string, opened: Locator) {
+	const menu = page.getByRole("menu");
+	await clickUntil(page.getByRole("button", { name: "Board actions" }), menu);
+	await menu.getByRole("menuitem", { name: item, exact: true }).click();
+	await expect(opened).toBeVisible();
+}
+
 /** The Column names on the page, left to right. */
 const columnNames = (page: Page) =>
 	page
@@ -39,16 +51,20 @@ const ownTemplates = (page: Page) =>
 /** Fills in and submits a one-name dialog opened by `button`. */
 async function nameIt(
 	page: Page,
-	button: string,
+	opener: string | { menuItem: string },
 	dialogName: string,
 	name: string,
 	submit: string,
 ) {
 	const dialog = page.getByRole("dialog", { name: dialogName });
-	await clickUntil(
-		page.getByRole("button", { name: button, exact: true }),
-		dialog,
-	);
+	if (typeof opener === "string") {
+		await clickUntil(
+			page.getByRole("button", { name: opener, exact: true }),
+			dialog,
+		);
+	} else {
+		await pickFromMenu(page, opener.menuItem, dialog);
+	}
 	await dialog.getByRole("textbox").fill(name);
 	await dialog.getByRole("button", { name: submit, exact: true }).click();
 	await expect(dialog).toBeHidden();
@@ -80,10 +96,15 @@ async function addCard(page: Page, column: string, title: string) {
 
 async function addLabel(page: Page, name: string) {
 	const sheet = page.getByRole("dialog", { name: "Labels" });
-	await clickUntil(
-		page.getByRole("button", { name: "Labels", exact: true }),
-		sheet,
-	);
+	// A Board has Labels in its actions menu; a Template, as a button.
+	if (TEMPLATE_URL.test(page.url())) {
+		await clickUntil(
+			page.getByRole("button", { name: "Labels", exact: true }),
+			sheet,
+		);
+	} else {
+		await pickFromMenu(page, "Labels", sheet);
+	}
 	await sheet.getByRole("textbox", { name: "New label" }).fill(name);
 	await sheet.getByRole("button", { name: "Add", exact: true }).click();
 	await expect(
@@ -137,6 +158,7 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(page.getByRole("button", { name: "Make template" })).toHaveCount(
 		0,
 	);
+	await expect(page.getByRole("button", { name: /actions/ })).toHaveCount(0);
 
 	await addColumn(page, "To do");
 	await addColumn(page, "Done");
@@ -210,7 +232,7 @@ test("Make template copies a Board into a new Template that the New dialog offer
 
 	await nameIt(
 		page,
-		"Make template",
+		{ menuItem: "Make template" },
 		"New template from App",
 		"Flow",
 		"Create template",
@@ -317,7 +339,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 		"Create board",
 	);
 	await expect(page).toHaveURL(BOARD_URL);
-	await fits("Board", ["Add column", "Make template", "Delete board"]);
+	await fits("Board", ["Filter by label", "Add column", "Board actions"]);
 });
 
 test("an unknown Template is not found", async ({ page }) => {

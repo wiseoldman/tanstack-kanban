@@ -20,17 +20,25 @@ import { type LabelView, Swatch } from "./LabelChip";
 /**
  * The board header's Filter: a list of the Board's Labels to choose from,
  * and Clear filter while any is chosen. `chosen` holds the chosen Labels'
- * ids; each change hands the new list to `onChange`.
+ * ids; each change hands the new list to `onChange`. `inline` sizes it for
+ * a Board's one-row header: as tall as its neighbours, and on a phone both
+ * buttons show only their icons, to leave room for the Board's name (Clear
+ * filter showing is what says a filter is on).
  */
 export function LabelFilter({
 	labels,
 	chosen,
 	onChange,
+	inline = false,
 }: {
 	labels: ReadonlyArray<LabelView>;
 	chosen: ReadonlyArray<string>;
 	onChange: (chosen: string[]) => void;
+	inline?: boolean;
 }) {
+	const size = inline ? "default" : "sm";
+	const phoneHidden = inline ? "sr-only sm:not-sr-only" : undefined;
+
 	function toggle(labelId: string) {
 		onChange(
 			chosen.includes(labelId)
@@ -43,9 +51,11 @@ export function LabelFilter({
 		<div className="flex items-center gap-1">
 			<Popover>
 				<PopoverTrigger asChild>
-					<Button variant="outline" size="sm" aria-label="Filter by label">
+					<Button variant="outline" size={size} aria-label="Filter by label">
 						<FilterIcon aria-hidden="true" />
-						{chosen.length > 0 ? `Filter (${chosen.length})` : "Filter"}
+						<span className={phoneHidden}>
+							{chosen.length > 0 ? `Filter (${chosen.length})` : "Filter"}
+						</span>
 					</Button>
 				</PopoverTrigger>
 				<PopoverContent align="start" className="w-64 p-0">
@@ -73,9 +83,9 @@ export function LabelFilter({
 				</PopoverContent>
 			</Popover>
 			{chosen.length > 0 && (
-				<Button variant="ghost" size="sm" onClick={() => onChange([])}>
+				<Button variant="ghost" size={size} onClick={() => onChange([])}>
 					<XIcon aria-hidden="true" />
-					Clear filter
+					<span className={phoneHidden}>Clear filter</span>
 				</Button>
 			)}
 		</div>

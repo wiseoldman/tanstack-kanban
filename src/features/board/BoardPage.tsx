@@ -1,8 +1,20 @@
-import { Trash2Icon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+	BookmarkPlusIcon,
+	EllipsisIcon,
+	TagsIcon,
+	Trash2Icon,
+} from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "#/components/ui/dropdown-menu";
 import { CardDialog } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
@@ -16,6 +28,7 @@ import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
 import { type LabelColor, nextLabelColor } from "#/features/labels/label-text";
+import { MakeTemplateDialog } from "#/features/templates/UseTemplateDialog";
 
 import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
@@ -99,12 +112,17 @@ const WORDING = {
 	},
 } satisfies Record<BoardKind, unknown>;
 
+/** Which of the header's controlled dialogs is open, if any. */
+type MenuDialog = "labels" | "make-template" | "delete";
+
 /**
- * `/boards/<id>` and `/templates/<id>`: a header with the Board's (or
- * Template's) name, which renames on click, `headerActions` (such as Make
- * template or Use template), Add column and Delete, then the Labels panel
- * and the Label filter; below
- * it the Columns side by side to rename, delete and drag into order, each
+ * `/boards/<id>` and `/templates/<id>`. A Board's header is one row: its
+ * name, which renames on click, the Label filter, Add column and an actions
+ * menu ("⋯") with the Labels panel, Make template (given `onMakeTemplate`)
+ * and Delete board. A Template's header has its name, `headerActions`
+ * (Use template), Add column and Delete template, with Labels and the
+ * filter on a second row. Below it the Columns side by side to rename,
+ * delete and drag into order, each
  * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
  * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
  * isn't one of the Board's Cards is ignored. `labelFilter` holds the chosen
@@ -123,6 +141,7 @@ export function BoardPage({
 	labelFilter = [],
 	onLabelFilterChange = () => {},
 	headerActions,
+	onMakeTemplate,
 }: {
 	kind?: BoardKind;
 	/** The Board, or the Template. */
@@ -139,8 +158,29 @@ export function BoardPage({
 	labelFilter?: ReadonlyArray<string>;
 	onLabelFilterChange?: (labelIds: string[]) => void;
 	headerActions?: ReactNode;
+	/** Makes a Template from the Board, with this name; offered when given. */
+	onMakeTemplate?: (name: string) => Promise<void>;
 }) {
 	const words = WORDING[kind];
+	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
+	/** The menu button on a Board, the Labels button on a Template. */
+	const returnFocusTo = useRef<HTMLButtonElement>(null);
+
+	/**
+	 * Opens and closes one of the header's dialogs. A menu item that opened
+	 * one is gone by the time it closes, so focus goes back to the menu
+	 * button (on a Template, to the Labels button).
+	 */
+	function menuDialogProps(which: MenuDialog) {
+		return {
+			open: menuDialog === which,
+			onOpenChange: (open: boolean) => setMenuDialog(open ? which : null),
+			onCloseAutoFocus: (event: Event) => {
+				event.preventDefault();
+				returnFocusTo.current?.focus();
+			},
+		};
+	}
 	const order = useColumnOrder(columns, actions.moveColumn, () =>
 		toast.error("Couldn't move the column, so it's back where it was."),
 	);
@@ -189,52 +229,138 @@ export function BoardPage({
 			.catch(() => toast.error("Couldn't delete the column. Try again."));
 	}
 
+	const name = (
+		<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
+			<InlineName
+				name={board.name}
+				label={words.name}
+				maxLength={BOARD_NAME_MAX_LENGTH}
+				onRename={actions.renameBoard}
+			/>
+		</h1>
+	);
+	const filterButton = (
+		<LabelFilter
+			labels={labels}
+			chosen={filter}
+			onChange={onLabelFilterChange}
+			inline={kind === "board"}
+		/>
+	);
+	const labelsPanel = (
+		<LabelsPanel
+			{...menuDialogProps("labels")}
+			labels={labels}
+			actions={{
+				create: async (labelName, color) => {
+					await actions.createLabel(labelName, color);
+				},
+				update: actions.updateLabel,
+				delete: actions.deleteLabel,
+			}}
+		/>
+	);
+
 	return (
 		<div className="flex min-h-0 w-full flex-1 flex-col">
-			<header className="flex flex-col gap-3 px-4 py-6 md:px-8 md:py-8">
-				<div className="flex items-center gap-4">
-					<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
-						<InlineName
-							name={board.name}
-							label={words.name}
-							maxLength={BOARD_NAME_MAX_LENGTH}
-							onRename={actions.renameBoard}
-						/>
-					</h1>
+			{kind === "board" ? (
+				<header className="flex items-center gap-2 px-4 py-6 md:gap-4 md:px-8 md:py-8">
+					{name}
 					<div className="flex shrink-0 items-center gap-2">
-						{headerActions}
+						{filterButton}
 						<AddColumnDialog onAdd={actions.addColumn} />
-						<ConfirmDelete
-							title={words.confirm}
-							description={words.deleted(board.name)}
-							onConfirm={deleteBoard}
-							trigger={
-								<Button variant="outline">
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									ref={returnFocusTo}
+									variant="ghost"
+									size="icon"
+									aria-label="Board actions"
+								>
+									<EllipsisIcon aria-hidden="true" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent
+								align="end"
+								className="w-auto min-w-44"
+								onCloseAutoFocus={(event) => {
+									// A dialog it opened takes focus instead.
+									if (menuDialog) event.preventDefault();
+								}}
+							>
+								<DropdownMenuItem onSelect={() => setMenuDialog("labels")}>
+									<TagsIcon aria-hidden="true" />
+									Labels
+								</DropdownMenuItem>
+								{onMakeTemplate && (
+									<DropdownMenuItem
+										onSelect={() => setMenuDialog("make-template")}
+									>
+										<BookmarkPlusIcon aria-hidden="true" />
+										Make template
+									</DropdownMenuItem>
+								)}
+								<DropdownMenuSeparator />
+								<DropdownMenuItem
+									variant="destructive"
+									onSelect={() => setMenuDialog("delete")}
+								>
 									<Trash2Icon aria-hidden="true" />
 									{words.delete}
-								</Button>
-							}
-						/>
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 					</div>
-				</div>
-				<div className="flex flex-wrap items-center gap-2">
-					<LabelsPanel
-						labels={labels}
-						actions={{
-							create: async (name, color) => {
-								await actions.createLabel(name, color);
-							},
-							update: actions.updateLabel,
-							delete: actions.deleteLabel,
-						}}
+					{onMakeTemplate && (
+						<MakeTemplateDialog
+							{...menuDialogProps("make-template")}
+							boardName={board.name}
+							onMake={onMakeTemplate}
+						/>
+					)}
+					<ConfirmDelete
+						{...menuDialogProps("delete")}
+						title={words.confirm}
+						description={words.deleted(board.name)}
+						onConfirm={deleteBoard}
 					/>
-					<LabelFilter
-						labels={labels}
-						chosen={filter}
-						onChange={onLabelFilterChange}
-					/>
-				</div>
-			</header>
+					{labelsPanel}
+				</header>
+			) : (
+				<header className="flex flex-col gap-3 px-4 py-6 md:px-8 md:py-8">
+					<div className="flex items-center gap-4">
+						{name}
+						<div className="flex shrink-0 items-center gap-2">
+							{headerActions}
+							<AddColumnDialog onAdd={actions.addColumn} />
+							<ConfirmDelete
+								title={words.confirm}
+								description={words.deleted(board.name)}
+								onConfirm={deleteBoard}
+								trigger={
+									<Button variant="outline">
+										<Trash2Icon aria-hidden="true" />
+										{words.delete}
+									</Button>
+								}
+							/>
+						</div>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							ref={returnFocusTo}
+							variant="outline"
+							size="sm"
+							onClick={() => setMenuDialog("labels")}
+						>
+							<TagsIcon aria-hidden="true" />
+							Labels
+						</Button>
+						{filterButton}
+					</div>
+					{labelsPanel}
+				</header>
+			)}
 			{order.columns.length === 0 && (
 				<p className="px-4 pb-4 text-muted-foreground md:px-8">
 					No columns yet.

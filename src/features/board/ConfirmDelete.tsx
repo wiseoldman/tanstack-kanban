@@ -12,22 +12,32 @@ import {
 	AlertDialogTrigger,
 } from "#/components/ui/alert-dialog";
 
-/** `trigger` opens a dialog that asks before calling `onConfirm`. */
+/**
+ * A dialog that asks before calling `onConfirm`. `trigger` opens it; without
+ * one, `open` and `onOpenChange` do (e.g. from a menu item), and
+ * `onCloseAutoFocus` can send focus somewhere sensible when it closes.
+ */
 export function ConfirmDelete({
 	trigger,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
 	title,
 	description,
 	onConfirm,
 }: {
-	trigger: ReactNode;
+	trigger?: ReactNode;
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
 	title: string;
 	description: string;
 	onConfirm: () => void;
 }) {
 	return (
-		<AlertDialog>
-			<AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-			<AlertDialogContent>
+		<AlertDialog open={open} onOpenChange={onOpenChange}>
+			{trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
+			<AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
 				<AlertDialogHeader>
 					<AlertDialogTitle>{title}</AlertDialogTitle>
 					<AlertDialogDescription>{description}</AlertDialogDescription>
