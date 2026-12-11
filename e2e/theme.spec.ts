@@ -3,13 +3,14 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 
-// The Theme choice in the User menu (#156), and the theme's grey borders
-// and round avatar (#159), at both viewports. Each test signs in as its own
+// The Theme choice in the User menu (#156), the theme's grey borders and
+// round avatar (#159), and the Modern Minimal palette (#166), at both
+// viewports. Each test signs in as its own
 // new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
 const LIGHT = "oklch(1 0 0)";
-const DARK = "oklch(0.145 0 0)";
+const DARK = "oklch(0.2046 0 0)";
 
 const background = (page: Page) =>
 	page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -83,11 +84,11 @@ test("System follows the OS setting, even as it changes", async ({ page }) => {
 // `--border` token, not in the text colour (black in Light, white in Dark).
 // Values are the tokens in styles.css, as Chromium computes them.
 const BORDER = {
-	light: "oklch(0.922 0 0)",
-	dark: "oklch(1 0 0 / 0.1)",
+	light: "oklch(0.9276 0.0058 264.531)",
+	dark: "oklch(0.3715 0 0)",
 } as const;
-/** `--input` in Dark: differs from `--border`, so it shows an explicit colour survives. */
-const DARK_INPUT = "oklch(1 0 0 / 0.15)";
+/** `--primary` and `--ring`: Modern Minimal's blue in both schemes, as Chromium rounds it. */
+const BLUE = "oklch(0.6231 0.188 259.815)";
 
 const borderTop = (element: Locator) =>
 	element.evaluate((el) => getComputedStyle(el).borderTopColor);
@@ -109,9 +110,26 @@ for (const scheme of ["light", "dark"] as const) {
 test("an explicitly coloured border keeps its colour", async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.goto("/sign-in");
-	// The Email field sets `border-input`, a lighter grey than `--border` in Dark.
-	await expect.poll(() => borderTop(page.getByLabel("Email"))).toBe(DARK_INPUT);
+	// The focused Email field sets `focus-visible:border-ring`, the blue ring
+	// colour, which must win over the base layer's grey.
+	const email = page.getByLabel("Email");
+	await email.focus();
+	await expect.poll(() => borderTop(email)).toBe(BLUE);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`primary buttons are the theme's blue in ${scheme}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page);
+		// The Board list's New button is the default (primary) Button.
+		const button = page.getByRole("button", { name: "New" });
+		await expect
+			.poll(() => button.evaluate((el) => getComputedStyle(el).backgroundColor))
+			.toBe(BLUE);
+	});
+}
 
 /**
  * Whether the User menu avatar, its initials and its outline ring are all
