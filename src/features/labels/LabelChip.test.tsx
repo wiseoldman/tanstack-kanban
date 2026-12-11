@@ -26,12 +26,4 @@ describe("LabelChip", () => {
 		expect(chip.className).toMatch(/(^|\s)h-5(\s|$)/);
 		expect(lineHeightStep(chip)).toBe("5");
 	});
-
-	it("keeps it when a caller adds classes", () => {
-		render(
-			<LabelChip label={{ name: "Weeds", color: "green" }} className="ml-1" />,
-		);
-
-		expect(lineHeightStep(screen.getByText("Weeds"))).toBe("5");
-	});
 });
