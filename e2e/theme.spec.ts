@@ -4,13 +4,13 @@ import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Theme choice in the User menu (#156), the theme's grey borders and
-// round avatar (#159), and the Modern Minimal palette (#166), at both
-// viewports. Each test signs in as its own
+// round avatar (#159), the Modern Minimal palette (#166) and its blue-tinted
+// dark background (#169), at both viewports. Each test signs in as its own
 // new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
 const LIGHT = "oklch(1 0 0)";
-const DARK = "oklch(0.2046 0 0)";
+const DARK = "oklch(0.18 0.012 265)";
 
 const background = (page: Page) =>
 	page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -85,7 +85,7 @@ test("System follows the OS setting, even as it changes", async ({ page }) => {
 // Values are the tokens in styles.css, as Chromium computes them.
 const BORDER = {
 	light: "oklch(0.9276 0.0058 264.531)",
-	dark: "oklch(0.3715 0 0)",
+	dark: "oklch(0.35 0.015 265)",
 } as const;
 /** `--primary` and `--ring`: Modern Minimal's blue in both schemes, as Chromium rounds it. */
 const BLUE = "oklch(0.6231 0.188 259.815)";
