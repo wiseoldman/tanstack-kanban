@@ -129,7 +129,7 @@ export function NewCardDialog({
 							className="min-h-24"
 						/>
 					</div>
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="flex min-w-0 flex-wrap items-center gap-2">
 						{/* Picking only changes the selection: nothing is saved until
 						    Create card. Labels created, changed or deleted here change
 						    the Board at once. */}

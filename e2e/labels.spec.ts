@@ -1,11 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { LABEL_NAME_MAX_LENGTH } from "../src/features/labels/label-text";
 import { signIn } from "./helpers/auth";
 
 // Labels on the board view (#115): manage them in the Labels panel, put
 // them on Cards from the Card dialog's picker (creating one there too), see
 // them as chips, and filter the board by them through `?labels=`. Runs at
-// both viewports; each test signs in as its own new User.
+// both viewports, except the phone-only layout check for long names (#183);
+// each test signs in as its own new User.
 
 /** Clicks `button` until `opened` shows: a click before hydration is lost. */
 async function clickUntil(button: Locator, opened: Locator) {
@@ -257,4 +259,82 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 		"Sow peas",
 		"Buy seedsUrgent",
 	]);
+});
+
+/**
+ * Throws unless `chip` is cut short with "…" inside `dialog`, and nothing
+ * makes the page scroll sideways.
+ */
+async function expectChipShortenedInside(
+	page: Page,
+	dialog: Locator,
+	chip: Locator,
+) {
+	await expect(chip).toBeVisible();
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("no viewport");
+	const dialogBox = await dialog.boundingBox();
+	const chipBox = await chip.boundingBox();
+	if (!dialogBox || !chipBox) throw new Error("dialog or chip has no box");
+	const dialogRight = dialogBox.x + dialogBox.width;
+	expect(dialogRight).toBeLessThanOrEqual(viewport.width);
+	expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(dialogRight);
+	// The chip's text is wider than the chip: `truncate` shows the "…".
+	expect(
+		await chip.evaluate((el) => el.scrollWidth > el.clientWidth),
+	).toBeTruthy();
+	// Neither the page nor the dialog scrolls sideways.
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBeTruthy();
+	expect(
+		await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+	).toBeTruthy();
+}
+
+/** Ticks `name` in the Labels dialog opened from `cardDialog`, then closes it. */
+async function pickLabel(page: Page, cardDialog: Locator, name: string) {
+	const picker = await openPicker(page, cardDialog);
+	await picker.getByRole("checkbox", { name }).click();
+	await expect(picker.getByRole("checkbox", { name })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(picker).toBeHidden();
+}
+
+test("shortens a long Label name with … in the Card dialogs on a phone", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "phone layout only");
+	// The issue's phone width (#183), a little narrower than the Pixel 7.
+	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest name allowed, in wide letters.
+	const long = "M".repeat(LABEL_NAME_MAX_LENGTH);
+	await openNewBoard(page, ["Dig beds"]);
+	const sheet = await openLabelsPanel(page);
+	await addLabel(sheet, long);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	// The Card dialog.
+	await card(page, "Dig beds").click();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	await pickLabel(page, dialog, long);
+	await expectChipShortenedInside(page, dialog, dialog.getByText(long));
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	// Opening a Card that already carries it.
+	await card(page, "Dig beds").click();
+	await expectChipShortenedInside(page, dialog, dialog.getByText(long));
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+
+	// The New card dialog, after picking the same Label.
+	const panel = page.getByRole("listitem", { name: "To do", exact: true });
+	const newCard = page.getByRole("dialog", { name: "New card" });
+	await clickUntil(panel.getByRole("button", { name: "Add card" }), newCard);
+	await pickLabel(page, newCard, long);
+	await expectChipShortenedInside(page, newCard, newCard.getByText(long));
 });
