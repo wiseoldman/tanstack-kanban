@@ -45,4 +45,4 @@ export const getSignInProviders = createServerFn({ method: "GET" }).handler(
  */
 export const getPreviewTesterOffered = createServerFn({
 	method: "GET",
-}).handler((): boolean => authSettings().previewTester !== null);
+}).handler((): boolean => authSettings().previewTesterEmail !== null);

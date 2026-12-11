@@ -162,6 +162,25 @@ describe("preview tester sign-in endpoint", () => {
 		expect(response.headers.get("allow")).toBe("POST");
 	});
 
+	it("accepts the browser's https Origin when Vercel's function sees http", async () => {
+		const behindProxy = new Request(ENDPOINT.replace("https:", "http:"), {
+			method: "POST",
+			headers: {
+				"content-type": "application/x-www-form-urlencoded",
+				origin: BASE_URL,
+			},
+			body: new URLSearchParams({ redirect: "/" }),
+		});
+
+		const response = await previewTesterResponse(
+			behindProxy,
+			preview,
+			currentAuth,
+		);
+
+		expect(response.status).toBe(303);
+	});
+
 	it("refuses a post from another site", async () => {
 		const response = await previewTesterResponse(
 			post({ redirect: "/" }, { origin: "https://evil.example.com" }),
@@ -170,6 +189,12 @@ describe("preview tester sign-in endpoint", () => {
 		);
 
 		expect(response.status).toBe(403);
+		const noOrigin = await previewTesterResponse(
+			post({ redirect: "/" }, {}),
+			preview,
+			currentAuth,
+		);
+		expect(noOrigin.status).toBe(403);
 	});
 
 	it("is not found wherever the tester is off", async () => {

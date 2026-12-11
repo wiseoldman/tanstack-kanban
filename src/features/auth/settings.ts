@@ -33,7 +33,7 @@ export interface AuthSettings {
 	 * The email the one-click "Sign in as preview tester" button signs in as,
 	 * or null wherever that button and its endpoint must not exist.
 	 */
-	previewTester: string | null;
+	previewTesterEmail: string | null;
 }
 
 // Signs local sessions only: a Vercel deploy refuses to start without its own.
@@ -73,7 +73,7 @@ export function authSettings(env: Env = process.env): AuthSettings {
 		sender: resend ?? { kind: "outbox" },
 		outboxReadable: !hosted && !resend,
 		providers: providerSettings(env),
-		previewTester: previewTester(env),
+		previewTesterEmail: previewTesterEmail(env),
 	};
 }
 
@@ -83,7 +83,7 @@ export function authSettings(env: Env = process.env): AuthSettings {
  * protection and use a Neon branch copied from test, never production, so a
  * password-less tester User is acceptable there and nowhere else (#158).
  */
-function previewTester(env: Env): string | null {
+function previewTesterEmail(env: Env): string | null {
 	if (env.VERCEL_ENV !== "preview") return null;
 	return env.PREVIEW_TESTER_EMAIL?.trim().toLowerCase() || null;
 }

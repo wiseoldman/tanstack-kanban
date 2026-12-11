@@ -185,32 +185,32 @@ describe("authSettings", () => {
 		it("is on for a preview deploy with PREVIEW_TESTER_EMAIL set", () => {
 			expect(
 				authSettings({ ...hosted, VERCEL_ENV: "preview", ...tester })
-					.previewTester,
+					.previewTesterEmail,
 			).toBe("tester@example.com");
 		});
 
 		it("is off on staging and production, even with the variable set", () => {
 			expect(
 				authSettings({ ...hosted, VERCEL_ENV: "production", ...tester })
-					.previewTester,
+					.previewTesterEmail,
 			).toBeNull();
 		});
 
 		it("is off locally and in e2e, which have no VERCEL_ENV", () => {
-			expect(authSettings(tester).previewTester).toBeNull();
-			expect(authSettings({}).previewTester).toBeNull();
+			expect(authSettings(tester).previewTesterEmail).toBeNull();
+			expect(authSettings({}).previewTesterEmail).toBeNull();
 		});
 
 		it("is off on a preview without the variable", () => {
 			expect(
-				authSettings({ ...hosted, VERCEL_ENV: "preview" }).previewTester,
+				authSettings({ ...hosted, VERCEL_ENV: "preview" }).previewTesterEmail,
 			).toBeNull();
 			expect(
 				authSettings({
 					...hosted,
 					VERCEL_ENV: "preview",
 					PREVIEW_TESTER_EMAIL: "  ",
-				}).previewTester,
+				}).previewTesterEmail,
 			).toBeNull();
 		});
 	});
