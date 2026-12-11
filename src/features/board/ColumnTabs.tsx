@@ -50,15 +50,18 @@ export function ColumnTabs({
 			<TabsList
 				ref={listRef}
 				aria-label="Jump to column"
-				// relative: the tabs' offsetLeft counts from here.
-				className="relative w-full justify-start overflow-x-auto"
+				// relative: the tabs' offsetLeft counts from here. Scroll sideways
+				// only: overflow-x auto alone would let the row scroll vertically.
+				className="relative w-full justify-start overflow-x-auto overflow-y-hidden"
 			>
 				{columns.map((column) => (
 					<TabsTrigger
 						key={column.id}
 						value={column.id}
 						aria-controls={panelId(column.id)}
-						className="flex-none"
+						// The tab's ::after is the underline of the `line` style, unused
+						// here; it hangs below the tab and made the row 1px too tall.
+						className="flex-none after:hidden"
 					>
 						{column.name}
 					</TabsTrigger>

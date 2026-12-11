@@ -5,8 +5,8 @@ import { signIn } from "./helpers/auth";
 // The board view on a phone (#114): each Column takes most of the screen and
 // snaps into place, with the next one peeking in; Column tabs jump to a
 // Column and show which is in view; press and hold drags a Card within its
-// Column. Tablets and desktops keep their layout. Each test signs in as its
-// own new User.
+// Column. The tab row scrolls sideways only (#170). Tablets and desktops
+// keep their layout. Each test signs in as its own new User.
 
 /** Clicks `button` until `opened` shows: a click before hydration is lost. */
 async function clickUntil(button: Locator, opened: Locator) {
@@ -44,10 +44,19 @@ const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
 const column = (page: Page, name: string) =>
 	page.getByRole("listitem", { name, exact: true });
 
+const tabList = (page: Page) =>
+	page.getByRole("tablist", { name: "Jump to column" });
+
 const tab = (page: Page, name: string) =>
-	page
-		.getByRole("tablist", { name: "Jump to column" })
-		.getByRole("tab", { name, exact: true });
+	tabList(page).getByRole("tab", { name, exact: true });
+
+/** Whether the tab shows from edge to edge in the tab row. */
+async function wholeInTabs(page: Page, name: string) {
+	const { x, width } = await box(tab(page, name));
+	const row = await box(tabList(page));
+	// Half a pixel of rounding either way.
+	return x >= row.x - 0.5 && x + width <= row.x + row.width + 0.5;
+}
 
 /** The Card buttons in a Column, top to bottom. */
 const cards = (page: Page, columnName: string) =>
@@ -165,6 +174,51 @@ test.describe("on a phone", () => {
 		// Swiping back moves the selected tab with it.
 		await columnList(page).evaluate((list) => list.scrollTo({ left: 0 }));
 		await expect(tab(page, "To do")).toHaveAttribute("aria-selected", "true");
+	});
+
+	test("the Column tabs scroll sideways only, without clipping a tab", async ({
+		page,
+	}) => {
+		await openNewBoard(page, [
+			"To do",
+			"Waiting on other people",
+			"Doing right now",
+			"Ready for review",
+			"Done",
+		]);
+		const tabs = tabList(page);
+		const scroll = () =>
+			tabs.evaluate((list) => ({
+				scrollHeight: list.scrollHeight,
+				clientHeight: list.clientHeight,
+				scrollWidth: list.scrollWidth,
+				clientWidth: list.clientWidth,
+				scrollTop: list.scrollTop,
+			}));
+		// Enough tabs to scroll sideways, and nothing to scroll vertically.
+		const sizes = await scroll();
+		expect(sizes.scrollWidth).toBeGreaterThan(sizes.clientWidth);
+		expect(sizes.scrollHeight).toBeLessThanOrEqual(sizes.clientHeight);
+
+		// Every tab sits inside the row top to bottom, with room around it
+		// for the 3px focus ring (focus-visible:ring-[3px] in tabs.tsx).
+		const ring = 3;
+		const row = await box(tabs);
+		for (const name of ["To do", "Done"]) {
+			const { y, height } = await box(tab(page, name));
+			expect(y - ring).toBeGreaterThanOrEqual(row.y);
+			expect(y + height + ring).toBeLessThanOrEqual(row.y + row.height);
+		}
+
+		// Selecting the last Column without touching its tab (by swiping the
+		// Columns to the end) scrolls its tab into view, sideways only.
+		expect(await wholeInTabs(page, "Done")).toBe(false);
+		await columnList(page).evaluate((list) =>
+			list.scrollTo({ left: list.scrollWidth }),
+		);
+		await expect(tab(page, "Done")).toHaveAttribute("aria-selected", "true");
+		await expect.poll(() => wholeInTabs(page, "Done")).toBe(true);
+		expect((await scroll()).scrollTop).toBe(0);
 	});
 
 	test("press and hold drags a Card within its Column, and the order stays after a reload", async ({
