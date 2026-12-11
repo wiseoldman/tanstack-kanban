@@ -138,11 +138,12 @@
 	--radius-xl: calc(var(--radius) + 4px);
 }
 
-/* shadcn's init sets these on every element (*). Scoped to shadcn's own
-   components (they all carry data-slot) so the app's existing borders keep
-   Tailwind's default colour until they move to shadcn. */
+/* As shadcn's init: every element's border and outline default to the
+   theme's grey, so a bare `border` or `divide-y` isn't drawn in the text
+   colour (Tailwind 4's default). Explicit colours, e.g. border-input or
+   border-destructive, still win, being utilities. */
 @layer base {
-	[data-slot] {
+	* {
 		@apply border-border outline-ring/50;
 	}
 }
