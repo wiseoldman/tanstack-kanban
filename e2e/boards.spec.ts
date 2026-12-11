@@ -103,15 +103,17 @@ test("another User's Board, and a missing one, show not found", async ({
 	}
 });
 
-test("the seed User sees the seeded Boards", async ({ page, isMobile }) => {
+test("the seed User sees the two demo Boards, with their Cards", async ({
+	page,
+	isMobile,
+}) => {
 	// One run only: two sign-ins to the same address at once each spend the
 	// other's link. Nothing here depends on the viewport.
 	test.skip(isMobile, "runs once, in desktop");
 	await signIn(page, { email: "seed@example.test" });
 
-	await expect(boardLinks(page)).toContainText([
-		"Product launch",
-		"Home renovation",
-		"Getting started",
+	await expect(boardLinks(page)).toHaveText([
+		/^Mobile app launch\s*8 cards$/,
+		/^Kitchen renovation\s*5 cards$/,
 	]);
 });

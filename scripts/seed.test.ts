@@ -1,10 +1,66 @@
 // @vitest-environment node
+import { count } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db, openMemoryDb } from "../src/db.ts";
 import { user } from "../src/features/auth/schema.ts";
 import { createBoard, listBoards } from "../src/features/board/queries.ts";
-import { SEED_USER, seed } from "./seed.ts";
+import { board, boardColumn } from "../src/features/board/schema.ts";
+import { card } from "../src/features/cards/schema.ts";
+import { cardLabel, label } from "../src/features/labels/schema.ts";
+import { findBuiltinTemplate } from "../src/features/templates/builtin.ts";
+import { readContents } from "../src/features/templates/queries.ts";
+import { giveDemoBoards, SEED_USER, seed } from "./seed.ts";
+
+/** The User's Boards, each with what it holds. */
+async function boardsOf(db: Db, ownerId: string) {
+	const boards = await listBoards(db, ownerId);
+	return Promise.all(
+		boards.map(async (b) => {
+			const contents = await readContents(db, ownerId, { boardId: b.id });
+			if (!contents) throw new Error(`No contents for Board ${b.name}`);
+			return { name: b.name, ...contents };
+		}),
+	);
+}
+
+/** How many rows each table that a Board's copy writes to holds. */
+async function rowCounts(db: Db) {
+	const rows = async (table: PgTable) => {
+		const [result] = await db.select({ n: count() }).from(table);
+		return result?.n;
+	};
+	return {
+		boards: await rows(board),
+		columns: await rows(boardColumn),
+		cards: await rows(card),
+		labels: await rows(label),
+		cardLabels: await rows(cardLabel),
+	};
+}
+
+/** How many Labels a Card carries. */
+const labelCount = (c: { labelIds?: ReadonlyArray<string> }) =>
+	(c.labelIds ?? []).length;
+
+/** The Board among `boards` that has this built-in Template's Columns. */
+function boardFrom<B extends { columns: ReadonlyArray<{ name: string }> }>(
+	boards: ReadonlyArray<B>,
+	templateId: string,
+): B | undefined {
+	const names = (columns: ReadonlyArray<{ name: string }>) =>
+		columns.map((c) => c.name).join("|");
+	const template = findBuiltinTemplate(templateId);
+	if (!template) throw new Error(`No built-in Template ${templateId}`);
+	return boards.find(
+		(b) => names(b.columns) === names(template.contents.columns),
+	);
+}
+
+async function addUser(db: Db, id: string) {
+	await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
+}
 
 describe("seed", () => {
 	let db: Db;
@@ -13,35 +69,130 @@ describe("seed", () => {
 		db = await openMemoryDb();
 	});
 
-	it("creates the seed User, who owns the known fake Boards", async () => {
-		await seed(db);
+	it("creates the seed User, who owns the two demo Boards: one from Basic, one from Software Development", async () => {
+		expect(await seed(db)).toBe(2);
 
 		expect(SEED_USER.email).toBe("seed@example.test");
-		expect((await listBoards(db, SEED_USER.id)).map((b) => b.name)).toEqual([
-			"Product launch",
-			"Home renovation",
-			"Getting started",
-		]);
+		const boards = await boardsOf(db, SEED_USER.id);
+		expect(boards).toHaveLength(2);
+		expect(boardFrom(boards, "basic")).toBeDefined();
+		expect(boardFrom(boards, "software-development")).toBeDefined();
 	});
 
-	it("changes nothing when run a second time", async () => {
-		expect(await seed(db)).toBe(3);
-		const once = await listBoards(db, SEED_USER.id);
+	it("gives each demo Board Cards with and without Labels, and exactly one empty Column", async () => {
+		await seed(db);
+
+		for (const demo of await boardsOf(db, SEED_USER.id)) {
+			const cards = demo.columns.flatMap((c) => c.cards);
+			expect(
+				cards.some((c) => labelCount(c) > 0),
+				demo.name,
+			).toBe(true);
+			expect(
+				cards.some((c) => labelCount(c) === 0),
+				demo.name,
+			).toBe(true);
+			const empty = demo.columns.filter((c) => c.cards.length === 0);
+			expect(empty, demo.name).toHaveLength(1);
+		}
+	});
+
+	it("gives the Basic Board two Board Labels that its Template doesn't have", async () => {
+		await seed(db);
+
+		const fromBasic = boardFrom(await boardsOf(db, SEED_USER.id), "basic");
+		const templateLabels =
+			findBuiltinTemplate("basic")?.contents.labels.map((l) => l.name) ?? [];
+		const added = fromBasic?.labels.filter(
+			(l) => !templateLabels.includes(l.name),
+		);
+		expect(added).toHaveLength(2);
+	});
+
+	it("keeps the Software Development Template's Labels on its Board", async () => {
+		await seed(db);
+
+		const id = "software-development";
+		const fromSoftware = boardFrom(await boardsOf(db, SEED_USER.id), id);
+		const labelNames = fromSoftware?.labels.map((l) => l.name);
+		for (const templateLabel of findBuiltinTemplate(id)?.contents.labels ??
+			[]) {
+			expect(labelNames).toContain(templateLabel.name);
+		}
+	});
+
+	it("inserts nothing when run a second time", async () => {
+		expect(await seed(db)).toBe(2);
+		const once = await rowCounts(db);
+		const boards = await boardsOf(db, SEED_USER.id);
 
 		expect(await seed(db)).toBe(0);
 
-		expect(await listBoards(db, SEED_USER.id)).toEqual(once);
+		expect(await rowCounts(db)).toEqual(once);
+		expect(await boardsOf(db, SEED_USER.id)).toEqual(boards);
+	});
+
+	it("removes the empty Boards an earlier seed gave the seed User", async () => {
+		await db.insert(user).values(SEED_USER);
+		await db.insert(board).values({
+			id: "00000000-0000-4000-8000-000000000001",
+			name: "Getting started",
+			ownerId: SEED_USER.id,
+		});
+
+		await seed(db);
+
+		const names = (await listBoards(db, SEED_USER.id)).map((b) => b.name);
+		expect(names).not.toContain("Getting started");
+		expect(names).toHaveLength(2);
 	});
 
 	it("keeps Boards that are already there", async () => {
-		await db
-			.insert(user)
-			.values({ id: "ada", name: "ada", email: "ada@example.test" });
+		await addUser(db, "ada");
 		const mine = await createBoard(db, "ada", { name: "Mine" });
 
 		await seed(db);
 
 		expect(await listBoards(db, "ada")).toEqual([mine]);
-		expect(await listBoards(db, SEED_USER.id)).toHaveLength(3);
+		expect(await listBoards(db, SEED_USER.id)).toHaveLength(2);
+	});
+});
+
+describe("giveDemoBoards", () => {
+	let db: Db;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		await seed(db);
+		await addUser(db, "ada");
+	});
+
+	it("gives any User their own copy of the demo Boards, once", async () => {
+		const seedBoards = await boardsOf(db, SEED_USER.id);
+
+		expect(await giveDemoBoards(db, "ada")).toBe(2);
+		expect(await giveDemoBoards(db, "ada")).toBe(0);
+
+		const adas = await boardsOf(db, "ada");
+		const comparable = (boards: typeof adas) =>
+			boards.map((b) => ({
+				name: b.name,
+				columns: b.columns.map((c) => ({
+					name: c.name,
+					cards: c.cards.map((each) => [each.title, labelCount(each)]),
+				})),
+				labels: b.labels.map((l) => [l.name, l.color]),
+			}));
+		expect(comparable(adas)).toEqual(comparable(seedBoards));
+		expect(await boardsOf(db, SEED_USER.id)).toEqual(seedBoards);
+	});
+
+	it("tops up a User who has only one of the demo Boards", async () => {
+		const [first] = await listBoards(db, SEED_USER.id);
+		if (!first) throw new Error("No seed Board");
+		await createBoard(db, "ada", { name: first.name });
+
+		expect(await giveDemoBoards(db, "ada")).toBe(1);
+		expect(await listBoards(db, "ada")).toHaveLength(2);
 	});
 });
