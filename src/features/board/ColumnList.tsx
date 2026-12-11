@@ -307,7 +307,10 @@ export function ColumnList({
 								labels={labels}
 								onOpen={onOpenCard}
 							/>
-							<div className="p-2">
+							{/* mt-auto: at the bottom of a Column shorter than the
+							    panel's minimum height (COLUMN_CLASSES, a flex column),
+							    right below the Cards otherwise. */}
+							<div className="mt-auto p-2">
 								<AddCard onClick={() => onAddCard(column.id)} />
 							</div>
 						</ColumnPanel>
