@@ -1,6 +1,10 @@
 // The known fake data: local PGlite, e2e and Neon `test` all get it from
 // here, through `pnpm db:seed` (scripts/db-seed.ts). Previews inherit it by
-// branching from test. Never run against production.
+// branching from test, and every preview deploy also gives the preview
+// tester (#158) the demo Boards, through `pnpm db:seed --preview-tester`
+// (#181). Never run against production.
+import { randomUUID } from "node:crypto";
+
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../src/db.ts";
@@ -151,6 +155,46 @@ export async function giveDemoBoards(db: Db, ownerId: string): Promise<number> {
 		given++;
 	}
 	return given;
+}
+
+/** What `seedPreviewTester` did. */
+export interface PreviewTesterSeed {
+	/** Whether it made the tester User, rather than finding one. */
+	createdUser: boolean;
+	/** Demo Boards it gave them: none unless it made them. */
+	boards: number;
+}
+
+/**
+ * Makes sure a User with the preview tester's email exists, and gives the
+ * demo Boards to a tester it has just made. A tester who was already there
+ * has had them (or signed in before any seed), so they get nothing: a demo
+ * Board they deleted, renamed or changed stays as they left it.
+ *
+ * The email is matched as the tester sign-in matches it (trimmed, lower
+ * case), and the User is made as a magic link would make them (verified,
+ * named after the part before the @), so the tester's magic-link sign-in
+ * finds this User instead of creating a second one.
+ */
+export async function seedPreviewTester(
+	db: Db,
+	rawEmail: string,
+): Promise<PreviewTesterSeed> {
+	const email = rawEmail.trim().toLowerCase();
+	if (!email.includes("@"))
+		throw new Error("The preview tester's email has no @");
+	const [created] = await db
+		.insert(user)
+		.values({
+			id: randomUUID(),
+			name: email.slice(0, email.indexOf("@")),
+			email,
+			emailVerified: true,
+		})
+		.onConflictDoNothing({ target: user.email })
+		.returning({ id: user.id });
+	if (!created) return { createdUser: false, boards: 0 };
+	return { createdUser: true, boards: await giveDemoBoards(db, created.id) };
 }
 
 /**

@@ -5,6 +5,13 @@ name: Preview
 # previews are opt-in and their branches are deleted as soon as they are not
 # needed. This workflow is not a required status check: `check` in ci.yml
 # alone governs merging, so a failed preview never blocks a PR.
+#
+# A preview's database starts as a copy of test. Its first deploy also makes
+# the preview tester (#158) and gives them the demo Boards (#181), so one
+# click on "Sign in as preview tester" lands on seeded Boards. It needs the
+# PREVIEW_TESTER_EMAIL variable on the GitHub `preview` environment, with the
+# same value as on kanban-staging's Vercel Preview target; without it the
+# deploy logs that it skipped seeding and carries on.
 
 on:
   pull_request:
@@ -79,12 +86,23 @@ jobs:
         run: node scripts/neon-branch.ts ensure "$NEON_BRANCH" --parent "$NEON_PARENT_BRANCH"
 
       # Migrations run before the deploy, never at app start (ADR 0003), and a
-      # failed migration means no deploy. The branch is not seeded: it
-      # inherits test's data, and a reused branch keeps its own.
+      # failed migration means no deploy. The branch inherits test's data,
+      # and a reused branch keeps its own.
       - name: Migrate the Neon branch
         run: pnpm db:migrate
         env:
           DATABASE_URL: ${{ steps.neon.outputs.direct_database_url }}
+
+      # Makes the preview tester's User if missing and gives that new User
+      # the demo Boards. A tester already there gets nothing, so a reused
+      # branch gets nothing twice and the tester's own edits stay. `--preview-tester` is the opt-in that lets
+      # this seed a Neon database; it seeds nothing else. Without the
+      # variable it only logs that it skipped seeding.
+      - name: Seed the demo Boards for the preview tester
+        run: pnpm db:seed --preview-tester
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.direct_database_url }}
+          PREVIEW_TESTER_EMAIL: ${{ vars.PREVIEW_TESTER_EMAIL }}
 
       - name: Deploy to kanban-staging (preview)
         id: deploy
