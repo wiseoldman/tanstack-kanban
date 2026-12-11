@@ -38,3 +38,11 @@ export const getSignInProviders = createServerFn({ method: "GET" }).handler(
 		return PROVIDER_IDS.filter((id) => providers[id]);
 	},
 );
+
+/**
+ * Whether the sign-in page offers "Sign in as preview tester": only on a
+ * preview deploy with PREVIEW_TESTER_EMAIL set (#158).
+ */
+export const getPreviewTesterOffered = createServerFn({
+	method: "GET",
+}).handler((): boolean => authSettings().previewTester !== null);

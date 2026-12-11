@@ -17,6 +17,7 @@ import { Route as BoardsBoardIdRouteImport } from './routes/boards.$boardId'
 import { Route as TemplatesTemplateIdRouteImport } from './routes/templates.$templateId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDevOutboxRouteImport } from './routes/api/dev/outbox'
+import { Route as ApiPreviewTesterSignInRouteImport } from './routes/api/preview/tester-sign-in'
 import { Route as TemplatesBuiltinTemplateIdRouteImport } from './routes/templates.builtin.$templateId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +60,11 @@ const ApiDevOutboxRoute = ApiDevOutboxRouteImport.update({
   path: '/api/dev/outbox',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPreviewTesterSignInRoute = ApiPreviewTesterSignInRouteImport.update({
+  id: '/api/preview/tester-sign-in',
+  path: '/api/preview/tester-sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TemplatesBuiltinTemplateIdRoute =
   TemplatesBuiltinTemplateIdRouteImport.update({
     id: '/builtin/$templateId',
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/api/preview/tester-sign-in': typeof ApiPreviewTesterSignInRoute
   '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRoutesByTo {
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/api/preview/tester-sign-in': typeof ApiPreviewTesterSignInRoute
   '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRoutesById {
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/dev/outbox': typeof ApiDevOutboxRoute
+  '/api/preview/tester-sign-in': typeof ApiPreviewTesterSignInRoute
   '/templates/builtin/$templateId': typeof TemplatesBuiltinTemplateIdRoute
 }
 export interface FileRouteTypes {
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/api/preview/tester-sign-in'
     | '/templates/builtin/$templateId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/api/preview/tester-sign-in'
     | '/templates/builtin/$templateId'
   id:
     | '__root__'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/templates/$templateId'
     | '/api/auth/$'
     | '/api/dev/outbox'
+    | '/api/preview/tester-sign-in'
     | '/templates/builtin/$templateId'
   fileRoutesById: FileRoutesById
 }
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDevOutboxRoute: typeof ApiDevOutboxRoute
+  ApiPreviewTesterSignInRoute: typeof ApiPreviewTesterSignInRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -204,6 +217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDevOutboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/preview/tester-sign-in': {
+      id: '/api/preview/tester-sign-in'
+      path: '/api/preview/tester-sign-in'
+      fullPath: '/api/preview/tester-sign-in'
+      preLoaderRoute: typeof ApiPreviewTesterSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/templates/builtin/$templateId': {
       id: '/templates/builtin/$templateId'
       path: '/builtin/$templateId'
@@ -236,6 +256,7 @@ const rootRouteChildren: RootRouteChildren = {
   BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDevOutboxRoute: ApiDevOutboxRoute,
+  ApiPreviewTesterSignInRoute: ApiPreviewTesterSignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

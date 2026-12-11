@@ -8,8 +8,10 @@ function renderPage({
 	providers = [],
 	error,
 	provider,
+	previewTester = false,
 	signInWith = vi.fn(async () => ({})),
 }: {
+	previewTester?: boolean;
 	providers?: ProviderId[];
 	error?: string;
 	provider?: ProviderId;
@@ -21,6 +23,7 @@ function renderPage({
 			error={error}
 			provider={provider}
 			providers={providers}
+			previewTester={previewTester}
 			requestLink={vi.fn(async () => ({}))}
 			signInWith={signInWith}
 		/>,
@@ -107,5 +110,24 @@ describe("SignInPage providers", () => {
 		expect(screen.getByRole("alert")).toHaveTextContent(
 			"That sign-in link has expired or was already used.",
 		);
+	});
+});
+
+describe("SignInPage preview tester", () => {
+	const button = { name: "Sign in as preview tester" };
+
+	it("has no tester button unless the deploy offers it", () => {
+		renderPage();
+
+		expect(screen.queryByRole("button", button)).toBeNull();
+	});
+
+	it("posts to the tester endpoint with only the page to land on", () => {
+		renderPage({ previewTester: true });
+
+		const form = screen.getByRole("button", button).closest("form");
+		expect(form).toHaveAttribute("method", "post");
+		expect(form).toHaveAttribute("action", "/api/preview/tester-sign-in");
+		expect(form).toHaveFormValues({ redirect: "/boards/b1" });
 	});
 });
