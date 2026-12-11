@@ -27,10 +27,11 @@ test("a new User sees no Boards, creates some from New, newest first, and opens 
 	await createBoard(page, "Home renovation");
 	await createBoard(page, "Garden");
 
+	// A new Board has no Cards yet (#173).
 	await expect(boardLinks(page)).toHaveText([
-		"Garden",
-		"Home renovation",
-		"Garden",
+		"Garden 0 cards",
+		"Home renovation 0 cards",
+		"Garden 0 cards",
 	]);
 	await expect(page.getByText("No boards yet.")).toHaveCount(0);
 
@@ -40,6 +41,36 @@ test("a new User sees no Boards, creates some from New, newest first, and opens 
 		page.getByRole("heading", { level: 1, name: "Home renovation" }),
 	).toBeVisible();
 	await expect(page).toHaveTitle("Home renovation · TanStack Kanban");
+});
+
+test("each Board shows how many Cards are on it", async ({ page }) => {
+	await signIn(page);
+	await createBoard(page, "Empty");
+	await createBoard(page, "Garden");
+
+	await boardLinks(page).filter({ hasText: "Garden" }).click();
+	const addColumn = page.getByRole("dialog", { name: "Add column" });
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "Add column" }).click();
+	await addColumn.getByLabel("Name").fill("To do");
+	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(addColumn).toBeHidden();
+
+	const newCard = page.getByRole("dialog", { name: "New card" });
+	for (const title of ["Buy seeds", "Dig beds"]) {
+		await page.getByRole("button", { name: "Add card" }).click();
+		const titleBox = newCard.getByRole("textbox", { name: "Title" });
+		await titleBox.fill(title);
+		await titleBox.press("Enter");
+		await expect(newCard).toBeHidden();
+	}
+
+	// Straight from the server on a fresh load, not just after navigating.
+	await page.goto("/");
+	await expect(boardLinks(page)).toHaveText([
+		"Garden 2 cards",
+		"Empty 0 cards",
+	]);
 });
 
 test("another User's Board, and a missing one, show not found", async ({

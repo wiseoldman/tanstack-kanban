@@ -54,8 +54,8 @@ describe("BoardList", () => {
 		const router = await renderInRouter(
 			<BoardList
 				boards={[
-					{ id: "1", name: "Home renovation" },
-					{ id: "2", name: "Garden" },
+					{ id: "1", name: "Home renovation", cardCount: 12 },
+					{ id: "2", name: "Garden", cardCount: 0 },
 				]}
 				onCreate={noop}
 			/>,
@@ -63,8 +63,8 @@ describe("BoardList", () => {
 
 		const links = screen.getAllByRole("link");
 		expect(links.map((link) => link.textContent)).toEqual([
-			"Home renovation",
-			"Garden",
+			"Home renovation 12 cards",
+			"Garden 0 cards",
 		]);
 		expect(links.map((link) => link.getAttribute("href"))).toEqual([
 			"/boards/1",
@@ -72,8 +72,25 @@ describe("BoardList", () => {
 		]);
 		expect(screen.queryByText("No boards yet.")).not.toBeInTheDocument();
 
-		await userEvent.click(screen.getByRole("link", { name: "Garden" }));
+		await userEvent.click(screen.getByRole("link", { name: "Garden 0 cards" }));
 		expect(router.state.location.pathname).toBe("/boards/2");
+	});
+
+	it("shows each Board's Card count, with card or cards", async () => {
+		await renderInRouter(
+			<BoardList
+				boards={[
+					{ id: "1", name: "None", cardCount: 0 },
+					{ id: "2", name: "One", cardCount: 1 },
+					{ id: "3", name: "Two", cardCount: 2 },
+				]}
+				onCreate={noop}
+			/>,
+		);
+
+		expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+			["None 0 cards", "One 1 card", "Two 2 cards"],
+		);
 	});
 
 	it("creates a Board from the New dialog", async () => {
