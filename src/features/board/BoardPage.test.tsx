@@ -660,6 +660,58 @@ describe("BoardPage's Label filter", () => {
 	});
 });
 
+describe("BoardPage's Card counts", () => {
+	/** The count in a Column's header, as assistive technology reads it. */
+	const countIn = (column: string) =>
+		within(
+			screen.getByRole("listitem", { name: column, hidden: true }),
+		).getByText(/^\d+ cards?$/).textContent;
+	const tabCount = (column: string) =>
+		screen.getByRole("tab", { name: column, hidden: true });
+
+	it("shows each Column's number of Cards next to its name, 0 included", () => {
+		renderPage();
+
+		expect(countIn("To do")).toBe("2 cards");
+		expect(countIn("Doing")).toBe("0 cards");
+		expect(countIn("Done")).toBe("1 card");
+	});
+
+	it("describes each Column tab with its number of Cards", () => {
+		renderPage();
+
+		expect(tabCount("To do")).toHaveAccessibleDescription("2 cards");
+		expect(tabCount("Doing")).toHaveAccessibleDescription("0 cards");
+		expect(tabCount("Done")).toHaveAccessibleDescription("1 card");
+	});
+
+	it("counts all of a Column's Cards while a Label filter hides some", () => {
+		const labelled = cards.map((card) => ({
+			...card,
+			labelIds: card.id === "dig" ? ["weeds"] : [],
+		}));
+		renderPage(actions(), columns, { labelFilter: ["weeds"], cards: labelled });
+
+		expect(cardTitles("To do")).toEqual(["Dig bedsWeeds"]);
+		expect(countIn("To do")).toBe("2 cards");
+		expect(countIn("Done")).toBe("1 card");
+		expect(tabCount("Done")).toHaveAccessibleDescription("1 card");
+	});
+
+	it("updates the counts at once when a Card moves to another Column", async () => {
+		const given = actions({
+			moveCard: vi.fn(() => new Promise<void>(() => {})),
+		});
+		const { user } = renderPage(given, columns, { openCardId: "dig" });
+
+		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
+
+		expect(countIn("To do")).toBe("1 card");
+		expect(countIn("Done")).toBe("2 cards");
+	});
+});
+
 // The tabs are for phones; wider screens hide them with CSS, which jsdom
 // doesn't apply, so they are always there in these tests.
 describe("BoardPage's Column tabs", () => {
@@ -669,11 +721,11 @@ describe("BoardPage's Column tabs", () => {
 		const tabs = within(
 			screen.getByRole("tablist", { name: "Jump to column" }),
 		).getAllByRole("tab");
-		expect(tabs.map((tab) => tab.textContent)).toEqual([
-			"To do",
-			"Doing",
-			"Done",
-		]);
+		expect(tabs).toEqual(
+			["To do", "Doing", "Done"].map((name) =>
+				screen.getByRole("tab", { name }),
+			),
+		);
 		expect(tabs[0]).toHaveAttribute("aria-selected", "true");
 	});
 
@@ -703,10 +755,10 @@ describe("BoardPage's Column tabs", () => {
 		const scrollTo = layOutColumns();
 
 		scrollTo(320);
-		expect(selectedTab()).toBe("Doing");
+		expect(selectedTab()).toHaveAccessibleName("Doing");
 
 		scrollTo(500);
-		expect(selectedTab()).toBe("Done");
+		expect(selectedTab()).toHaveAccessibleName("Done");
 	});
 
 	it("keeps a picked tab selected while the list scrolls past other Columns to it", async () => {
@@ -716,13 +768,13 @@ describe("BoardPage's Column tabs", () => {
 
 		await user.click(screen.getByRole("tab", { name: "Done" }));
 		scrollTo(320);
-		expect(selectedTab()).toBe("Done");
+		expect(selectedTab()).toHaveAccessibleName("Done");
 		scrollTo(500);
-		expect(selectedTab()).toBe("Done");
+		expect(selectedTab()).toHaveAccessibleName("Done");
 
 		// Once there, the tabs follow the User's swipes again.
 		scrollTo(320);
-		expect(selectedTab()).toBe("Doing");
+		expect(selectedTab()).toHaveAccessibleName("Doing");
 	});
 
 	it("follows the User's swipe again when they take over before a picked Column is reached", async () => {
@@ -734,15 +786,15 @@ describe("BoardPage's Column tabs", () => {
 		fireEvent.touchStart(screen.getByRole("list", { name: "Columns" }));
 		scrollTo(320);
 
-		expect(selectedTab()).toBe("Doing");
+		expect(selectedTab()).toHaveAccessibleName("Doing");
 	});
 });
 
-/** The name of the selected Column tab. */
+/** The selected Column tab. */
 const selectedTab = () =>
 	screen
 		.getAllByRole("tab")
-		.find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+		.find((tab) => tab.getAttribute("aria-selected") === "true");
 
 /**
  * jsdom has no scrollIntoView: stand one in for the test, noting the names

@@ -1,23 +1,71 @@
 import { useEffect, useRef } from "react";
 
 import { Tabs, TabsList, TabsTrigger } from "#/components/ui/tabs";
+import { cn } from "#/lib/utils";
 
 import type { Column } from "./schema";
 
 type ColumnView = Pick<Column, "id" | "name">;
 
+/** A number of Cards as it is read out: "1 card", "3 cards". */
+export function cardCountText(count: number): string {
+	return `${count} ${count === 1 ? "card" : "cards"}`;
+}
+
+/**
+ * A Column's number of Cards, shown small after its name. Only the number
+ * shows; assistive technology reads it as "3 cards", from `cardCountText`.
+ * With `describes`, that text is a hidden element with this id, for the
+ * element around the count to point at with `aria-describedby`; without
+ * it, the text sits in the count itself, read out in place.
+ */
+export function CardCount({
+	count,
+	describes,
+	className,
+}: {
+	count: number;
+	describes?: string;
+	className?: string;
+}) {
+	return (
+		<span
+			className={cn(
+				// relative: the sr-only text is placed absolutely, and in a Column
+				// scrolled out of sight it would otherwise widen the page.
+				"relative shrink-0 rounded-full bg-muted px-1.5 font-medium text-muted-foreground text-xs tabular-nums",
+				className,
+			)}
+		>
+			<span aria-hidden="true">{count}</span>
+			{describes === undefined ? (
+				<span className="sr-only">{cardCountText(count)}</span>
+			) : (
+				<span id={describes} hidden>
+					{cardCountText(count)}
+				</span>
+			)}
+		</span>
+	);
+}
+
 /**
  * A row of Column tabs, shown below tablet width only: picking one calls
  * `onSelect`, and the `selected` Column's tab shows as selected. Each tab
- * points (`aria-controls`) at its Column's element, `panelId(columnId)`.
+ * points (`aria-controls`) at its Column's element, `panelId(columnId)`,
+ * and shows the Column's number of Cards from `cardCounts` after its name.
+ * The tab's name stays the Column's name; the count is its description.
  */
 export function ColumnTabs({
 	columns,
+	cardCounts,
 	selected,
 	onSelect,
 	panelId,
 }: {
 	columns: ReadonlyArray<ColumnView>;
+	/** Each Column's number of Cards, by its id; a Column missing has 0. */
+	cardCounts: ReadonlyMap<string, number>;
 	selected: string | undefined;
 	onSelect: (columnId: string) => void;
 	panelId: (columnId: string) => string;
@@ -59,11 +107,16 @@ export function ColumnTabs({
 						key={column.id}
 						value={column.id}
 						aria-controls={panelId(column.id)}
+						aria-describedby={`${panelId(column.id)}-count`}
 						// The tab's ::after is the underline of the `line` style, unused
 						// here; it hangs below the tab and made the row 1px too tall.
 						className="flex-none after:hidden"
 					>
 						{column.name}
+						<CardCount
+							count={cardCounts.get(column.id) ?? 0}
+							describes={`${panelId(column.id)}-count`}
+						/>
 					</TabsTrigger>
 				))}
 			</TabsList>
