@@ -258,3 +258,72 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 		"Buy seedsUrgent",
 	]);
 });
+
+/**
+ * Throws unless `chip` is cut short with "…" inside `dialog`, and nothing
+ * makes the page scroll sideways.
+ */
+async function expectChipShortenedInside(
+	page: Page,
+	dialog: Locator,
+	chip: Locator,
+) {
+	await expect(chip).toBeVisible();
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("no viewport");
+	const box = await dialog.boundingBox();
+	const chipBox = await chip.boundingBox();
+	if (!box || !chipBox) throw new Error("dialog or chip has no box");
+	expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+	expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(box.x + box.width);
+	// The chip's text is wider than the chip: `truncate` shows the "…".
+	expect(
+		await chip.evaluate((el) => el.scrollWidth > el.clientWidth),
+	).toBeTruthy();
+	// Neither the page nor the dialog scrolls sideways.
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBeTruthy();
+	expect(
+		await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+	).toBeTruthy();
+}
+
+test("shortens a long Label name with … in the Card dialogs on a phone", async ({
+	page,
+}, testInfo) => {
+	test.skip(testInfo.project.name !== "phone", "a phone-width layout check");
+	await page.setViewportSize({ width: 390, height: 844 });
+	// The longest name allowed: 40 wide letters.
+	const long = "M".repeat(40);
+	await openNewBoard(page, ["Dig beds"]);
+	const sheet = await openLabelsPanel(page);
+	await addLabel(sheet, long);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	// The Card dialog.
+	await card(page, "Dig beds").click();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	const picker = await openPicker(page, dialog);
+	await picker.getByRole("checkbox", { name: long }).click();
+	await expect(picker.getByRole("checkbox", { name: long })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(picker).toBeHidden();
+	await expectChipShortenedInside(page, dialog, dialog.getByText(long));
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+
+	// The New card dialog, after picking the same Label.
+	const panel = page.getByRole("listitem", { name: "To do", exact: true });
+	const newCard = page.getByRole("dialog", { name: "New card" });
+	await clickUntil(panel.getByRole("button", { name: "Add card" }), newCard);
+	const newPicker = await openPicker(page, newCard);
+	await newPicker.getByRole("checkbox", { name: long }).click();
+	await expect(newPicker.getByRole("checkbox", { name: long })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(newPicker).toBeHidden();
+	await expectChipShortenedInside(page, newCard, newCard.getByText(long));
+});

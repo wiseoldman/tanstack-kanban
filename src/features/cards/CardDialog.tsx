@@ -126,7 +126,7 @@ export function CardDialog({
 					className="min-h-32"
 				/>
 				{labelActions && (
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="flex min-w-0 flex-wrap items-center gap-2">
 						<LabelPicker
 							labels={labels}
 							carried={labelIds}
