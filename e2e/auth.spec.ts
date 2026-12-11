@@ -88,3 +88,20 @@ test("the outbox only knows links it sent", async ({ request }) => {
 	);
 	expect(response.status()).toBe(404);
 });
+
+// e2e has no VERCEL_ENV, like every deploy but a preview (#158).
+test("outside a preview there is no preview tester sign-in", async ({
+	page,
+}) => {
+	await page.goto("/sign-in");
+	await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Sign in as preview tester" }),
+	).toHaveCount(0);
+
+	const response = await page.request.post("/api/preview/tester-sign-in", {
+		form: { redirect: "/" },
+		maxRedirects: 0,
+	});
+	expect(response.status()).toBe(404);
+});

@@ -6,6 +6,7 @@ import { tanstackStartCookies } from "better-auth/tanstack-start";
 import type { Db } from "#/db";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
+import { keepPreviewTesterLink } from "./preview-tester";
 import * as schema from "./schema";
 import type { MagicLinkSender } from "./sender";
 import type { BaseURLSettings, ProviderSettings } from "./settings";
@@ -72,7 +73,12 @@ export function createAuth({
 		plugins: [
 			magicLink({
 				expiresIn: MAGIC_LINK_TTL_SECONDS,
-				sendMagicLink: ({ email, url }) => sender.send({ email, url }),
+				sendMagicLink: async ({ email, url }) => {
+					// The preview tester's one-click sign-in takes its link back
+					// instead of emailing it (#158).
+					if (keepPreviewTesterLink(email, url)) return;
+					await sender.send({ email, url });
+				},
 			}),
 			// Must stay last: it copies Better Auth's cookies onto TanStack
 			// Start's response when auth.api is called from server code.

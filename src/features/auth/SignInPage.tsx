@@ -7,6 +7,9 @@ import { Label } from "#/components/ui/label";
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 import type { ProviderId } from "./providers";
 
+/** `src/routes/api/preview/tester-sign-in.ts`, see preview-tester.ts. */
+const PREVIEW_TESTER_ENDPOINT = "/api/preview/tester-sign-in";
+
 const SEND_FAILED = "Couldn't send the link. Try again.";
 
 const PROVIDER_NAMES: Record<ProviderId, string> = {
@@ -36,12 +39,14 @@ export type SignInWith = (request: {
  * "check your email". `redirect` is where sign-in leads back to; `error` is
  * Better Auth's code when it failed (`INVALID_TOKEN` for an expired or used
  * link), and `provider` says which provider it came back from, if any.
+ * `previewTester` adds a one-click tester sign-in, on preview deploys only.
  */
 export function SignInPage({
 	redirect,
 	error,
 	provider,
 	providers,
+	previewTester = false,
 	requestLink,
 	signInWith,
 }: {
@@ -49,6 +54,7 @@ export function SignInPage({
 	error?: string;
 	provider?: ProviderId;
 	providers: ProviderId[];
+	previewTester?: boolean;
 	requestLink: RequestLink;
 	signInWith: SignInWith;
 }) {
@@ -140,6 +146,23 @@ export function SignInPage({
 								: "We'll email you a link to sign in. No password needed."}
 						</p>
 					)}
+					{previewTester && (
+						// A plain form post: the endpoint answers with a redirect to
+						// the tester's sign-in link, which the browser follows.
+						<form
+							method="post"
+							action={PREVIEW_TESTER_ENDPOINT}
+							className="mt-6 flex flex-col gap-3"
+						>
+							<input type="hidden" name="redirect" value={redirect} />
+							<Button type="submit" variant="secondary">
+								Sign in as preview tester
+							</Button>
+							<p className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+								or
+							</p>
+						</form>
+					)}
 					{hasProviders && (
 						<div className="mt-6 flex flex-col gap-3">
 							{providers.map((id) => (
@@ -158,7 +181,7 @@ export function SignInPage({
 						</div>
 					)}
 					<form
-						className={`${hasProviders ? "mt-3" : "mt-6"} flex flex-col gap-3`}
+						className={`${hasProviders || previewTester ? "mt-3" : "mt-6"} flex flex-col gap-3`}
 						onSubmit={onSubmit}
 					>
 						<Label htmlFor={emailId}>Email</Label>

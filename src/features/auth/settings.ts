@@ -29,6 +29,11 @@ export interface AuthSettings {
 	providers: ProviderSettings;
 	/** Whether the dev and test-only outbox endpoint may answer. */
 	outboxReadable: boolean;
+	/**
+	 * The email the one-click "Sign in as preview tester" button signs in as,
+	 * or null wherever that button and its endpoint must not exist.
+	 */
+	previewTesterEmail: string | null;
 }
 
 // Signs local sessions only: a Vercel deploy refuses to start without its own.
@@ -68,7 +73,19 @@ export function authSettings(env: Env = process.env): AuthSettings {
 		sender: resend ?? { kind: "outbox" },
 		outboxReadable: !hosted && !resend,
 		providers: providerSettings(env),
+		previewTesterEmail: previewTesterEmail(env),
 	};
+}
+
+/**
+ * Only a preview deploy with PREVIEW_TESTER_EMAIL set, which only
+ * kanban-staging's Preview target has. Previews sit behind Vercel deployment
+ * protection and use a Neon branch copied from test, never production, so a
+ * password-less tester User is acceptable there and nowhere else (#158).
+ */
+function previewTesterEmail(env: Env): string | null {
+	if (env.VERCEL_ENV !== "preview") return null;
+	return env.PREVIEW_TESTER_EMAIL?.trim().toLowerCase() || null;
 }
 
 /**

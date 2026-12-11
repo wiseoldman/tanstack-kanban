@@ -172,4 +172,46 @@ describe("authSettings", () => {
 			).toEqual({});
 		});
 	});
+
+	describe("preview tester", () => {
+		const hosted = {
+			VERCEL: "1",
+			BETTER_AUTH_SECRET: "s".repeat(32),
+			RESEND_API_KEY: "re_123",
+			RESEND_FROM: "login@example.com",
+		};
+		const tester = { PREVIEW_TESTER_EMAIL: "tester@example.com" };
+
+		it("is on for a preview deploy with PREVIEW_TESTER_EMAIL set", () => {
+			expect(
+				authSettings({ ...hosted, VERCEL_ENV: "preview", ...tester })
+					.previewTesterEmail,
+			).toBe("tester@example.com");
+		});
+
+		it("is off on staging and production, even with the variable set", () => {
+			expect(
+				authSettings({ ...hosted, VERCEL_ENV: "production", ...tester })
+					.previewTesterEmail,
+			).toBeNull();
+		});
+
+		it("is off locally and in e2e, which have no VERCEL_ENV", () => {
+			expect(authSettings(tester).previewTesterEmail).toBeNull();
+			expect(authSettings({}).previewTesterEmail).toBeNull();
+		});
+
+		it("is off on a preview without the variable", () => {
+			expect(
+				authSettings({ ...hosted, VERCEL_ENV: "preview" }).previewTesterEmail,
+			).toBeNull();
+			expect(
+				authSettings({
+					...hosted,
+					VERCEL_ENV: "preview",
+					PREVIEW_TESTER_EMAIL: "  ",
+				}).previewTesterEmail,
+			).toBeNull();
+		});
+	});
 });
