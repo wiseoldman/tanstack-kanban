@@ -232,6 +232,21 @@ describe("CardDialog's label picker", () => {
 		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
 	});
 
+	it("closes the Labels dialog on a click outside it, keeping the Card dialog open", async () => {
+		const { user } = renderWithLabels();
+
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		expect(screen.getByRole("dialog", { name: "Labels" })).toBeVisible();
+		// The top overlay is the Labels dialog's, over the Card dialog.
+		const overlays = document.querySelectorAll("[data-slot=dialog-overlay]");
+		await user.click(overlays[overlays.length - 1] as HTMLElement);
+
+		expect(
+			screen.queryByRole("dialog", { name: "Labels" }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+	});
+
 	it("offers to create a Label for a new name, but not for one the Board has", async () => {
 		const { labelActions, user } = renderWithLabels();
 

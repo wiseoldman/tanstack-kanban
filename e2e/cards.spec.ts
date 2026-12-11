@@ -109,6 +109,7 @@ test("creates a Card with a description and Labels in another Column, from the N
 	).toHaveAttribute("data-checked", "true");
 	await page.keyboard.press("Escape");
 	await expect(picker).toBeHidden();
+	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
 	await expect(dialog).toContainText("Weeds");
 	await expect(dialog).toContainText("Slugs");
 
