@@ -167,6 +167,58 @@ test.describe("on a phone", () => {
 		await expect(tab(page, "To do")).toHaveAttribute("aria-selected", "true");
 	});
 
+	test("the Column tabs scroll sideways only, without clipping a tab", async ({
+		page,
+	}) => {
+		await openNewBoard(page, [
+			"To do",
+			"Waiting on other people",
+			"Doing right now",
+			"Ready for review",
+			"Done",
+		]);
+		const tabs = page.getByRole("tablist", { name: "Jump to column" });
+		const sizes = () =>
+			tabs.evaluate((list) => ({
+				scrollHeight: list.scrollHeight,
+				clientHeight: list.clientHeight,
+				scrollWidth: list.scrollWidth,
+				clientWidth: list.clientWidth,
+				overflowY: getComputedStyle(list).overflowY,
+			}));
+		const before = await sizes();
+		// Enough tabs to scroll sideways, and nothing to scroll vertically.
+		expect(before.scrollWidth).toBeGreaterThan(before.clientWidth);
+		expect(before.scrollHeight).toBeLessThanOrEqual(before.clientHeight);
+		expect(before.overflowY).toBe("hidden");
+
+		// A vertical scroll does nothing.
+		await tabs.evaluate((list) => list.scrollBy({ top: 20 }));
+		expect(await tabs.evaluate((list) => list.scrollTop)).toBe(0);
+
+		// Every tab sits inside the row top to bottom, with room for the
+		// selected tab's 3px focus ring.
+		const ring = 3;
+		const row = await box(tabs);
+		for (const name of ["To do", "Done"]) {
+			const { y, height } = await box(tab(page, name));
+			expect(y - ring).toBeGreaterThanOrEqual(row.y);
+			expect(y + height + ring).toBeLessThanOrEqual(row.y + row.height);
+		}
+
+		// Picking the last tab still scrolls it into view sideways.
+		await tab(page, "Done").tap();
+		await expect(tab(page, "Done")).toHaveAttribute("aria-selected", "true");
+		await expect
+			.poll(async () => {
+				const { x, width } = await box(tab(page, "Done"));
+				const list = await box(tabs);
+				return x >= list.x && x + width <= list.x + list.width + 1;
+			})
+			.toBe(true);
+		expect(await tabs.evaluate((list) => list.scrollTop)).toBe(0);
+	});
+
 	test("press and hold drags a Card within its Column, and the order stays after a reload", async ({
 		page,
 	}) => {
