@@ -166,11 +166,16 @@ test("Add card sits at the bottom of a short Column, and right below the Cards o
 	// Empty: only the wrapper's padding and the border below Add card.
 	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
 
-	// Taller than the minimum height: Add card follows the last Card.
+	// Taller than the minimum height (min-h-32, 128px): Add card follows the
+	// last Card, with only the list's and the wrapper's padding between.
 	await addCards(page, "To do", ["Dig beds", "Sow peas", "Water", "Weed"]);
-	const lastCard = await cards(page, "To do").last().boundingBox();
-	const buttonBox = await addCard.boundingBox();
-	if (!lastCard || !buttonBox) throw new Error("not on screen");
+	const [panelBox, lastCard, buttonBox] = await Promise.all([
+		panel.boundingBox(),
+		cards(page, "To do").last().boundingBox(),
+		addCard.boundingBox(),
+	]);
+	if (!panelBox || !lastCard || !buttonBox) throw new Error("not on screen");
+	expect(panelBox.height).toBeGreaterThan(128);
 	expect(buttonBox.y - (lastCard.y + lastCard.height)).toBeLessThanOrEqual(16);
 	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
 });
