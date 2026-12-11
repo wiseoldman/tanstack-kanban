@@ -244,31 +244,32 @@ describe("seedPreviewTester", () => {
 		expect(await usersWith("tester@example.test")).toHaveLength(1);
 	});
 
-	it("gives the demo Boards to a tester User who signed in before", async () => {
+	it("gives nothing to a tester User who signed in before", async () => {
 		await addUser(db, "tester");
 
 		expect(await seedPreviewTester(db, "tester@example.test")).toEqual({
 			createdUser: false,
-			boards: 2,
+			boards: 0,
 		});
-		expect(await listBoards(db, "tester")).toHaveLength(2);
+		expect(await listBoards(db, "tester")).toEqual([]);
 	});
 
-	it("leaves the tester's edits alone: only a demo Board they never had comes back", async () => {
+	it("leaves the tester's edits alone: a deleted, renamed or emptied demo Board stays that way", async () => {
 		await seedPreviewTester(db, "tester@example.test");
 		const [tester] = await usersWith("tester@example.test");
-		const [kept, deleted] = await listBoards(db, tester?.id ?? "");
-		if (!kept || !deleted) throw new Error("No demo Boards");
+		const testerId = tester?.id ?? "";
+		const [emptied, deleted] = await listBoards(db, testerId);
+		if (!emptied || !deleted) throw new Error("No demo Boards");
 		await db.delete(board).where(eq(board.id, deleted.id));
-		await db.delete(boardColumn).where(eq(boardColumn.boardId, kept.id));
-		const before = await boardsOf(db, tester?.id ?? "");
+		await db.delete(boardColumn).where(eq(boardColumn.boardId, emptied.id));
+		const before = await boardsOf(db, testerId);
 
-		expect((await seedPreviewTester(db, "tester@example.test")).boards).toBe(1);
+		expect(await seedPreviewTester(db, "tester@example.test")).toEqual({
+			createdUser: false,
+			boards: 0,
+		});
 
-		const after = await boardsOf(db, tester?.id ?? "");
-		expect(after.find((b) => b.name === kept.name)).toEqual(
-			before.find((b) => b.name === kept.name),
-		);
+		expect(await boardsOf(db, testerId)).toEqual(before);
 	});
 
 	it("matches the email the way the tester sign-in does: trimmed, any case", async () => {

@@ -161,15 +161,15 @@ export async function giveDemoBoards(db: Db, ownerId: string): Promise<number> {
 export interface PreviewTesterSeed {
 	/** Whether it made the tester User, rather than finding one. */
 	createdUser: boolean;
-	/** Demo Boards it gave them. */
+	/** Demo Boards it gave them: none unless it made them. */
 	boards: number;
 }
 
 /**
- * Makes sure a User with the preview tester's email exists, then gives them
- * each demo Board they never had. A Board they renamed or deleted counts as
- * never had, like in `giveDemoBoards`; a demo Board they still have is left
- * as they edited it.
+ * Makes sure a User with the preview tester's email exists, and gives the
+ * demo Boards to a tester it has just made. A tester who was already there
+ * has had them (or signed in before any seed), so they get nothing: a demo
+ * Board they deleted, renamed or changed stays as they left it.
  *
  * The email is matched as the tester sign-in matches it (trimmed, lower
  * case), and the User is made as a magic link would make them (verified,
@@ -183,7 +183,7 @@ export async function seedPreviewTester(
 	const email = rawEmail.trim().toLowerCase();
 	if (!email.includes("@"))
 		throw new Error("The preview tester's email has no @");
-	const inserted = await db
+	const [created] = await db
 		.insert(user)
 		.values({
 			id: randomUUID(),
@@ -193,15 +193,8 @@ export async function seedPreviewTester(
 		})
 		.onConflictDoNothing({ target: user.email })
 		.returning({ id: user.id });
-	const [tester] = await db
-		.select({ id: user.id })
-		.from(user)
-		.where(eq(user.email, email));
-	if (!tester) throw new Error("No preview tester User after inserting one");
-	return {
-		createdUser: inserted.length > 0,
-		boards: await giveDemoBoards(db, tester.id),
-	};
+	if (!created) return { createdUser: false, boards: 0 };
+	return { createdUser: true, boards: await giveDemoBoards(db, created.id) };
 }
 
 /**

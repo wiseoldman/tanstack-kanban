@@ -72,7 +72,7 @@ export async function prepareDb(
 		}
 		if (options.seed && connection.hosted() && !options.allowHostedSeed) {
 			throw new Error(
-				"Refusing to seed a hosted database (DATABASE_URL is set). Only the test reset may, with `pnpm db:seed --allow-hosted`, and a preview, with `pnpm db:seed --preview-tester <email>`.",
+				"Refusing to seed a hosted database (DATABASE_URL is set). Only the test reset may, with `pnpm db:seed --allow-hosted`, and a preview, with `pnpm db:seed --preview-tester`.",
 			);
 		}
 		const target = await connection.migrate();
