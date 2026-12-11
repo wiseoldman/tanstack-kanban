@@ -33,7 +33,7 @@ export function CardCount({
 			className={cn(
 				// relative: the sr-only text is placed absolutely, and in a Column
 				// scrolled out of sight it would otherwise widen the page.
-				"relative shrink-0 rounded-full bg-muted px-1.5 font-medium text-muted-foreground text-xs tabular-nums",
+				"relative shrink-0 rounded-full bg-muted px-1 font-medium text-muted-foreground text-xs tabular-nums",
 				className,
 			)}
 		>
@@ -115,11 +115,14 @@ export function ColumnTabs({
 							// here; it hangs below the tab and made the row 1px too tall.
 							className="flex-none after:hidden"
 						>
-							{column.name}
-							<CardCount
-								count={cardCounts.get(column.id) ?? 0}
-								describes={countId}
-							/>
+							{/* On one baseline, so the smaller number doesn't look raised. */}
+							<span className="flex items-baseline gap-0.5">
+								{column.name}
+								<CardCount
+									count={cardCounts.get(column.id) ?? 0}
+									describes={countId}
+								/>
+							</span>
 						</TabsTrigger>
 					);
 				})}

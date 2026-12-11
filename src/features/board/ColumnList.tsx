@@ -395,18 +395,21 @@ function ColumnPanel({
 				>
 					<GripVerticalIcon aria-hidden="true" className="size-4" />
 				</button>
-				{/* The heading grows only while it holds the rename box, so the
-				    count sits right after the name. */}
-				<h2 className="min-w-0 font-semibold text-sm has-[input]:flex-1">
-					<InlineName
-						name={column.name}
-						label="Column name"
-						maxLength={COLUMN_NAME_MAX_LENGTH}
-						onRename={onRename}
-						className="w-full"
-					/>
-				</h2>
-				<CardCount count={cardCount} />
+				{/* The name and its count share a baseline, so the smaller
+				    number doesn't look raised. They grow only while the name
+				    holds the rename box, so the count sits right after it. */}
+				<div className="flex min-w-0 items-baseline has-[input]:flex-1">
+					<h2 className="min-w-0 font-semibold text-sm has-[input]:flex-1">
+						<InlineName
+							name={column.name}
+							label="Column name"
+							maxLength={COLUMN_NAME_MAX_LENGTH}
+							onRename={onRename}
+							className="w-full"
+						/>
+					</h2>
+					<CardCount count={cardCount} />
+				</div>
 				<ConfirmDelete
 					title={`Delete the column “${column.name}”?`}
 					description="The column and its cards are deleted for good."
