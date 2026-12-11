@@ -39,3 +39,42 @@ it("`pnpm db:seed` refuses a hosted database without --allow-hosted", () => {
 	expect(run.status).not.toBe(0);
 	expect(run.stderr).toContain("Refusing to seed a hosted database");
 }, 60_000);
+
+it("`pnpm db:seed --preview-tester` gives the tester in PREVIEW_TESTER_EMAIL the demo Boards, once", () => {
+	const pgliteDir = mkdtempSync(join(tmpdir(), "kanban-seed-"));
+	const run = () =>
+		execFileSync(process.execPath, ["scripts/db-seed.ts", "--preview-tester"], {
+			env: childEnv({
+				PGLITE_DIR: pgliteDir,
+				PREVIEW_TESTER_EMAIL: "tester@example.test",
+			}),
+			encoding: "utf8",
+		});
+
+	const first = run();
+	expect(first).toContain("Migrations applied to PGlite");
+	expect(first).toContain(
+		"Preview tester seeded: User created, 2 demo Boards given",
+	);
+	expect(first).not.toContain("tester@example.test");
+
+	expect(run()).toContain(
+		"Preview tester seeded: User already there, 0 demo Boards given",
+	);
+}, 60_000);
+
+it("`pnpm db:seed --preview-tester` without PREVIEW_TESTER_EMAIL migrates and says it skipped seeding", () => {
+	const pgliteDir = mkdtempSync(join(tmpdir(), "kanban-seed-"));
+
+	const out = execFileSync(
+		process.execPath,
+		["scripts/db-seed.ts", "--preview-tester"],
+		{
+			env: childEnv({ PGLITE_DIR: pgliteDir, PREVIEW_TESTER_EMAIL: "" }),
+			encoding: "utf8",
+		},
+	);
+
+	expect(out).toContain("Migrations applied to PGlite");
+	expect(out).toContain("PREVIEW_TESTER_EMAIL is not set: skipped seeding");
+}, 60_000);

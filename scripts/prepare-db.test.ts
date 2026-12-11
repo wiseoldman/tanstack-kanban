@@ -105,6 +105,48 @@ describe("prepareDb", () => {
 		expect(report.seeded).toBe(2);
 	});
 
+	it("seeds a hosted database for the preview tester: their demo Boards, and no seed User", async () => {
+		const connection = memoryConnection({ hosted: true });
+
+		const report = await prepareDb(
+			{ previewTester: "tester@example.test" },
+			connection,
+		);
+
+		expect(report).toEqual({
+			target: "PGlite (memory)",
+			previewTester: { createdUser: true, boards: 2 },
+		});
+		expect(await boardNames(connection.db)).toEqual([]);
+		expect(connection.closed).toBe(true);
+	});
+
+	it("adds nothing when the preview tester is seeded again", async () => {
+		const connection = memoryConnection({ hosted: true });
+		await prepareDb({ previewTester: "tester@example.test" }, connection);
+
+		const report = await prepareDb(
+			{ previewTester: "tester@example.test" },
+			connection,
+		);
+
+		expect(report.previewTester).toEqual({ createdUser: false, boards: 0 });
+	});
+
+	it("refuses the full seed and the preview tester's at once, before touching the database", async () => {
+		const connection = memoryConnection();
+
+		await expect(
+			prepareDb(
+				{ seed: true, previewTester: "tester@example.test" },
+				connection,
+			),
+		).rejects.toThrow(/not both/);
+
+		await expect(boardNames(connection.db)).rejects.toThrow();
+		expect(connection.closed).toBe(true);
+	});
+
 	it("migrates a hosted database without the opt-in", async () => {
 		const connection = memoryConnection({ hosted: true });
 

@@ -1,17 +1,23 @@
 // @vitest-environment node
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Db, openMemoryDb } from "../src/db.ts";
+import { createAuth, getSessionUser } from "../src/features/auth/auth.ts";
+import {
+	latestLinkFor,
+	type OutboxEntry,
+} from "../src/features/auth/outbox.ts";
 import { user } from "../src/features/auth/schema.ts";
+import { outboxSender } from "../src/features/auth/sender.ts";
 import { createBoard, listBoards } from "../src/features/board/queries.ts";
 import { board, boardColumn } from "../src/features/board/schema.ts";
 import { card } from "../src/features/cards/schema.ts";
 import { cardLabel, label } from "../src/features/labels/schema.ts";
 import { findBuiltinTemplate } from "../src/features/templates/builtin.ts";
 import { readContents } from "../src/features/templates/queries.ts";
-import { giveDemoBoards, SEED_USER, seed } from "./seed.ts";
+import { giveDemoBoards, SEED_USER, seed, seedPreviewTester } from "./seed.ts";
 
 /** The User's Boards, each with what it holds. */
 async function boardsOf(db: Db, ownerId: string) {
@@ -194,5 +200,109 @@ describe("giveDemoBoards", () => {
 
 		expect(await giveDemoBoards(db, "ada")).toBe(1);
 		expect(await listBoards(db, "ada")).toHaveLength(2);
+	});
+});
+
+describe("seedPreviewTester", () => {
+	let db: Db;
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+	});
+
+	/** The Users with this email. */
+	const usersWith = (email: string) =>
+		db.select().from(user).where(eq(user.email, email));
+
+	it("creates a verified tester User who owns the two demo Boards", async () => {
+		expect(await seedPreviewTester(db, "tester@example.test")).toEqual({
+			createdUser: true,
+			boards: 2,
+		});
+
+		const [tester] = await usersWith("tester@example.test");
+		expect(tester).toMatchObject({ name: "tester", emailVerified: true });
+		const boards = await boardsOf(db, tester?.id ?? "");
+		expect(boardFrom(boards, "basic")).toBeDefined();
+		expect(boardFrom(boards, "software-development")).toBeDefined();
+	});
+
+	it("adds nothing on a second run", async () => {
+		await seedPreviewTester(db, "tester@example.test");
+		const once = await rowCounts(db);
+
+		expect(await seedPreviewTester(db, "tester@example.test")).toEqual({
+			createdUser: false,
+			boards: 0,
+		});
+
+		expect(await rowCounts(db)).toEqual(once);
+		expect(await usersWith("tester@example.test")).toHaveLength(1);
+	});
+
+	it("gives the demo Boards to a tester User who signed in before", async () => {
+		await addUser(db, "tester");
+
+		expect(await seedPreviewTester(db, "tester@example.test")).toEqual({
+			createdUser: false,
+			boards: 2,
+		});
+		expect(await listBoards(db, "tester")).toHaveLength(2);
+	});
+
+	it("leaves the tester's edits alone: only a demo Board they never had comes back", async () => {
+		await seedPreviewTester(db, "tester@example.test");
+		const [tester] = await usersWith("tester@example.test");
+		const [kept, deleted] = await listBoards(db, tester?.id ?? "");
+		if (!kept || !deleted) throw new Error("No demo Boards");
+		await db.delete(board).where(eq(board.id, deleted.id));
+		await db.delete(boardColumn).where(eq(boardColumn.boardId, kept.id));
+		const before = await boardsOf(db, tester?.id ?? "");
+
+		expect((await seedPreviewTester(db, "tester@example.test")).boards).toBe(1);
+
+		const after = await boardsOf(db, tester?.id ?? "");
+		expect(after.find((b) => b.name === kept.name)).toEqual(
+			before.find((b) => b.name === kept.name),
+		);
+	});
+
+	it("matches the email the way the tester sign-in does: trimmed, any case", async () => {
+		await seedPreviewTester(db, "  Tester@Example.TEST ");
+
+		expect(await usersWith("tester@example.test")).toHaveLength(1);
+	});
+
+	it("creates the same User the tester's magic-link sign-in then signs in as", async () => {
+		const sent: OutboxEntry[] = [];
+		const auth = createAuth({
+			db,
+			secret: "test-secret-0123456789abcdefghijklmnop",
+			baseURL: "http://localhost:3000",
+			sender: outboxSender(sent),
+		});
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		await seedPreviewTester(db, "tester@example.test");
+		const [seeded] = await usersWith("tester@example.test");
+
+		await auth.api.signInMagicLink({
+			body: { email: "tester@example.test", callbackURL: "/" },
+			headers: new Headers(),
+		});
+		const link = latestLinkFor("tester@example.test", sent);
+		if (!link) throw new Error("No link sent");
+		const response = await auth.handler(new Request(link.url));
+		const cookie = response.headers
+			.getSetCookie()
+			.map((c) => c.split(";")[0])
+			.join("; ");
+
+		const signedIn = await getSessionUser(auth, new Headers({ cookie }));
+		expect(signedIn?.id).toBe(seeded?.id);
+		expect(await usersWith("tester@example.test")).toHaveLength(1);
 	});
 });
