@@ -6,7 +6,8 @@ import { waitForHydration } from "./helpers/hydration";
 // The Theme choice in the User menu (#156), the theme's grey borders and
 // round avatar (#159), the Modern Minimal palette (#166) and its blue-tinted
 // dark background (#169), the darker dark sidebar and readable destructive
-// Buttons (#186), at both viewports. Each test signs in as its own
+// Buttons (#186), readable primary Buttons and a quiet dark sidebar
+// highlight (#196), at both viewports. Each test signs in as its own
 // new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
@@ -88,8 +89,11 @@ const BORDER = {
 	light: "oklch(0.9276 0.0058 264.531)",
 	dark: "oklch(0.36 0.015 265)",
 } as const;
-/** `--primary` and `--ring`: Modern Minimal's blue in both schemes, as Chromium rounds it. */
-const BLUE = "oklch(0.6231 0.188 259.815)";
+/**
+ * `--primary` and `--ring` in both schemes, as Chromium rounds it: a darker
+ * blue than Modern Minimal's #3b82f6, so white text on it meets WCAG AA (#196).
+ */
+const BLUE = "oklch(0.5461 0.2152 262.881)";
 
 const borderTop = (element: Locator) =>
 	element.evaluate((el) => getComputedStyle(el).borderTopColor);
@@ -344,3 +348,43 @@ test("a destructive Button keeps its red text in light", async ({ page }) => {
 	await openNewBoard(page);
 	await expect.poll(async () => color(await openDeleteConfirm(page))).toBe(RED);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`a primary Button's white text is readable in ${scheme}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page);
+		const button = page.getByRole("button", { name: "New" });
+		await expect.poll(() => textContrast(button)).toBeGreaterThanOrEqual(4.5);
+	});
+}
+
+/**
+ * `--sidebar-accent`, the current page's highlight in the sidebar: a pale
+ * blue in light, a quiet blue-grey tint of the dark surfaces in dark (#196).
+ */
+const SIDEBAR_ACTIVE = {
+	light: "oklch(0.9514 0.025 236.824)",
+	dark: "oklch(0.27 0.035 265)",
+} as const;
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`the sidebar's current page is a readable tint in ${scheme}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page);
+		await showSidebar(page);
+		const current = page
+			.getByRole("navigation", { name: "Main" })
+			.getByRole("link", { name: "Boards" });
+		await expect(current).toHaveAttribute("aria-current", "page");
+		await expect
+			.poll(() =>
+				current.evaluate((el) => getComputedStyle(el).backgroundColor),
+			)
+			.toBe(SIDEBAR_ACTIVE[scheme]);
+		expect(await textContrast(current)).toBeGreaterThanOrEqual(4.5);
+	});
+}
