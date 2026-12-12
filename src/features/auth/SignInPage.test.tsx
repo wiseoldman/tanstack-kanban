@@ -131,3 +131,32 @@ describe("SignInPage preview tester", () => {
 		expect(form).toHaveFormValues({ redirect: "/boards/b1" });
 	});
 });
+
+describe("SignInPage app mark", () => {
+	const mark = () => document.querySelector('[data-slot="app-mark"]');
+
+	it("shows the mark with the product name above Sign in, hidden from assistive tech", () => {
+		renderPage();
+
+		expect(mark()).toBeInTheDocument();
+		expect(mark()).toHaveAttribute("aria-hidden", "true");
+		expect(mark()?.parentElement).toHaveTextContent("TanStack Kanban");
+		expect(
+			screen.getByRole("heading", { level: 1, name: "Sign in" }),
+		).toBeVisible();
+	});
+
+	it("keeps the mark above Check your email", async () => {
+		renderPage();
+
+		await userEvent.type(screen.getByLabelText("Email"), "ada@example.com");
+		await userEvent.click(
+			screen.getByRole("button", { name: "Email me a sign-in link" }),
+		);
+
+		expect(
+			await screen.findByRole("heading", { name: "Check your email" }),
+		).toBeVisible();
+		expect(mark()).toBeInTheDocument();
+	});
+});

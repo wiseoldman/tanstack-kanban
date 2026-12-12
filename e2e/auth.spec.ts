@@ -105,3 +105,22 @@ test("outside a preview there is no preview tester sign-in", async ({
 	});
 	expect(response.status()).toBe(404);
 });
+
+test("the app mark shows on sign-in, on Check your email and in the sidebar", async ({
+	page,
+	isMobile,
+}) => {
+	const mark = page.locator('[data-slot="app-mark"]');
+
+	await page.goto("/sign-in");
+	await expect(mark).toBeVisible();
+	const email = newEmail("mark");
+	await requestLink(page, email);
+	await expect(mark).toBeVisible();
+
+	await page.goto(await linkFor(page.request, email));
+	await waitForHydration(page);
+	if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+	const home = page.getByRole("link", { name: "TanStack Kanban", exact: true });
+	await expect(home.locator('[data-slot="app-mark"]')).toBeVisible();
+});
