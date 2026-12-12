@@ -382,14 +382,28 @@ function ColumnPanel({
 			id={id}
 			aria-label={column.name}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
-			className={cn(COLUMN_CLASSES, isDragging && "z-10 opacity-80 shadow-lg")}
+			className={cn(
+				COLUMN_CLASSES,
+				"group/column",
+				isDragging && "z-10 opacity-80 shadow-lg",
+			)}
 		>
 			<div className="flex items-center gap-1 p-2">
+				{/* Where the device can hover, the grip shows only while the
+				    pointer is over its Column or the handle has keyboard focus,
+				    so a Board at rest isn't a row of grips. At rest it has no
+				    width (and -mr-1 takes back the row's gap), so the name sits
+				    at the Column's left edge; on hover the grip grows in and the
+				    name slides right to make room. Touch devices can't hover,
+				    and press-and-hold starts here, so it always shows there. */}
 				<button
 					ref={setActivatorNodeRef}
 					type="button"
 					aria-label={`Move column ${column.name}`}
-					className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing"
+					className={cn(
+						"flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing",
+						"overflow-hidden motion-safe:transition-[width,margin,opacity] motion-safe:duration-200 motion-safe:ease-out [@media(hover:hover)]:not-group-hover/column:not-focus-visible:-mr-1 [@media(hover:hover)]:not-group-hover/column:not-focus-visible:w-0 [@media(hover:hover)]:not-group-hover/column:not-focus-visible:opacity-0",
+					)}
 					{...attributes}
 					{...listeners}
 				>
