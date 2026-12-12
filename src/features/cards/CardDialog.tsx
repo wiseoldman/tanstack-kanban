@@ -95,7 +95,15 @@ export function CardDialog({
 
 	return (
 		<Dialog open onOpenChange={(open) => open || close()}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent
+				className="sm:max-w-lg"
+				// Open on the Card itself, not in its title: Radix would focus the
+				// title and select it all, so one keypress replaced it (#194).
+				onOpenAutoFocus={(event) => {
+					event.preventDefault();
+					(event.target as HTMLElement).focus();
+				}}
+			>
 				<DialogHeader>
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>
 					<DialogDescription>In {column?.name ?? "a column"}</DialogDescription>
@@ -113,7 +121,9 @@ export function CardDialog({
 						autoComplete="off"
 						onChange={(event) => title.setDraft(event.target.value)}
 						onBlur={() => void title.commit()}
-						className="h-auto px-2 py-1 font-semibold text-lg md:text-lg"
+						// The Card's heading, editable in place: a border only on hover
+						// and focus, and the text lined up with the dialog's (#194).
+						className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
 					/>
 				</form>
 				<Textarea
@@ -135,7 +145,8 @@ export function CardDialog({
 						<LabelChips labels={labels} ids={labelIds} />
 					</div>
 				)}
-				<DialogFooter className="sm:justify-between">
+				{/* Phones stack Move to over Delete card, not reversed (#194). */}
+				<DialogFooter className="flex-col sm:justify-between">
 					<MoveTo
 						columnId={card.columnId}
 						columns={columns}
@@ -152,7 +163,7 @@ export function CardDialog({
 								)
 						}
 						trigger={
-							<Button variant="outline">
+							<Button variant="destructive">
 								<Trash2Icon aria-hidden="true" />
 								Delete card
 							</Button>
