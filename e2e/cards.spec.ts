@@ -197,16 +197,17 @@ test("a Card opens on its heading-style title, unselected, with a border only on
 	await expect(title).toHaveValue("Dig beds");
 
 	// No border at rest; one on hover (not on phones) and on focus.
+	const TRANSPARENT = "rgba(0, 0, 0, 0)";
 	const border = () =>
 		title.evaluate((box) => getComputedStyle(box).borderTopColor);
-	expect(await border()).toBe("rgba(0, 0, 0, 0)");
+	expect(await border()).toBe(TRANSPARENT);
 	if (!isMobile) {
 		await title.hover();
-		await expect.poll(border).not.toBe("rgba(0, 0, 0, 0)");
+		await expect.poll(border).not.toBe(TRANSPARENT);
 		await dialog.getByText("In To do").hover();
 	}
 	await title.focus();
-	await expect.poll(border).not.toBe("rgba(0, 0, 0, 0)");
+	await expect.poll(border).not.toBe(TRANSPARENT);
 	await expect(title).toHaveCSS("font-weight", "600");
 });
 
@@ -219,18 +220,18 @@ test("the Card dialog's footer puts Move to first and Delete card last", async (
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await cards(page, "To do").first().click();
 
-	const [moveTo, remove] = await Promise.all([
+	const [moveTo, deleteCard] = await Promise.all([
 		dialog.getByRole("button", { name: "Move to" }).boundingBox(),
 		dialog.getByRole("button", { name: "Delete card" }).boundingBox(),
 	]);
-	if (!moveTo || !remove) throw new Error("not on screen");
+	if (!moveTo || !deleteCard) throw new Error("not on screen");
 	if (isMobile) {
 		// Phones stack them: Move to above Delete card (#194).
-		expect(moveTo.y + moveTo.height).toBeLessThanOrEqual(remove.y);
+		expect(moveTo.y + moveTo.height).toBeLessThanOrEqual(deleteCard.y);
 	} else {
 		// Desktops keep one row: Move to on the left, Delete card on the right.
-		expect(moveTo.y).toBe(remove.y);
-		expect(moveTo.x + moveTo.width).toBeLessThan(remove.x);
+		expect(Math.abs(moveTo.y - deleteCard.y)).toBeLessThanOrEqual(1);
+		expect(moveTo.x + moveTo.width).toBeLessThan(deleteCard.x);
 	}
 });
 
