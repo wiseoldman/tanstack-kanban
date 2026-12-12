@@ -1,10 +1,11 @@
 import {
 	BookmarkPlusIcon,
+	CopyPlusIcon,
 	EllipsisIcon,
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
@@ -28,7 +29,10 @@ import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
 import type { LabelColor } from "#/features/labels/label-text";
-import { MakeTemplateDialog } from "#/features/templates/UseTemplateDialog";
+import {
+	MakeTemplateDialog,
+	UseTemplateMenuDialog,
+} from "#/features/templates/UseTemplateDialog";
 
 import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
@@ -96,6 +100,7 @@ export type BoardKind = "board" | "template";
 const WORDING = {
 	board: {
 		name: "Board name",
+		menu: "Board actions",
 		delete: "Delete board",
 		confirm: "Delete this board?",
 		deleted: (name: string) =>
@@ -104,6 +109,7 @@ const WORDING = {
 	},
 	template: {
 		name: "Template name",
+		menu: "Template actions",
 		delete: "Delete template",
 		confirm: "Delete this template?",
 		deleted: (name: string) =>
@@ -113,21 +119,20 @@ const WORDING = {
 } satisfies Record<BoardKind, unknown>;
 
 /** Which of the header's controlled dialogs is open, if any. */
-type MenuDialog = "labels" | "make-template" | "delete";
+type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
 
 /**
- * `/boards/<id>` and `/templates/<id>`. A Board's header is one row: its
- * name, which renames on click, the Label filter, Add column and an actions
- * menu ("⋯") with the Labels panel, Make template (given `onMakeTemplate`)
- * and Delete board. A Template's header has its name, `headerActions`
- * (Use template), Add column and Delete template, with Labels and the
- * filter on a second row. Below it the Columns side by side to rename,
- * delete and drag into order, each
- * with its Cards to add and drag. Clicking a Card asks `onOpenCard` to open
- * it; the open Card (`openCardId`) shows in the Card dialog, and an id that
- * isn't one of the Board's Cards is ignored. `labelFilter` holds the chosen
- * Labels' ids: only Cards carrying any of them show, and ids that aren't the
- * Board's Labels are ignored.
+ * `/boards/<id>` and `/templates/<id>`. The header is one row: the name,
+ * which renames on click, Add column and an actions menu ("⋯") with the
+ * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
+ * template on a Template (given `onUseTemplate`), and Delete. A Board's
+ * header also has the Label filter; a Template has none. Below it the
+ * Columns side by side to rename, delete and drag into order, each with its
+ * Cards to add and drag. Clicking a Card asks `onOpenCard` to open it; the
+ * open Card (`openCardId`) shows in the Card dialog, and an id that isn't
+ * one of the Board's Cards is ignored. On a Board, `labelFilter` holds the
+ * chosen Labels' ids: only Cards carrying any of them show, and ids that
+ * aren't the Board's Labels are ignored. A Template ignores it.
  */
 export function BoardPage({
 	kind = "board",
@@ -140,8 +145,8 @@ export function BoardPage({
 	onOpenCard,
 	labelFilter = [],
 	onLabelFilterChange = () => {},
-	headerActions,
 	onMakeTemplate,
+	onUseTemplate,
 }: {
 	kind?: BoardKind;
 	/** The Board, or the Template. */
@@ -157,19 +162,20 @@ export function BoardPage({
 	onOpenCard: (cardId: string | null) => void;
 	labelFilter?: ReadonlyArray<string>;
 	onLabelFilterChange?: (labelIds: string[]) => void;
-	headerActions?: ReactNode;
 	/** Makes a Template from the Board, with this name; offered when given. */
 	onMakeTemplate?: (name: string) => Promise<void>;
+	/** Makes a Board from the Template, with this name; offered when given. */
+	onUseTemplate?: (name: string) => Promise<void>;
 }) {
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
-	/** The menu button on a Board, the Labels button on a Template. */
+	/** The actions menu button. */
 	const returnFocusTo = useRef<HTMLButtonElement>(null);
 
 	/**
 	 * Opens and closes one of the header's dialogs. A menu item that opened
 	 * one is gone by the time it closes, so focus goes back to the menu
-	 * button (on a Template, to the Labels button).
+	 * button.
 	 */
 	function menuDialogProps(which: MenuDialog) {
 		return {
@@ -190,7 +196,7 @@ export function BoardPage({
 	const openCard = cardOrder.cards.find((card) => card.id === openCardId);
 	/** The Column whose Add card opened the New card dialog, while it is open. */
 	const [addingTo, setAddingTo] = useState<string | null>(null);
-	const filter = activeFilter(labelFilter, labels);
+	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
 	const shownCards = filterCards(cardOrder.cards, filter);
 
 	function moveCard(cardId: string, columnId: string, toIndex: number) {
@@ -239,14 +245,6 @@ export function BoardPage({
 			/>
 		</h1>
 	);
-	const filterButton = (
-		<LabelFilter
-			labels={labels}
-			chosen={filter}
-			onChange={onLabelFilterChange}
-			inline={kind === "board"}
-		/>
-	);
 	const labelsPanel = (
 		<LabelsPanel
 			{...menuDialogProps("labels")}
@@ -263,104 +261,90 @@ export function BoardPage({
 
 	return (
 		<div className="flex min-h-0 w-full flex-1 flex-col">
-			{kind === "board" ? (
-				<header className="flex items-center gap-2 px-4 py-6 md:gap-4 md:px-8 md:py-8">
-					{name}
-					<div className="flex shrink-0 items-center gap-2">
-						{filterButton}
-						<AddColumnDialog onAdd={actions.addColumn} />
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button
-									ref={returnFocusTo}
-									variant="ghost"
-									size="icon"
-									aria-label="Board actions"
-								>
-									<EllipsisIcon aria-hidden="true" />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent
-								align="end"
-								className="w-auto min-w-44"
-								onCloseAutoFocus={(event) => {
-									// A dialog it opened takes focus instead.
-									if (menuDialog) event.preventDefault();
-								}}
-							>
-								<DropdownMenuItem onSelect={() => setMenuDialog("labels")}>
-									<TagsIcon aria-hidden="true" />
-									Labels
-								</DropdownMenuItem>
-								{onMakeTemplate && (
-									<DropdownMenuItem
-										onSelect={() => setMenuDialog("make-template")}
-									>
-										<BookmarkPlusIcon aria-hidden="true" />
-										Make template
-									</DropdownMenuItem>
-								)}
-								<DropdownMenuSeparator />
-								<DropdownMenuItem
-									variant="destructive"
-									onSelect={() => setMenuDialog("delete")}
-								>
-									<Trash2Icon aria-hidden="true" />
-									{words.delete}
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					</div>
-					{onMakeTemplate && (
-						<MakeTemplateDialog
-							{...menuDialogProps("make-template")}
-							boardName={board.name}
-							onMake={onMakeTemplate}
+			<header className="flex items-center gap-2 px-4 py-6 md:gap-4 md:px-8 md:py-8">
+				{name}
+				<div className="flex shrink-0 items-center gap-2">
+					{kind === "board" && (
+						<LabelFilter
+							labels={labels}
+							chosen={filter}
+							onChange={onLabelFilterChange}
+							inline
 						/>
 					)}
-					<ConfirmDelete
-						{...menuDialogProps("delete")}
-						title={words.confirm}
-						description={words.deleted(board.name)}
-						onConfirm={deleteBoard}
-					/>
-					{labelsPanel}
-				</header>
-			) : (
-				<header className="flex flex-col gap-3 px-4 py-6 md:px-8 md:py-8">
-					<div className="flex items-center gap-4">
-						{name}
-						<div className="flex shrink-0 items-center gap-2">
-							{headerActions}
-							<AddColumnDialog onAdd={actions.addColumn} />
-							<ConfirmDelete
-								title={words.confirm}
-								description={words.deleted(board.name)}
-								onConfirm={deleteBoard}
-								trigger={
-									<Button variant="outline">
-										<Trash2Icon aria-hidden="true" />
-										{words.delete}
-									</Button>
-								}
-							/>
-						</div>
-					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<Button
-							ref={returnFocusTo}
-							variant="outline"
-							size="sm"
-							onClick={() => setMenuDialog("labels")}
+					<AddColumnDialog onAdd={actions.addColumn} />
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								ref={returnFocusTo}
+								variant="ghost"
+								size="icon"
+								aria-label={words.menu}
+							>
+								<EllipsisIcon aria-hidden="true" />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
+							align="end"
+							className="w-auto min-w-44"
+							onCloseAutoFocus={(event) => {
+								// A dialog it opened takes focus instead.
+								if (menuDialog) event.preventDefault();
+							}}
 						>
-							<TagsIcon aria-hidden="true" />
-							Labels
-						</Button>
-						{filterButton}
-					</div>
-					{labelsPanel}
-				</header>
-			)}
+							<DropdownMenuItem onSelect={() => setMenuDialog("labels")}>
+								<TagsIcon aria-hidden="true" />
+								Labels
+							</DropdownMenuItem>
+							{onMakeTemplate && (
+								<DropdownMenuItem
+									onSelect={() => setMenuDialog("make-template")}
+								>
+									<BookmarkPlusIcon aria-hidden="true" />
+									Make template
+								</DropdownMenuItem>
+							)}
+							{onUseTemplate && (
+								<DropdownMenuItem
+									onSelect={() => setMenuDialog("use-template")}
+								>
+									<CopyPlusIcon aria-hidden="true" />
+									Use template
+								</DropdownMenuItem>
+							)}
+							<DropdownMenuSeparator />
+							<DropdownMenuItem
+								variant="destructive"
+								onSelect={() => setMenuDialog("delete")}
+							>
+								<Trash2Icon aria-hidden="true" />
+								{words.delete}
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
+				{onMakeTemplate && (
+					<MakeTemplateDialog
+						{...menuDialogProps("make-template")}
+						boardName={board.name}
+						onMake={onMakeTemplate}
+					/>
+				)}
+				{onUseTemplate && (
+					<UseTemplateMenuDialog
+						{...menuDialogProps("use-template")}
+						templateName={board.name}
+						onUse={onUseTemplate}
+					/>
+				)}
+				<ConfirmDelete
+					{...menuDialogProps("delete")}
+					title={words.confirm}
+					description={words.deleted(board.name)}
+					onConfirm={deleteBoard}
+				/>
+				{labelsPanel}
+			</header>
 			{order.columns.length === 0 && (
 				<p className="px-4 pb-4 text-muted-foreground md:px-8">
 					No columns yet.

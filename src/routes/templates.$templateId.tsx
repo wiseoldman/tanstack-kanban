@@ -8,7 +8,6 @@ import {
 	getTemplate,
 	renameTemplateFn,
 } from "#/features/templates/templates.functions";
-import { UseTemplateDialog } from "#/features/templates/UseTemplateDialog";
 
 export const Route = createFileRoute("/templates/$templateId")({
 	validateSearch: validateBoardSearch,
@@ -33,7 +32,7 @@ export const Route = createFileRoute("/templates/$templateId")({
 	notFoundComponent: TemplateNotFound,
 });
 
-/** An own Template in the board view, with Use template in its header. */
+/** An own Template in the board view, with Use template in its actions menu. */
 function TemplateRoute() {
 	const { template, columns, cards, labels } = Route.useLoaderData();
 	const navigate = Route.useNavigate();
@@ -70,9 +69,7 @@ function TemplateRoute() {
 				await router.navigate({ to: "/templates" });
 				await router.invalidate();
 			}}
-			headerActions={
-				<UseTemplateDialog compact templateName={template.name} onUse={use} />
-			}
+			makeBoard={use}
 		/>
 	);
 }

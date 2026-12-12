@@ -1,44 +1,69 @@
 import { CopyPlusIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "#/components/ui/button";
-import { cn } from "#/lib/utils";
 
 import { NameDialog } from "./NameDialog";
 
-/**
- * A header button's text, which a phone hides to leave room for the name
- * beside it: the button keeps it as its accessible name.
- */
-const PHONE_HIDDEN = "sr-only sm:not-sr-only";
+const USE_TEMPLATE_DIALOG = {
+	description:
+		"A board with a copy of this template's columns, cards and labels.",
+	nameLabel: "Board name",
+	submitLabel: "Create board",
+	failed: "Couldn't create the board. Try again.",
+} as const;
 
 /**
  * The Use template button and its dialog: asks for the new Board's name and
  * hands it, trimmed, to `onUse`. Closes when that resolves; stays open with
- * an error if it rejects. `compact` shows only the icon on a phone, for a
- * header with other buttons.
+ * an error if it rejects.
  */
 export function UseTemplateDialog({
 	templateName,
 	onUse,
-	compact = false,
 }: {
 	templateName: string;
 	onUse: (name: string) => Promise<void>;
-	compact?: boolean;
 }) {
 	return (
 		<NameDialog
 			trigger={
 				<Button>
 					<CopyPlusIcon aria-hidden="true" />
-					<span className={cn(compact && PHONE_HIDDEN)}>Use template</span>
+					Use template
 				</Button>
 			}
 			title={`New board from ${templateName}`}
-			description="A board with a copy of this template's columns, cards and labels."
-			nameLabel="Board name"
-			submitLabel="Create board"
-			failed="Couldn't create the board. Try again."
+			{...USE_TEMPLATE_DIALOG}
+			onSubmit={onUse}
+		/>
+	);
+}
+
+/**
+ * The same dialog opened from an own Template's actions menu (`open`,
+ * `onOpenChange`), with no button of its own. `onCloseAutoFocus` sends
+ * focus back when it closes.
+ */
+export function UseTemplateMenuDialog({
+	templateName,
+	onUse,
+	open,
+	onOpenChange,
+	onCloseAutoFocus,
+}: {
+	templateName: string;
+	onUse: (name: string) => Promise<void>;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	return (
+		<NameDialog
+			open={open}
+			onOpenChange={onOpenChange}
+			onCloseAutoFocus={onCloseAutoFocus}
+			title={`New board from ${templateName}`}
+			{...USE_TEMPLATE_DIALOG}
 			onSubmit={onUse}
 		/>
 	);
