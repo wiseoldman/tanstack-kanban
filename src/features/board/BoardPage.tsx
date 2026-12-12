@@ -122,11 +122,13 @@ const WORDING = {
 type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
 
 /**
- * `/boards/<id>` and `/templates/<id>`. The header is one row: the name,
- * which renames on click, Add column and an actions menu ("⋯") with the
+ * `/boards/<id>` and `/templates/<id>`. The header is the name, which
+ * renames on click, then Add column and an actions menu ("⋯") with the
  * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
  * template on a Template (given `onUseTemplate`), and Delete. A Board's
- * header also has the Label filter; a Template has none. Below it the
+ * header also has the Label filter; a Template has none. From tablet width
+ * up it is one row; on a phone the name has a row of its own, where it wraps
+ * instead of being cut short, and the buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
  * Cards to add and drag. Clicking a Card asks `onOpenCard` to open it; the
  * open Card (`openCardId`) shows in the Card dialog, and an id that isn't
@@ -236,12 +238,15 @@ export function BoardPage({
 	}
 
 	const name = (
-		<h1 className="min-w-0 flex-1 font-bold text-2xl tracking-tight md:text-3xl">
+		<h1 className="min-w-0 font-bold text-2xl tracking-tight md:flex-1 md:text-3xl">
 			<InlineName
 				name={board.name}
 				label={words.name}
 				maxLength={BOARD_NAME_MAX_LENGTH}
 				onRename={actions.renameBoard}
+				// On a phone the name has its own row, so it wraps, in lines of
+				// even length, rather than ending in "…".
+				className="max-md:wrap-break-word max-md:text-balance max-md:whitespace-normal"
 			/>
 		</h1>
 	);
@@ -261,9 +266,9 @@ export function BoardPage({
 
 	return (
 		<div className="flex min-h-0 w-full flex-1 flex-col">
-			<header className="flex items-center gap-2 px-4 py-6 md:gap-4 md:px-8 md:py-8">
+			<header className="flex flex-col gap-3 px-4 py-6 md:flex-row md:items-center md:gap-4 md:px-8 md:py-8">
 				{name}
-				<div className="flex shrink-0 items-center gap-2">
+				<div className="flex items-center gap-2 md:shrink-0">
 					{kind === "board" && (
 						<LabelFilter
 							labels={labels}

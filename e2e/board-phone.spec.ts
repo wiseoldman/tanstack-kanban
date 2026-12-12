@@ -6,7 +6,9 @@ import { signIn } from "./helpers/auth";
 // snaps into place, with the next one peeking in; Column tabs jump to a
 // Column and show which is in view; press and hold drags a Card within its
 // Column. The tab row scrolls sideways only (#170). Tablets and desktops
-// keep their layout. Each test signs in as its own new User.
+// keep their layout. Below tablet width the header puts the Board's or
+// Template's name on its own row, above its buttons (#195). Each test signs
+// in as its own new User.
 
 /** Clicks `button` until `opened` shows: a click before hydration is lost. */
 async function clickUntil(button: Locator, opened: Locator) {
@@ -16,15 +18,27 @@ async function clickUntil(button: Locator, opened: Locator) {
 	}).toPass();
 }
 
-/** Signs in as a new User, creates a Board with these Columns and opens it. */
-async function openNewBoard(page: Page, columns: string[]) {
-	await signIn(page);
-	const dialog = page.getByRole("dialog", { name: "New board" });
+/**
+ * Signs in as a new User, creates a Board (or, with `template`, a Template)
+ * with these Columns and opens it.
+ */
+async function openNewBoard(
+	page: Page,
+	columns: string[],
+	{ name = "Garden", template = false } = {},
+) {
+	await signIn(page, { path: template ? "/templates" : "/" });
+	const dialog = page.getByRole("dialog", {
+		name: template ? "New template" : "New board",
+	});
 	await clickUntil(page.getByRole("button", { name: "New" }), dialog);
-	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
-	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
-	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+	// A new Template opens; a new Board shows in the list.
+	if (!template) {
+		await page.getByRole("main").getByRole("link", { name }).click();
+	}
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
 	const addColumn = page.getByRole("dialog", { name: "Add column" });
 	for (const name of columns) {
@@ -38,6 +52,9 @@ async function openNewBoard(page: Page, columns: string[]) {
 		await expect(column(page, name)).toBeAttached();
 	}
 }
+
+/** The board view's header, with the name and its buttons. */
+const header = (page: Page) => page.getByRole("main").locator("header");
 
 const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
 
@@ -226,6 +243,65 @@ test.describe("on a phone", () => {
 		expect((await scroll()).scrollTop).toBe(0);
 	});
 
+	for (const kind of ["Board", "Template"] as const) {
+		test(`a ${kind}'s name gets its own row, whole, with the buttons below it, and still renames`, async ({
+			page,
+		}) => {
+			// Pixel 7 is 412px wide; 390px is a common smaller phone.
+			await page.setViewportSize({ width: 390, height: 800 });
+			const name = "Mobile app launch checklist";
+			await openNewBoard(page, ["To do"], {
+				name,
+				template: kind === "Template",
+			});
+			const width = page.viewportSize()?.width ?? 0;
+
+			// The whole name shows: it wraps instead of ending in "…".
+			const nameButton = header(page).getByRole("button", { name });
+			const clipped = await nameButton.evaluate(
+				(button) => button.scrollWidth > button.clientWidth,
+			);
+			expect(clipped).toBe(false);
+			const nameBox = await box(nameButton);
+			expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(width);
+
+			// Every button sits below the name, on one row, inside the screen.
+			const buttons = [
+				...(kind === "Board" ? ["Filter by label"] : []),
+				"Add column",
+				`${kind} actions`,
+			];
+			const tops = new Set<number>();
+			for (const button of buttons) {
+				const {
+					x,
+					y,
+					width: w,
+				} = await box(
+					header(page).getByRole("button", { name: button, exact: true }),
+				);
+				expect(y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+				expect(x + w).toBeLessThanOrEqual(width);
+				tops.add(Math.round(y));
+			}
+			expect(tops.size).toBe(1);
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+			).toBeLessThanOrEqual(width);
+
+			// Clicking the name still renames it.
+			await nameButton.click();
+			const nameBoxInput = header(page).getByRole("textbox", {
+				name: `${kind} name`,
+			});
+			await nameBoxInput.fill("Launch");
+			await nameBoxInput.press("Enter");
+			await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+				"Launch",
+			);
+		});
+	}
+
 	test("press and hold drags a Card within its Column, and the order stays after a reload", async ({
 		page,
 	}) => {
@@ -248,6 +324,36 @@ test.describe("on a phone", () => {
 
 test.describe("on a desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+	for (const width of [1280, 800]) {
+		test(`at ${width}px wide, the header is one row: the name, then its buttons beside it`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height: 720 });
+			const name = "Mobile app launch checklist";
+			await openNewBoard(page, [], { name });
+
+			const nameBox = await box(header(page).getByRole("button", { name }));
+			const middle = nameBox.y + nameBox.height / 2;
+			for (const button of ["Filter by label", "Add column", "Board actions"]) {
+				const { x, y, height } = await box(
+					header(page).getByRole("button", { name: button, exact: true }),
+				);
+				expect(x).toBeGreaterThan(nameBox.x + nameBox.width);
+				expect(y).toBeLessThan(middle);
+				expect(y + height).toBeGreaterThan(middle);
+			}
+
+			// A rename still works by clicking the name.
+			await header(page).getByRole("button", { name }).click();
+			const input = header(page).getByRole("textbox", { name: "Board name" });
+			await input.fill("Launch");
+			await input.press("Enter");
+			await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+				"Launch",
+			);
+		});
+	}
 
 	for (const width of [1280, 800]) {
 		test(`at ${width}px wide, the Columns keep their size and don't snap, and there are no tabs`, async ({
