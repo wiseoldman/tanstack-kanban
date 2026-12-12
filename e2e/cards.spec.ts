@@ -428,3 +428,30 @@ function nextFrame(page: Page) {
 			),
 	);
 }
+
+// Card hover (#186): one clear grey step from the Card, not the strong blue
+// accent. `--card-hover` as Chromium computes it.
+const CARD_HOVER = {
+	light: "oklch(0.955 0.004 265)",
+	dark: "oklch(0.3 0.015 265)",
+} as const;
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`a hovered Card turns a clear grey, in ${scheme}`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(isMobile, "phones have no hover");
+		await page.emulateMedia({ colorScheme: scheme });
+		await openNewBoard(page, ["To do"]);
+		await addCards(page, "To do", ["Buy seeds"]);
+
+		const card = cards(page, "To do").first();
+		const background = () =>
+			card.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const resting = await background();
+		await card.hover();
+		await expect.poll(background).toBe(CARD_HOVER[scheme]);
+		expect(resting).not.toBe(CARD_HOVER[scheme]);
+	});
+}

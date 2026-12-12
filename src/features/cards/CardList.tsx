@@ -92,7 +92,7 @@ function CardItem({
 				type="button"
 				onClick={onOpen}
 				className={cn(
-					"w-full cursor-pointer touch-manipulation rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+					"w-full cursor-pointer touch-manipulation rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs hover:bg-card-hover focus-visible:outline-2 focus-visible:outline-ring",
 					"break-words",
 					isDragging && "opacity-40",
 				)}

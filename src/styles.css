@@ -34,6 +34,8 @@
 	--foreground: oklch(0.3211 0 0);
 	--card: oklch(1 0 0);
 	--card-foreground: oklch(0.3211 0 0);
+	/* A hovered Card (#186): one clear step from --card, grey, not blue. */
+	--card-hover: oklch(0.955 0.004 265);
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.3211 0 0);
 	--primary: oklch(0.6231 0.188 259.8145);
@@ -78,6 +80,7 @@
 		--foreground: oklch(0.9219 0 0);
 		--card: oklch(0.25 0.014 265);
 		--card-foreground: oklch(0.9219 0 0);
+		--card-hover: oklch(0.3 0.015 265);
 		--popover: oklch(0.25 0.014 265);
 		--popover-foreground: oklch(0.9219 0 0);
 		--primary: oklch(0.6231 0.188 259.8145);
@@ -97,7 +100,8 @@
 		--chart-3: oklch(0.5461 0.2152 262.8809);
 		--chart-4: oklch(0.4882 0.2172 264.3763);
 		--chart-5: oklch(0.4244 0.1809 265.6377);
-		--sidebar: oklch(0.18 0.012 265);
+		/* A touch darker and less blue than the page it frames (#186). */
+		--sidebar: oklch(0.17 0.008 265);
 		--sidebar-foreground: oklch(0.9219 0 0);
 		--sidebar-primary: oklch(0.6231 0.188 259.8145);
 		--sidebar-primary-foreground: oklch(1 0 0);
@@ -127,6 +131,7 @@
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-destructive: var(--destructive);
+	--color-card-hover: var(--card-hover);
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
