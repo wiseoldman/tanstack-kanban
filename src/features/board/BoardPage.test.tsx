@@ -530,49 +530,105 @@ describe("BoardPage Cards", () => {
 });
 
 describe("BoardPage for a Template", () => {
-	function renderTemplate(given = actions()) {
+	function renderTemplate(
+		given = actions(),
+		{ labelFilter }: { labelFilter?: string[] } = {},
+	) {
+		const onUseTemplate = vi.fn(async (_name: string) => {});
+		// Dig beds carries Weeds, Buy seeds carries Urgent.
+		const labelled = cards.map((card) => ({
+			...card,
+			labelIds:
+				card.id === "dig" ? ["weeds"] : card.id === "buy" ? ["urgent"] : [],
+		}));
 		render(
 			<BoardPage
 				kind="template"
 				board={{ name: "Sprint" }}
 				columns={columns}
-				cards={cards}
+				cards={labelled}
 				labels={labels}
 				actions={given}
-				headerActions={<button type="button">Use template</button>}
+				labelFilter={labelFilter}
+				onUseTemplate={onUseTemplate}
 				onOpenCard={() => {}}
 			/>,
 		);
-		return { actions: given, user: userEvent.setup() };
+		return { actions: given, onUseTemplate, user: userEvent.setup() };
 	}
 
-	it("keeps its header buttons, with no actions menu", () => {
+	it("has one header row: its name, Add column and the actions menu", () => {
 		renderTemplate();
 
 		expect(headerButtons()).toEqual([
 			"Sprint",
-			"Use template",
 			"Add column",
-			"Delete template",
-			"Labels",
-			"Filter by label",
+			"Template actions",
 		]);
-		expect(
-			screen.queryByRole("button", { name: /actions/ }),
-		).not.toBeInTheDocument();
 	});
 
-	it("opens the Template's Labels in a dialog from its Labels button, and focus goes back to it", async () => {
+	it("puts Labels, Use template and Delete template in the actions menu, with a separator before Delete", async () => {
 		const { user } = renderTemplate();
 
-		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(screen.getByRole("button", { name: "Template actions" }));
+		const menu = await screen.findByRole("menu", { name: "Template actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Use template", "Delete template"]);
+		const separator = within(menu).getByRole("separator");
+		expect(
+			separator.compareDocumentPosition(
+				within(menu).getByRole("menuitem", { name: "Delete template" }),
+			) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(
+			separator.compareDocumentPosition(
+				within(menu).getByRole("menuitem", { name: "Use template" }),
+			) & Node.DOCUMENT_POSITION_PRECEDING,
+		).toBeTruthy();
+	});
+
+	it("opens the Template's Labels in a dialog from the menu, and focus goes back to the menu button", async () => {
+		const { user } = renderTemplate();
+
+		await pickFromMenu(user, "Template actions", "Labels");
 		const dialog = await screen.findByRole("dialog", { name: "Labels" });
 		expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
 
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Labels" })).toHaveFocus(),
+			expect(
+				screen.getByRole("button", { name: "Template actions" }),
+			).toHaveFocus(),
 		);
+	});
+
+	it("makes a Board from the menu with the name asked for, and focus goes back to the menu button on Escape", async () => {
+		const { onUseTemplate, user } = renderTemplate();
+
+		await pickFromMenu(user, "Template actions", "Use template");
+		let dialog = await screen.findByRole("dialog", {
+			name: "New board from Sprint",
+		});
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Template actions" }),
+			).toHaveFocus(),
+		);
+
+		await pickFromMenu(user, "Template actions", "Use template");
+		dialog = await screen.findByRole("dialog", {
+			name: "New board from Sprint",
+		});
+		await user.type(within(dialog).getByLabelText("Board name"), " Week 1 ");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Create board" }),
+		);
+
+		expect(onUseTemplate).toHaveBeenCalledExactlyOnceWith("Week 1");
 	});
 
 	it("renames the Template when its name is clicked", async () => {
@@ -586,17 +642,36 @@ describe("BoardPage for a Template", () => {
 		expect(actions.renameBoard).toHaveBeenCalledExactlyOnceWith("Weekly");
 	});
 
-	it("deletes the Template only after confirming, saying Boards made from it stay", async () => {
+	it("deletes the Template from the menu only after confirming, saying Boards made from it stay", async () => {
 		const { actions, user } = renderTemplate();
 
-		await user.click(screen.getByRole("button", { name: "Delete template" }));
-		const dialog = screen.getByRole("alertdialog", {
+		await pickFromMenu(user, "Template actions", "Delete template");
+		const dialog = await screen.findByRole("alertdialog", {
 			name: "Delete this template?",
 		});
 		expect(dialog).toHaveTextContent("Boards made from it stay as they are");
-		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(actions.deleteBoard).not.toHaveBeenCalled();
 
+		await pickFromMenu(user, "Template actions", "Delete template");
+		await user.click(
+			within(
+				await screen.findByRole("alertdialog", {
+					name: "Delete this template?",
+				}),
+			).getByRole("button", { name: "Delete" }),
+		);
 		expect(actions.deleteBoard).toHaveBeenCalledOnce();
+	});
+
+	it("has no Label filter, and a chosen filter hides no Cards", () => {
+		renderTemplate(actions(), { labelFilter: ["urgent"] });
+
+		expect(
+			screen.queryByRole("button", { name: /Filter by label/ }),
+		).not.toBeInTheDocument();
+		expect(cardTitles("To do")).toHaveLength(2);
+		expect(cardTitles("Done")).toHaveLength(1);
 	});
 });
 

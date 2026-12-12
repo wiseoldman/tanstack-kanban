@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import {
 	addCardFn,
@@ -59,7 +59,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * the Board's or Template's own name and deletion; after a delete,
  * `afterDelete` leaves the page. The open Card and the Label filter live in
  * the URL: `onSearch` writes them there. `makeTemplate`, on a Board, puts
- * Make template in the header's actions menu.
+ * Make template in the header's actions menu; `useTemplate`, on a
+ * Template, puts Use template there.
  */
 export function BoardView({
 	kind,
@@ -73,8 +74,8 @@ export function BoardView({
 	rename,
 	remove,
 	afterDelete,
-	headerActions,
 	makeTemplate,
+	useTemplate,
 }: {
 	kind: BoardKind;
 	holder: Holder;
@@ -91,8 +92,8 @@ export function BoardView({
 	rename: (name: string) => Promise<unknown>;
 	remove: () => Promise<unknown>;
 	afterDelete: () => Promise<void>;
-	headerActions?: ReactNode;
 	makeTemplate?: (name: string) => Promise<void>;
+	useTemplate?: (name: string) => Promise<void>;
 }) {
 	const router = useRouter();
 
@@ -180,8 +181,8 @@ export function BoardView({
 			onOpenCard={openCard}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
-			headerActions={headerActions}
 			onMakeTemplate={makeTemplate}
+			onUseTemplate={useTemplate}
 		/>
 	);
 }

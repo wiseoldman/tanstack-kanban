@@ -18,14 +18,20 @@ async function clickUntil(button: Locator, opened: Locator) {
 	}).toPass();
 }
 
+/** The header's actions menu button ("⋯"), on a Board or a Template. */
+const menuButton = (page: Page) =>
+	page.getByRole("button", {
+		name: TEMPLATE_URL.test(page.url()) ? "Template actions" : "Board actions",
+	});
+
 /**
- * Picks `item` from the board header's actions menu ("⋯") and waits for
+ * Picks `item` from the header's actions menu ("⋯") and waits for
  * `opened`. Clicks the menu button until the menu shows: a click before
  * hydration is lost.
  */
 async function pickFromMenu(page: Page, item: string, opened: Locator) {
 	const menu = page.getByRole("menu");
-	await clickUntil(page.getByRole("button", { name: "Board actions" }), menu);
+	await clickUntil(menuButton(page), menu);
 	await menu.getByRole("menuitem", { name: item, exact: true }).click();
 	await expect(opened).toBeVisible();
 }
@@ -48,7 +54,7 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const ownTemplates = (page: Page) =>
 	page.getByRole("list", { name: "Your templates" });
 
-/** Fills in and submits a one-name dialog opened by `button`. */
+/** Fills in and submits a one-name dialog opened by a button or menu item. */
 async function nameIt(
 	page: Page,
 	opener: string | { menuItem: string },
@@ -96,15 +102,7 @@ async function addCard(page: Page, column: string, title: string) {
 
 async function addLabel(page: Page, name: string) {
 	const sheet = page.getByRole("dialog", { name: "Labels" });
-	// A Board has Labels in its actions menu; a Template, as a button.
-	if (TEMPLATE_URL.test(page.url())) {
-		await clickUntil(
-			page.getByRole("button", { name: "Labels", exact: true }),
-			sheet,
-		);
-	} else {
-		await pickFromMenu(page, "Labels", sheet);
-	}
+	await pickFromMenu(page, "Labels", sheet);
 	await sheet.getByRole("textbox", { name: "New label" }).fill(name);
 	await sheet.getByRole("button", { name: "Add", exact: true }).click();
 	await expect(
@@ -160,14 +158,41 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(page.getByRole("button", { name: "Make template" })).toHaveCount(
 		0,
 	);
-	await expect(page.getByRole("button", { name: /actions/ })).toHaveCount(0);
+	await expect(
+		page.getByRole("banner").getByRole("button", { name: "Use template" }),
+	).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "Delete template" }),
+	).toHaveCount(0);
+	await expect(menuButton(page)).toBeVisible();
 
 	await addColumn(page, "To do");
 	await addColumn(page, "Done");
 	await addCard(page, "To do", "Plan");
+	await addCard(page, "To do", "Ship");
+	// The new Label's id, from the reply to its save.
+	const created = page.waitForResponse(
+		(response) =>
+			response.url().includes("/_serverFn/") &&
+			response.request().method() === "POST",
+	);
 	await addLabel(page, "Bug");
+	const templateId = page.url().split("/").pop();
+	const bugId = (await (await created).text())
+		.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g)
+		?.find((id) => id !== templateId);
+	expect(bugId).toBeDefined();
 	await labelCard(page, "Plan", "Bug");
-	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug"]);
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
+
+	// A Template has no Label filter, and `?labels=` hides no Cards.
+	await expect(
+		page.getByRole("button", { name: /Filter by label/ }),
+	).toHaveCount(0);
+	await page.goto(`${page.url()}?labels=${bugId}`);
+	await expect(heading(page)).toHaveText("Sprint");
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
+	await page.goto(page.url().split("?")[0]);
 
 	if (!isMobile) {
 		// Columns drag like a Board's: Space, arrow, Space.
@@ -206,7 +231,7 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 
 	await nameIt(
 		page,
-		"Use template",
+		{ menuItem: "Use template" },
 		"New board from Weekly",
 		"Week 1",
 		"Create board",
@@ -214,7 +239,7 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(page).toHaveURL(BOARD_URL);
 	await expect(heading(page)).toHaveText("Week 1");
 	await expect(columnNames(page)).toHaveText(columns);
-	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug"]);
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
 });
 
 test("Make template copies a Board into a new Template that the New dialog offers", async ({
@@ -269,7 +294,7 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	await addColumn(page, "Only");
 	await nameIt(
 		page,
-		"Use template",
+		{ menuItem: "Use template" },
 		"New board from Temp",
 		"Kept",
 		"Create board",
@@ -283,17 +308,13 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	const confirm = page.getByRole("alertdialog", {
 		name: "Delete this template?",
 	});
-	await clickUntil(
-		page.getByRole("button", { name: "Delete template" }),
-		confirm,
-	);
+	await pickFromMenu(page, "Delete template", confirm);
 	await confirm.getByRole("button", { name: "Cancel" }).click();
+	await expect(confirm).toBeHidden();
+	await expect(menuButton(page)).toBeFocused();
 	await expect(heading(page)).toHaveText("Temp");
 
-	await clickUntil(
-		page.getByRole("button", { name: "Delete template" }),
-		confirm,
-	);
+	await pickFromMenu(page, "Delete template", confirm);
 	await confirm.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(page).toHaveURL("/templates");
 	await expect(page.getByText("None yet.", { exact: false })).toBeVisible();
@@ -331,11 +352,11 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
-	await fits("Sprint", ["Add column", "Use template", "Delete template"]);
+	await fits("Sprint", ["Add column", "Template actions"]);
 
 	await nameIt(
 		page,
-		"Use template",
+		{ menuItem: "Use template" },
 		"New board from Sprint",
 		"Board",
 		"Create board",
