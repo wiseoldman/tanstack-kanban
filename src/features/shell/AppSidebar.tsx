@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
+import { AppMark } from "#/components/AppMark";
 import { Button } from "#/components/ui/button";
 import {
 	Sidebar,
@@ -35,15 +36,16 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 
 	return (
 		<Sidebar variant="inset" collapsible="icon">
-			{/* Expanded, the wordmark and the collapse button share a row;
+			{/* Expanded, the mark, the wordmark and the collapse button share a row;
 			    collapsed, only the expand button is left. */}
 			<SidebarHeader className="flex-row items-center justify-between group-data-[collapsible=icon]:justify-center">
 				{!collapsed && (
 					<Link
 						to="/"
-						className="truncate rounded-md px-2 py-1 font-semibold text-lg"
+						className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 font-semibold"
 					>
-						TanStack Kanban
+						<AppMark className="size-5" />
+						<span className="truncate">TanStack Kanban</span>
 					</Link>
 				)}
 				<CollapseButton />
