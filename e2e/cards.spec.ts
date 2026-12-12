@@ -429,18 +429,15 @@ function nextFrame(page: Page) {
 	);
 }
 
-// A quiet hover (#186): a Card turns the same `muted` grey as a Board row on
-// the board list, not the strong blue accent. Tokens as Chromium computes them.
-const MUTED = {
-	light: "oklch(0.9846 0.0017 247.839)",
-	dark: "oklch(0.22 0.013 265)",
+// Card hover (#186): one clear grey step from the Card, not the strong blue
+// accent. `--card-hover` as Chromium computes it.
+const CARD_HOVER = {
+	light: "oklch(0.955 0.004 265)",
+	dark: "oklch(0.3 0.015 265)",
 } as const;
 
-const backgroundOf = (element: Locator) =>
-	element.evaluate((el) => getComputedStyle(el).backgroundColor);
-
 for (const scheme of ["light", "dark"] as const) {
-	test(`a hovered Card is muted like a hovered Board row, in ${scheme}`, async ({
+	test(`a hovered Card turns a clear grey, in ${scheme}`, async ({
 		page,
 		isMobile,
 	}) => {
@@ -450,15 +447,11 @@ for (const scheme of ["light", "dark"] as const) {
 		await addCards(page, "To do", ["Buy seeds"]);
 
 		const card = cards(page, "To do").first();
+		const background = () =>
+			card.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const resting = await background();
 		await card.hover();
-		await expect.poll(() => backgroundOf(card)).toBe(MUTED[scheme]);
-
-		await page
-			.getByRole("navigation", { name: "Main" })
-			.getByRole("link", { name: "Boards" })
-			.click();
-		const row = page.getByRole("main").getByRole("link", { name: /^Garden/ });
-		await row.hover();
-		await expect.poll(() => backgroundOf(row)).toBe(MUTED[scheme]);
+		await expect.poll(background).toBe(CARD_HOVER[scheme]);
+		expect(resting).not.toBe(CARD_HOVER[scheme]);
 	});
 }

@@ -6,7 +6,7 @@ import { waitForHydration } from "./helpers/hydration";
 // The Theme choice in the User menu (#156), the theme's grey borders and
 // round avatar (#159), the Modern Minimal palette (#166) and its blue-tinted
 // dark background (#169), the darker dark sidebar and readable destructive
-// text (#186), at both viewports. Each test signs in as its own
+// Buttons (#186), at both viewports. Each test signs in as its own
 // new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
@@ -206,9 +206,14 @@ for (const scheme of ["light", "dark"] as const) {
 	});
 }
 
-/** Text in the destructive colour: the red in light, white at 70% in dark. */
-const LIGHT_DESTRUCTIVE_TEXT = "oklch(0.6368 0.2078 25.3313)";
-const DARK_DESTRUCTIVE_TEXT = "oklch(1 0 0 / 0.7)";
+/** `--destructive`, the red, in both schemes. */
+const RED = "oklch(0.6368 0.2078 25.3313)";
+/**
+ * A destructive Button's text in dark: white at 70%, as the red on its red
+ * background fails WCAG AA. Other destructive text stays red. `text-white/70`
+ * mixes in oklab, so Chromium reports white in oklab, rounding and all.
+ */
+const DARK_DESTRUCTIVE_TEXT = "oklab(0.999994 0.0000455677 0.0000200868 / 0.7)";
 
 /**
  * The WCAG contrast ratio of an element's text against what is behind it:
@@ -278,17 +283,37 @@ async function openNewBoard(page: Page) {
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 }
 
-test("destructive text is white at 70% in dark, and readable", async ({
+/** Opens the Board's Delete confirmation, whose Delete is a destructive Button. */
+async function openDeleteConfirm(page: Page) {
+	await clickUntil(
+		page.getByRole("button", { name: "Board actions" }),
+		page.getByRole("menu"),
+	);
+	await page.getByRole("menuitem", { name: "Delete board" }).click();
+	return page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Delete", exact: true });
+}
+
+test("a destructive Button's text is white at 70% in dark, and readable", async ({
 	page,
 }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await signIn(page);
 	await openNewBoard(page);
 
-	async function expectReadable(element: Locator) {
-		await expect.poll(() => color(element)).toBe(DARK_DESTRUCTIVE_TEXT);
-		expect(await textContrast(element)).toBeGreaterThanOrEqual(4.5);
-	}
+	const deleteButton = await openDeleteConfirm(page);
+	await expect.poll(() => color(deleteButton)).toBe(DARK_DESTRUCTIVE_TEXT);
+	expect(await textContrast(deleteButton)).toBeGreaterThanOrEqual(4.5);
+	await deleteButton.hover();
+	await expect.poll(() => color(deleteButton)).toBe(DARK_DESTRUCTIVE_TEXT);
+	expect(await textContrast(deleteButton)).toBeGreaterThanOrEqual(4.5);
+});
+
+test("other destructive text keeps its red in dark", async ({ page }) => {
+	await page.emulateMedia({ colorScheme: "dark" });
+	await signIn(page);
+	await openNewBoard(page);
 
 	// An error under a form: the Labels dialog refuses a name it already has.
 	const actions = page.getByRole("button", { name: "Board actions" });
@@ -302,34 +327,20 @@ test("destructive text is white at 70% in dark, and readable", async ({
 	await expect(labels.getByText("Weeds", { exact: true })).toBeVisible();
 	await newLabel.fill("Weeds");
 	await add.click();
-	await expectReadable(labels.getByRole("alert"));
+	await expect.poll(() => color(labels.getByRole("alert"))).toBe(RED);
 	await page.keyboard.press("Escape");
 	await expect(labels).toBeHidden();
 
-	// The Delete menu item, at rest and hovered.
+	// The Delete menu item has no red background, so stays red.
 	await clickUntil(actions, page.getByRole("menu"));
-	const deleteItem = page.getByRole("menuitem", { name: "Delete board" });
-	await expectReadable(deleteItem);
-	await deleteItem.hover();
-	await expectReadable(deleteItem);
-
-	// The destructive button that confirms it.
-	await deleteItem.click();
-	const confirm = page.getByRole("alertdialog");
-	await expectReadable(
-		confirm.getByRole("button", { name: "Delete", exact: true }),
-	);
+	await expect
+		.poll(() => color(page.getByRole("menuitem", { name: "Delete board" })))
+		.toBe(RED);
 });
 
-test("destructive text keeps its red in light", async ({ page }) => {
+test("a destructive Button keeps its red text in light", async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "light" });
 	await signIn(page);
 	await openNewBoard(page);
-	await clickUntil(
-		page.getByRole("button", { name: "Board actions" }),
-		page.getByRole("menu"),
-	);
-	await expect
-		.poll(() => color(page.getByRole("menuitem", { name: "Delete board" })))
-		.toBe(LIGHT_DESTRUCTIVE_TEXT);
+	await expect.poll(async () => color(await openDeleteConfirm(page))).toBe(RED);
 });
