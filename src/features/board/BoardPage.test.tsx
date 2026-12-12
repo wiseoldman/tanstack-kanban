@@ -232,7 +232,7 @@ describe("BoardPage", () => {
 		expect(actions.deleteBoard).toHaveBeenCalledOnce();
 	});
 
-	it("has one header row: the name, Filter, Add column, then the actions menu", () => {
+	it("has a header with the name, then Filter, Add column and the actions menu", () => {
 		renderPage();
 
 		expect(headerButtons()).toEqual([
@@ -557,7 +557,7 @@ describe("BoardPage for a Template", () => {
 		return { actions: given, onUseTemplate, user: userEvent.setup() };
 	}
 
-	it("has one header row: its name, Add column and the actions menu", () => {
+	it("has a header with its name, then Add column and the actions menu", () => {
 		renderTemplate();
 
 		expect(headerButtons()).toEqual([
