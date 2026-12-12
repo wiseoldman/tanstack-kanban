@@ -107,6 +107,24 @@ async function slowSaves(page: Page) {
 }
 
 /**
+ * Where a Column's drag handle is once the pointer is over its Column: on a
+ * desktop the grip has no width until then, as a person sees it appear
+ * before grabbing it.
+ */
+async function gripOf(page: Page, columnName: string) {
+	await columnList(page)
+		.getByRole("listitem", { name: columnName, exact: true })
+		.hover();
+	const handle = page.getByRole("button", {
+		name: `Move column ${columnName}`,
+	});
+	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(28);
+	const box = await handle.boundingBox();
+	if (!box) throw new Error(`handle of ${columnName} not on screen`);
+	return box;
+}
+
+/**
  * Presses an arrow key during a keyboard drag, once the page has painted.
  * dnd-kit measures the Columns in the frames after a pick-up or a move, and
  * ignores an arrow that comes before: a person is never that quick.
@@ -341,11 +359,8 @@ test("reorders Columns by dragging with the mouse, and the order stays after a r
 	await openNewBoard(page, "Garden");
 	await addColumns(page, ["To do", "Doing", "Done"]);
 
-	const handle = page.getByRole("button", { name: "Move column Done" });
-	const target = page.getByRole("button", { name: "Move column To do" });
-	const from = await handle.boundingBox();
-	const to = await target.boundingBox();
-	if (!from || !to) throw new Error("handles not on screen");
+	const to = await gripOf(page, "To do");
+	const from = await gripOf(page, "Done");
 	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
 	await page.mouse.down();
 	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
@@ -462,10 +477,8 @@ for (const by of ["mouse", "keyboard"] as const) {
 
 		const handle = page.getByRole("button", { name: "Move column Done" });
 		if (by === "mouse") {
-			const target = page.getByRole("button", { name: "Move column To do" });
-			const from = await handle.boundingBox();
-			const to = await target.boundingBox();
-			if (!from || !to) throw new Error("handles not on screen");
+			const to = await gripOf(page, "To do");
+			const from = await gripOf(page, "Done");
 			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
 			await page.mouse.down();
 			await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
@@ -580,26 +593,39 @@ test("where the device can hover, a Column's drag handle shows only on hover or 
 	const doingHandle = page.getByRole("button", { name: "Move column Doing" });
 	const name = columnNames(page).first();
 
-	// At rest, with the pointer away from the Columns, no grip shows, yet
-	// the handle keeps its place so the name doesn't move.
+	// At rest, with the pointer away from the Columns, no grip shows and it
+	// takes no room: the name starts at the Column's left padding.
 	await page.mouse.move(0, 0);
 	await expect.poll(() => opacityOf(handle)).toBe(0);
+	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(0);
+	const columnBox = await column.boundingBox();
 	const nameAtRest = await name.boundingBox();
+	if (!columnBox || !nameAtRest) throw new Error("Column not laid out");
+	// 1px border + p-2.
+	expect(nameAtRest.x - columnBox.x).toBeCloseTo(9, 0);
 
-	// Hovering anywhere on the Column shows its grip, and only its own.
+	// Hovering anywhere on the Column grows its grip in, and the name
+	// slides right to make room.
 	await column.getByRole("heading", { level: 2 }).hover();
 	await expect.poll(() => opacityOf(handle)).toBe(1);
-	expect(await name.boundingBox()).toEqual(nameAtRest);
+	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(28);
+	// The grip (28px) plus the row's gap (4px).
+	await expect
+		.poll(async () => ((await name.boundingBox())?.x ?? 0) - nameAtRest.x)
+		.toBeCloseTo(32, 0);
 	await expect.poll(() => opacityOf(doingHandle)).toBe(0);
 
 	// Tab from the end of one Column reaches the next Column's handle, which
-	// shows while it has focus.
+	// shows, at full size, while it has focus.
 	await page.mouse.move(0, 0);
 	await expect.poll(() => opacityOf(handle)).toBe(0);
 	await column.getByRole("button", { name: "Add card" }).focus();
 	await page.keyboard.press("Tab");
 	await expect(doingHandle).toBeFocused();
 	await expect.poll(() => opacityOf(doingHandle)).toBe(1);
+	await expect
+		.poll(async () => (await doingHandle.boundingBox())?.width)
+		.toBe(28);
 });
 
 test("on a phone, a Column's drag handle always shows", async ({
@@ -613,4 +639,5 @@ test("on a phone, a Column's drag handle always shows", async ({
 	const handle = page.getByRole("button", { name: "Move column To do" });
 	await expect(handle).toBeVisible();
 	await expect.poll(() => opacityOf(handle)).toBe(1);
+	expect((await handle.boundingBox())?.width).toBe(28);
 });
