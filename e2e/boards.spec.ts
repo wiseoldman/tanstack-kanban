@@ -11,7 +11,8 @@ const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
 async function createBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "New" }).click();
+	// New in the header, or New board in the empty state: never both.
+	await page.getByRole("button", { name: /^New( board)?$/ }).click();
 	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await expect(dialog).toBeHidden();

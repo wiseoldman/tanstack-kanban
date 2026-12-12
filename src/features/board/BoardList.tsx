@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { ListPage } from "#/components/ListPage";
-import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
 
+import { ListPage } from "#/components/ListPage";
+
+import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
 import { NoBoards } from "./NoBoards";
 import type { BoardWithCardCount } from "./queries";
 
