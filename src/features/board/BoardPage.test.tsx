@@ -652,6 +652,11 @@ describe("BoardPage for a Template", () => {
 		expect(dialog).toHaveTextContent("Boards made from it stay as they are");
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(actions.deleteBoard).not.toHaveBeenCalled();
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Template actions" }),
+			).toHaveFocus(),
+		);
 
 		await pickFromMenu(user, "Template actions", "Delete template");
 		await user.click(

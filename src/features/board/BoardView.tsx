@@ -59,7 +59,7 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * the Board's or Template's own name and deletion; after a delete,
  * `afterDelete` leaves the page. The open Card and the Label filter live in
  * the URL: `onSearch` writes them there. `makeTemplate`, on a Board, puts
- * Make template in the header's actions menu; `useTemplate`, on a
+ * Make template in the header's actions menu; `makeBoard`, on a
  * Template, puts Use template there.
  */
 export function BoardView({
@@ -75,7 +75,7 @@ export function BoardView({
 	remove,
 	afterDelete,
 	makeTemplate,
-	useTemplate,
+	makeBoard,
 }: {
 	kind: BoardKind;
 	holder: Holder;
@@ -93,7 +93,7 @@ export function BoardView({
 	remove: () => Promise<unknown>;
 	afterDelete: () => Promise<void>;
 	makeTemplate?: (name: string) => Promise<void>;
-	useTemplate?: (name: string) => Promise<void>;
+	makeBoard?: (name: string) => Promise<void>;
 }) {
 	const router = useRouter();
 
@@ -182,7 +182,7 @@ export function BoardView({
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
 			onMakeTemplate={makeTemplate}
-			onUseTemplate={useTemplate}
+			onUseTemplate={makeBoard}
 		/>
 	);
 }

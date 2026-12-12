@@ -296,7 +296,7 @@ export function BoardPage({
 								<TagsIcon aria-hidden="true" />
 								Labels
 							</DropdownMenuItem>
-							{kind === "board" && onMakeTemplate && (
+							{onMakeTemplate && (
 								<DropdownMenuItem
 									onSelect={() => setMenuDialog("make-template")}
 								>
@@ -304,7 +304,7 @@ export function BoardPage({
 									Make template
 								</DropdownMenuItem>
 							)}
-							{kind === "template" && onUseTemplate && (
+							{onUseTemplate && (
 								<DropdownMenuItem
 									onSelect={() => setMenuDialog("use-template")}
 								>
@@ -323,14 +323,14 @@ export function BoardPage({
 						</DropdownMenuContent>
 					</DropdownMenu>
 				</div>
-				{kind === "board" && onMakeTemplate && (
+				{onMakeTemplate && (
 					<MakeTemplateDialog
 						{...menuDialogProps("make-template")}
 						boardName={board.name}
 						onMake={onMakeTemplate}
 					/>
 				)}
-				{kind === "template" && onUseTemplate && (
+				{onUseTemplate && (
 					<UseTemplateMenuDialog
 						{...menuDialogProps("use-template")}
 						templateName={board.name}

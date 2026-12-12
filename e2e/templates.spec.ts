@@ -170,18 +170,22 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await addColumn(page, "Done");
 	await addCard(page, "To do", "Plan");
 	await addCard(page, "To do", "Ship");
-	// The new Label's id, from the reply to its save.
+	// The page shows no Label ids, so take Bug's from the reply to the
+	// request that created it: the one UUID in it that isn't the Template's.
 	const created = page.waitForResponse(
 		(response) =>
 			response.url().includes("/_serverFn/") &&
-			response.request().method() === "POST",
+			response.request().method() === "POST" &&
+			(response.request().postData() ?? "").includes("Bug"),
 	);
 	await addLabel(page, "Bug");
-	const templateId = page.url().split("/").pop();
-	const bugId = (await (await created).text())
+	const templateURL = new URL(page.url());
+	const templateId = templateURL.pathname.split("/").pop();
+	const replyIds = (await (await created).text())
 		.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g)
-		?.find((id) => id !== templateId);
-	expect(bugId).toBeDefined();
+		?.filter((id) => id !== templateId);
+	expect(replyIds).toHaveLength(1);
+	const bugId = replyIds?.[0] ?? "";
 	await labelCard(page, "Plan", "Bug");
 	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
 
@@ -189,10 +193,12 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(
 		page.getByRole("button", { name: /Filter by label/ }),
 	).toHaveCount(0);
-	await page.goto(`${page.url()}?labels=${bugId}`);
+	templateURL.searchParams.set("labels", bugId);
+	await page.goto(templateURL.toString());
 	await expect(heading(page)).toHaveText("Sprint");
 	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
-	await page.goto(page.url().split("?")[0]);
+	templateURL.search = "";
+	await page.goto(templateURL.toString());
 
 	if (!isMobile) {
 		// Columns drag like a Board's: Space, arrow, Space.

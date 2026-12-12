@@ -69,7 +69,7 @@ function TemplateRoute() {
 				await router.navigate({ to: "/templates" });
 				await router.invalidate();
 			}}
-			useTemplate={use}
+			makeBoard={use}
 		/>
 	);
 }
