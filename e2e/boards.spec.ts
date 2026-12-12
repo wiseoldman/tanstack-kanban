@@ -11,7 +11,8 @@ const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
 async function createBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "New" }).click();
+	// New in the header, or New board in the empty state: never both.
+	await page.getByRole("button", { name: /^New( board)?$/ }).click();
 	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await expect(dialog).toBeHidden();
@@ -41,6 +42,77 @@ test("a new User sees no Boards, creates some from New, newest first, and opens 
 		page.getByRole("heading", { level: 1, name: "Home renovation" }),
 	).toBeVisible();
 	await expect(page).toHaveTitle("Home renovation · TanStack Kanban");
+});
+
+test("a User with no Boards creates the first from the empty state's New board", async ({
+	page,
+}) => {
+	await signIn(page);
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Boards" }),
+	).toBeVisible();
+	await expect(page.getByText("No boards yet.")).toBeVisible();
+	// The empty state carries the only New board button.
+	await expect(
+		page.getByRole("button", { name: "New", exact: true }),
+	).toHaveCount(0);
+
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "New board" }).click();
+	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(boardLinks(page)).toHaveText(["Garden 0 cards"]);
+	await expect(page.getByText("No boards yet.")).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "New", exact: true }),
+	).toBeVisible();
+});
+
+/** Where the page's h1 starts, in CSS pixels from the left. */
+async function headingX(page: Page): Promise<number> {
+	const box = await page.getByRole("heading", { level: 1 }).boundingBox();
+	if (!box) throw new Error("no h1 on screen");
+	return box.x;
+}
+
+test("the list pages' titles start where a Board's name does, with no sideways overflow", async ({
+	page,
+	isMobile,
+}) => {
+	if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+	await signIn(page);
+	await createBoard(page, "Garden");
+
+	const xs: Record<string, number> = {};
+	for (const path of ["/", "/templates", "/settings"]) {
+		await page.goto(path);
+		xs[path] = await headingX(page);
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth,
+		);
+		expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+	}
+	await page.goto("/");
+	if (!isMobile) {
+		// Rows keep a readable width on a wide screen.
+		const row = await boardLinks(page).first().boundingBox();
+		expect(row?.width).toBeLessThanOrEqual(768);
+	}
+	await boardLinks(page).first().click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Garden" }),
+	).toBeVisible();
+	const boardX = await headingX(page);
+
+	for (const [path, x] of Object.entries(xs)) {
+		expect(
+			Math.abs(x - boardX),
+			`${path} h1 vs Board name`,
+		).toBeLessThanOrEqual(2);
+	}
 });
 
 test("each Board shows how many Cards are on it", async ({ page }) => {

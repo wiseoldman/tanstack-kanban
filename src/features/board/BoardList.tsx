@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
+import { ListPage } from "#/components/ListPage";
+
 import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
 import { NoBoards } from "./NoBoards";
 import type { BoardWithCardCount } from "./queries";
@@ -7,8 +9,8 @@ import type { BoardWithCardCount } from "./queries";
 /**
  * `/`: the User's Boards in the order given, each linking to its page and
  * showing how many Cards it holds, with
- * New to create one, blank or from one of `templates`. With none, it says
- * so and points to New.
+ * New to create one, blank or from one of `templates`. With none, the
+ * empty state says so and carries the only New board button.
  */
 export function BoardList({
 	boards,
@@ -20,17 +22,18 @@ export function BoardList({
 	templates?: ReadonlyArray<TemplateChoice>;
 }) {
 	return (
-		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
-			<div className="flex items-center justify-between gap-4">
-				<h1 className="font-bold text-3xl tracking-tight md:text-4xl">
-					TanStack Kanban
-				</h1>
-				<NewBoardDialog onCreate={onCreate} templates={templates} />
-			</div>
+		<ListPage
+			title="Boards"
+			action={
+				boards.length > 0 && (
+					<NewBoardDialog onCreate={onCreate} templates={templates} />
+				)
+			}
+		>
 			{boards.length === 0 ? (
-				<NoBoards />
+				<NoBoards onCreate={onCreate} templates={templates} />
 			) : (
-				<ul className="mt-6 space-y-2">
+				<ul className="space-y-2">
 					{boards.map((board) => (
 						<li key={board.id}>
 							<Link
@@ -47,7 +50,7 @@ export function BoardList({
 					))}
 				</ul>
 			)}
-		</div>
+		</ListPage>
 	);
 }
 
