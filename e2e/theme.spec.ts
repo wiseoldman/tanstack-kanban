@@ -5,7 +5,8 @@ import { waitForHydration } from "./helpers/hydration";
 
 // The Theme choice in the User menu (#156), the theme's grey borders and
 // round avatar (#159), the Modern Minimal palette (#166) and its blue-tinted
-// dark background (#169), at both viewports. Each test signs in as its own
+// dark background (#169), the darker dark sidebar and readable destructive
+// text (#186), at both viewports. Each test signs in as its own
 // new User in a fresh browser, so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
@@ -177,7 +178,6 @@ test.describe("collapsed sidebar", () => {
 	});
 });
 
-// UI polish (#186): the darker dark sidebar and readable destructive text.
 /** `--sidebar` in each scheme, as Chromium computes it. */
 const SIDEBAR = {
 	light: "oklch(0.9846 0.0017 247.839)",
@@ -206,7 +206,8 @@ for (const scheme of ["light", "dark"] as const) {
 	});
 }
 
-/** Text in the destructive colour, in dark mode: white at 70% opacity. */
+/** Text in the destructive colour: the red in light, white at 70% in dark. */
+const LIGHT_DESTRUCTIVE_TEXT = "oklch(0.6368 0.2078 25.3313)";
 const DARK_DESTRUCTIVE_TEXT = "oklch(1 0 0 / 0.7)";
 
 /**
@@ -330,5 +331,5 @@ test("destructive text keeps its red in light", async ({ page }) => {
 	);
 	await expect
 		.poll(() => color(page.getByRole("menuitem", { name: "Delete board" })))
-		.toBe("oklch(0.6368 0.2078 25.3313)");
+		.toBe(LIGHT_DESTRUCTIVE_TEXT);
 });

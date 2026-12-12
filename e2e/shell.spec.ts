@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 
@@ -100,7 +100,7 @@ test.describe("desktop sidebar collapse", () => {
 		const gap = page.locator('[data-slot="sidebar-gap"]');
 		const container = page.locator('[data-slot="sidebar-container"]');
 		/** Durations of transitions on width or position, and any running. */
-		const motion = (element: typeof gap) =>
+		const motion = (element: Locator) =>
 			element.evaluate((el) => {
 				const style = getComputedStyle(el);
 				const properties = style.transitionProperty.split(", ");

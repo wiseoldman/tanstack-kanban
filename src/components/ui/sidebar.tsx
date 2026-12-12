@@ -214,7 +214,7 @@ function Sidebar({
 			data-slot="sidebar"
 		>
 			{/* This is what handles the sidebar gap on desktop. Unlike shadcn's,
-			    the gap, the container and the labels in them have no transition:
+			    the gap, the container, group labels and menu buttons have no transition:
 			    collapsing snaps straight to its new state (#186). */}
 			<div
 				data-slot="sidebar-gap"
