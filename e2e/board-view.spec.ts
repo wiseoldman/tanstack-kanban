@@ -562,3 +562,59 @@ test("renaming a Column, its name box's focus ring isn't clipped by the Columns 
 	expect(box.y - ring).toBeGreaterThanOrEqual(visible.top);
 	expect(box.y + box.height + ring).toBeLessThanOrEqual(visible.bottom);
 });
+
+/** The opacity a Column's drag handle shows with, as a number. */
+const opacityOf = (element: ReturnType<Page["getByRole"]>) =>
+	element.evaluate((el) => Number(getComputedStyle(el).opacity));
+
+test("on a desktop, a Column's drag handle shows only on hover or keyboard focus", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "desktop layout only");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do", "Doing"]);
+
+	const column = columnList(page).getByRole("listitem", { name: "To do" });
+	const handle = page.getByRole("button", { name: "Move column To do" });
+	const name = columnNames(page).first();
+
+	// At rest, with the pointer away from the Columns, no grip shows, yet
+	// the handle keeps its place so the name doesn't move.
+	await page.mouse.move(0, 0);
+	await expect.poll(() => opacityOf(handle)).toBe(0);
+	const nameAtRest = await name.boundingBox();
+
+	// Hovering anywhere on the Column shows its grip, and only its own.
+	await column.getByRole("heading", { level: 2 }).hover();
+	await expect.poll(() => opacityOf(handle)).toBe(1);
+	expect(await name.boundingBox()).toEqual(nameAtRest);
+	await expect
+		.poll(() =>
+			opacityOf(page.getByRole("button", { name: "Move column Doing" })),
+		)
+		.toBe(0);
+
+	// Tab from the end of one Column reaches the next Column's handle, which
+	// shows while it has focus.
+	await page.mouse.move(0, 0);
+	await expect.poll(() => opacityOf(handle)).toBe(0);
+	await column.getByRole("button", { name: "Add card" }).focus();
+	await page.keyboard.press("Tab");
+	const next = page.getByRole("button", { name: "Move column Doing" });
+	await expect(next).toBeFocused();
+	await expect.poll(() => opacityOf(next)).toBe(1);
+});
+
+test("on a phone, a Column's drag handle always shows", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "phone layout only");
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do"]);
+
+	const handle = page.getByRole("button", { name: "Move column To do" });
+	await expect(handle).toBeVisible();
+	await expect.poll(() => opacityOf(handle)).toBe(1);
+});
