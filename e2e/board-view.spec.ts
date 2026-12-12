@@ -14,6 +14,10 @@ const columnNames = (page: Page) =>
 const scrollsSideways = (element: ReturnType<Page["getByRole"]>) =>
 	element.evaluate((el) => el.scrollWidth > el.clientWidth);
 
+/** The computed opacity of `element`, as a number. */
+const opacityOf = (element: ReturnType<Page["getByRole"]>) =>
+	element.evaluate((el) => Number(getComputedStyle(el).opacity));
+
 /** Whether the whole page scrolls sideways. */
 const pageScrollsSideways = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -563,11 +567,7 @@ test("renaming a Column, its name box's focus ring isn't clipped by the Columns 
 	expect(box.y + box.height + ring).toBeLessThanOrEqual(visible.bottom);
 });
 
-/** The opacity a Column's drag handle shows with, as a number. */
-const opacityOf = (element: ReturnType<Page["getByRole"]>) =>
-	element.evaluate((el) => Number(getComputedStyle(el).opacity));
-
-test("on a desktop, a Column's drag handle shows only on hover or keyboard focus", async ({
+test("where the device can hover, a Column's drag handle shows only on hover or keyboard focus", async ({
 	page,
 	isMobile,
 }) => {
@@ -577,6 +577,7 @@ test("on a desktop, a Column's drag handle shows only on hover or keyboard focus
 
 	const column = columnList(page).getByRole("listitem", { name: "To do" });
 	const handle = page.getByRole("button", { name: "Move column To do" });
+	const doingHandle = page.getByRole("button", { name: "Move column Doing" });
 	const name = columnNames(page).first();
 
 	// At rest, with the pointer away from the Columns, no grip shows, yet
@@ -589,11 +590,7 @@ test("on a desktop, a Column's drag handle shows only on hover or keyboard focus
 	await column.getByRole("heading", { level: 2 }).hover();
 	await expect.poll(() => opacityOf(handle)).toBe(1);
 	expect(await name.boundingBox()).toEqual(nameAtRest);
-	await expect
-		.poll(() =>
-			opacityOf(page.getByRole("button", { name: "Move column Doing" })),
-		)
-		.toBe(0);
+	await expect.poll(() => opacityOf(doingHandle)).toBe(0);
 
 	// Tab from the end of one Column reaches the next Column's handle, which
 	// shows while it has focus.
@@ -601,9 +598,8 @@ test("on a desktop, a Column's drag handle shows only on hover or keyboard focus
 	await expect.poll(() => opacityOf(handle)).toBe(0);
 	await column.getByRole("button", { name: "Add card" }).focus();
 	await page.keyboard.press("Tab");
-	const next = page.getByRole("button", { name: "Move column Doing" });
-	await expect(next).toBeFocused();
-	await expect.poll(() => opacityOf(next)).toBe(1);
+	await expect(doingHandle).toBeFocused();
+	await expect.poll(() => opacityOf(doingHandle)).toBe(1);
 });
 
 test("on a phone, a Column's drag handle always shows", async ({
