@@ -38,16 +38,39 @@ async function renderInRouter(ui: ReactNode) {
 const noop = async () => {};
 
 describe("BoardList", () => {
-	it("says there are no Boards and points to New when the list is empty", async () => {
+	it("is headed Boards", async () => {
 		await renderInRouter(<BoardList boards={[]} onCreate={noop} />);
 
 		expect(
-			screen.getByRole("heading", { level: 1, name: "TanStack Kanban" }),
+			screen.getByRole("heading", { level: 1, name: "Boards" }),
 		).toBeInTheDocument();
+	});
+
+	it("with no Boards, offers New board in the empty state instead of New in the header", async () => {
+		await renderInRouter(<BoardList boards={[]} onCreate={noop} />);
+
 		expect(screen.getByText("No boards yet.")).toBeInTheDocument();
-		expect(screen.getByText(/New/, { selector: "p" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "New board" }),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "New" }),
+		).not.toBeInTheDocument();
 		expect(screen.queryByRole("list")).not.toBeInTheDocument();
+	});
+
+	it("with Boards, offers New in the header", async () => {
+		await renderInRouter(
+			<BoardList
+				boards={[{ id: "1", name: "Garden", cardCount: 0 }]}
+				onCreate={noop}
+			/>,
+		);
+
+		expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "New board" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("lists each Board by name, in the order given, as a link to its page", async () => {
@@ -95,9 +118,25 @@ describe("BoardList", () => {
 
 	it("creates a Board from the New dialog", async () => {
 		const onCreate = vi.fn(async () => {});
-		await renderInRouter(<BoardList boards={[]} onCreate={onCreate} />);
+		await renderInRouter(
+			<BoardList
+				boards={[{ id: "1", name: "Home", cardCount: 0 }]}
+				onCreate={onCreate}
+			/>,
+		);
 
 		await userEvent.click(screen.getByRole("button", { name: "New" }));
+		await userEvent.type(screen.getByLabelText("Name"), "Garden");
+		await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+		expect(onCreate).toHaveBeenCalledWith("Garden");
+	});
+
+	it("creates the first Board from the empty state's New board", async () => {
+		const onCreate = vi.fn(async () => {});
+		await renderInRouter(<BoardList boards={[]} onCreate={onCreate} />);
+
+		await userEvent.click(screen.getByRole("button", { name: "New board" }));
 		await userEvent.type(screen.getByLabelText("Name"), "Garden");
 		await userEvent.click(screen.getByRole("button", { name: "Create" }));
 

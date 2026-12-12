@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
+import { ListPage } from "#/components/ListPage";
+
 import { BUILTIN_TEMPLATES, describeContents, describeCounts } from "./builtin";
 import { NewTemplateDialog } from "./UseTemplateDialog";
 
@@ -24,16 +26,11 @@ export function TemplateList({
 	onCreate: (name: string) => Promise<void>;
 }) {
 	return (
-		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
-			<div className="flex items-center justify-between gap-4">
-				<h1 className="font-bold text-3xl tracking-tight md:text-4xl">
-					Templates
-				</h1>
-				<NewTemplateDialog onCreate={onCreate} />
-			</div>
-			<h2 className="mt-6 font-semibold text-muted-foreground text-sm">
-				Built in
-			</h2>
+		<ListPage
+			title="Templates"
+			action={<NewTemplateDialog onCreate={onCreate} />}
+		>
+			<h2 className="font-semibold text-muted-foreground text-sm">Built in</h2>
 			<ul aria-label="Built-in templates" className="mt-2 space-y-2">
 				{BUILTIN_TEMPLATES.map((template) => (
 					<li key={template.id}>
@@ -77,6 +74,6 @@ export function TemplateList({
 					))}
 				</ul>
 			)}
-		</div>
+		</ListPage>
 	);
 }

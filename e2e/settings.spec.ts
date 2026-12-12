@@ -34,7 +34,7 @@ async function rename(page: Page, name: string) {
 	await expect(page.getByRole("status")).toHaveText("Saved.");
 }
 
-test("shows the email read-only and both providers unlinked", async ({
+test("shows the email as text and both providers unlinked", async ({
 	page,
 }) => {
 	const email = await signIn(page, { path: "/settings" });
@@ -42,8 +42,9 @@ test("shows the email read-only and both providers unlinked", async ({
 	await expect(
 		page.getByRole("heading", { level: 1, name: "Settings" }),
 	).toBeVisible();
-	await expect(page.getByLabel("Email")).toHaveValue(email);
-	await expect(page.getByLabel("Email")).not.toBeEditable();
+	// Plain text under its label, not a box that looks editable.
+	await expect(page.getByRole("definition")).toHaveText(email);
+	await expect(page.getByRole("textbox", { name: "Email" })).toHaveCount(0);
 	const signIns = page.getByRole("list", { name: "Linked sign-ins" });
 	for (const provider of ["Google", "GitHub"]) {
 		await expect(
