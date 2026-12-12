@@ -237,7 +237,7 @@ test("Add column sits in the header and adds through a dialog that can be closed
 	await expect(columnNames(page)).toHaveText(["To do", "Done"]);
 });
 
-test("on a phone, a long Board name truncates and the header buttons stay on-screen", async ({
+test("on a phone, a long Board name wraps and the header buttons stay on-screen", async ({
 	page,
 	isMobile,
 }) => {
@@ -257,23 +257,27 @@ test("on a phone, a long Board name truncates and the header buttons stay on-scr
 
 test("the header is one row, and its actions menu works by mouse and keyboard", async ({
 	page,
+	isMobile,
 }) => {
 	await openNewBoard(page, "W".repeat(40));
 	const width = page.viewportSize()?.width ?? 0;
 
-	// Name, Filter, Add column and the menu share one row, all on-screen.
-	const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-	if (!heading) throw new Error("name not on screen");
-	let right = heading.x + heading.width;
-	for (const label of ["Filter by label", "Add column", "Board actions"]) {
-		const box = await page.getByRole("button", { name: label }).boundingBox();
-		if (!box) throw new Error(`${label} not on screen`);
-		expect(box.x).toBeGreaterThanOrEqual(right);
-		expect(box.x + box.width).toBeLessThanOrEqual(width);
-		expect(
-			Math.abs(box.y + box.height / 2 - (heading.y + heading.height / 2)),
-		).toBeLessThan(8);
-		right = box.x + box.width;
+	// Name, Filter, Add column and the menu share one row, all on-screen. A
+	// phone gives the name a row of its own (e2e/board-phone.spec.ts).
+	if (!isMobile) {
+		const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
+		if (!heading) throw new Error("name not on screen");
+		let right = heading.x + heading.width;
+		for (const label of ["Filter by label", "Add column", "Board actions"]) {
+			const box = await page.getByRole("button", { name: label }).boundingBox();
+			if (!box) throw new Error(`${label} not on screen`);
+			expect(box.x).toBeGreaterThanOrEqual(right);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+			expect(
+				Math.abs(box.y + box.height / 2 - (heading.y + heading.height / 2)),
+			).toBeLessThan(8);
+			right = box.x + box.width;
+		}
 	}
 	expect(await pageScrollsSideways(page)).toBe(false);
 
