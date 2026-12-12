@@ -93,6 +93,34 @@ test.describe("desktop sidebar collapse", () => {
 		await expect(collapseButton(page)).toBeVisible();
 	});
 
+	test("the sidebar snaps open and shut, with no slide (#186)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		const gap = page.locator('[data-slot="sidebar-gap"]');
+		const container = page.locator('[data-slot="sidebar-container"]');
+		/** Durations of transitions on width or position, and any running. */
+		const motion = (element: typeof gap) =>
+			element.evaluate((el) => {
+				const style = getComputedStyle(el);
+				const properties = style.transitionProperty.split(", ");
+				const durations = style.transitionDuration.split(", ");
+				const moving = properties.some(
+					(property, i) =>
+						["all", "width", "left", "right"].includes(property) &&
+						parseFloat(durations[i % durations.length]) > 0,
+				);
+				return { moving, running: el.getAnimations().length };
+			});
+		const still = { moving: false, running: 0 };
+
+		expect(await motion(gap)).toEqual(still);
+		expect(await motion(container)).toEqual(still);
+		await collapse(page);
+		expect(await motion(gap)).toEqual(still);
+		expect(await motion(container)).toEqual(still);
+	});
+
 	test("Ctrl/Cmd+B toggles the sidebar", async ({ page }) => {
 		await page.goto("/");
 		await expect(collapseButton(page)).toBeVisible();
@@ -177,6 +205,22 @@ test.describe("desktop sidebar collapse", () => {
 
 test.describe("phone", () => {
 	test.skip(({ isMobile }) => !isMobile, "phone layout only");
+
+	test("the sheet still slides in (#186)", async ({ page }) => {
+		await page.goto("/");
+		await menuButton(page).click();
+		const sheet = page.getByRole("dialog");
+		await expect(sheet).toBeVisible();
+		const animation = await sheet.evaluate((el) => {
+			const style = getComputedStyle(el);
+			return {
+				name: style.animationName,
+				duration: parseFloat(style.animationDuration),
+			};
+		});
+		expect(animation.name).not.toBe("none");
+		expect(animation.duration).toBeGreaterThan(0);
+	});
 
 	test("the sidebar opens as a sheet from the menu button and closes on navigation", async ({
 		page,

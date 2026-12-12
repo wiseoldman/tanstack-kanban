@@ -428,3 +428,37 @@ function nextFrame(page: Page) {
 			),
 	);
 }
+
+// A quiet hover (#186): a Card turns the same `muted` grey as a Board row on
+// the board list, not the strong blue accent. Tokens as Chromium computes them.
+const MUTED = {
+	light: "oklch(0.9846 0.0017 247.839)",
+	dark: "oklch(0.22 0.013 265)",
+} as const;
+
+const backgroundOf = (element: Locator) =>
+	element.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`a hovered Card is muted like a hovered Board row, in ${scheme}`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(isMobile, "phones have no hover");
+		await page.emulateMedia({ colorScheme: scheme });
+		await openNewBoard(page, ["To do"]);
+		await addCards(page, "To do", ["Buy seeds"]);
+
+		const card = cards(page, "To do").first();
+		await card.hover();
+		await expect.poll(() => backgroundOf(card)).toBe(MUTED[scheme]);
+
+		await page
+			.getByRole("navigation", { name: "Main" })
+			.getByRole("link", { name: "Boards" })
+			.click();
+		const row = page.getByRole("main").getByRole("link", { name: /^Garden/ });
+		await row.hover();
+		await expect.poll(() => backgroundOf(row)).toBe(MUTED[scheme]);
+	});
+}

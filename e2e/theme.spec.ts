@@ -176,3 +176,159 @@ test.describe("collapsed sidebar", () => {
 		expect(await avatarIsRound(page)).toBe(true);
 	});
 });
+
+// UI polish (#186): the darker dark sidebar and readable destructive text.
+/** `--sidebar` in each scheme, as Chromium computes it. */
+const SIDEBAR = {
+	light: "oklch(0.9846 0.0017 247.839)",
+	dark: "oklch(0.17 0.008 265)",
+} as const;
+
+/** The sidebar's own surface: the inner panel on desktop, the sheet on phones. */
+const sidebarSurface = (page: Page) =>
+	page.locator('[data-slot="sidebar-inner"], [data-mobile="true"]').first();
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`the sidebar is its own colour in ${scheme}, the page unchanged`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page);
+		await showSidebar(page);
+		await expect
+			.poll(() =>
+				sidebarSurface(page).evaluate(
+					(el) => getComputedStyle(el).backgroundColor,
+				),
+			)
+			.toBe(SIDEBAR[scheme]);
+		expect(await background(page)).toBe(scheme === "dark" ? DARK : LIGHT);
+	});
+}
+
+/** Text in the destructive colour, in dark mode: white at 70% opacity. */
+const DARK_DESTRUCTIVE_TEXT = "oklch(1 0 0 / 0.7)";
+
+/**
+ * The WCAG contrast ratio of an element's text against what is behind it:
+ * its own background, composited over its ancestors' down to the first
+ * opaque one. Colours go through a canvas to come out as sRGB.
+ */
+const textContrast = (element: Locator) =>
+	element.evaluate((el) => {
+		const context = document
+			.createElement("canvas")
+			.getContext("2d", { willReadFrequently: true });
+		if (!context) throw new Error("no canvas");
+		const rgba = (color: string) => {
+			context.clearRect(0, 0, 1, 1);
+			context.fillStyle = color;
+			context.fillRect(0, 0, 1, 1);
+			const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+			return [r, g, b, a / 255];
+		};
+		const over = (top: number[], bottom: number[]) =>
+			[0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3]));
+
+		const layers: number[][] = [];
+		for (let node: Element | null = el; node; node = node.parentElement) {
+			const layer = rgba(getComputedStyle(node).backgroundColor);
+			if (layer[3] > 0) layers.push(layer);
+			if (layer[3] === 1) break;
+		}
+		let behind = [255, 255, 255];
+		for (const layer of layers.reverse()) behind = over(layer, behind);
+		const text = over(rgba(getComputedStyle(el).color), behind);
+
+		const luminance = (rgb: number[]) => {
+			const [r, g, b] = rgb.map((v) => {
+				const c = v / 255;
+				return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		};
+		const [light, dark] = [luminance(text), luminance(behind)].sort(
+			(a, b) => b - a,
+		);
+		return (light + 0.05) / (dark + 0.05);
+	});
+
+const color = (element: Locator) =>
+	element.evaluate((el) => getComputedStyle(el).color);
+
+/** Clicks `button` until `opened` shows: a click before hydration is lost. */
+async function clickUntil(button: Locator, opened: Locator) {
+	await expect(async () => {
+		await button.click();
+		await expect(opened).toBeVisible({ timeout: 1_000 });
+	}).toPass();
+}
+
+/** Creates a Board called Garden and opens it. */
+async function openNewBoard(page: Page) {
+	const newBoard = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), newBoard);
+	await newBoard.getByLabel("Name").fill("Garden");
+	await newBoard.getByRole("button", { name: "Create" }).click();
+	await page
+		.getByRole("main")
+		.getByRole("link", { name: /^Garden/ })
+		.click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
+}
+
+test("destructive text is white at 70% in dark, and readable", async ({
+	page,
+}) => {
+	await page.emulateMedia({ colorScheme: "dark" });
+	await signIn(page);
+	await openNewBoard(page);
+
+	async function expectReadable(element: Locator) {
+		await expect.poll(() => color(element)).toBe(DARK_DESTRUCTIVE_TEXT);
+		expect(await textContrast(element)).toBeGreaterThanOrEqual(4.5);
+	}
+
+	// An error under a form: the Labels dialog refuses a name it already has.
+	const actions = page.getByRole("button", { name: "Board actions" });
+	await clickUntil(actions, page.getByRole("menu"));
+	await page.getByRole("menuitem", { name: "Labels" }).click();
+	const labels = page.getByRole("dialog", { name: "Labels" });
+	const newLabel = labels.getByRole("textbox", { name: "New label" });
+	const add = labels.getByRole("button", { name: "Add", exact: true });
+	await newLabel.fill("Weeds");
+	await add.click();
+	await expect(labels.getByText("Weeds", { exact: true })).toBeVisible();
+	await newLabel.fill("Weeds");
+	await add.click();
+	await expectReadable(labels.getByRole("alert"));
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+
+	// The Delete menu item, at rest and hovered.
+	await clickUntil(actions, page.getByRole("menu"));
+	const deleteItem = page.getByRole("menuitem", { name: "Delete board" });
+	await expectReadable(deleteItem);
+	await deleteItem.hover();
+	await expectReadable(deleteItem);
+
+	// The destructive button that confirms it.
+	await deleteItem.click();
+	const confirm = page.getByRole("alertdialog");
+	await expectReadable(
+		confirm.getByRole("button", { name: "Delete", exact: true }),
+	);
+});
+
+test("destructive text keeps its red in light", async ({ page }) => {
+	await page.emulateMedia({ colorScheme: "light" });
+	await signIn(page);
+	await openNewBoard(page);
+	await clickUntil(
+		page.getByRole("button", { name: "Board actions" }),
+		page.getByRole("menu"),
+	);
+	await expect
+		.poll(() => color(page.getByRole("menuitem", { name: "Delete board" })))
+		.toBe("oklch(0.6368 0.2078 25.3313)");
+});
