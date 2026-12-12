@@ -124,7 +124,7 @@ test("the app mark shows on sign-in, on Check your email and in the sidebar", as
 	const home = page.getByRole("link", { name: "TanStack Kanban", exact: true });
 	await expect(home.locator('[data-slot="app-mark"]')).toBeVisible();
 	// The name fits beside the mark and the collapse button, uncut.
-	const name = home.locator("span");
+	const name = home.getByText("TanStack Kanban", { exact: true });
 	expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
 		true,
 	);

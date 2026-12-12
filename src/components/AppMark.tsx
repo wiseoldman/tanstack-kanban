@@ -6,8 +6,9 @@ import { cn } from "#/lib/utils";
  * puts the product name beside it and sizes it (e.g. `size-6`).
  *
  * The bars keep the favicon's colours in both themes. The tile behind them
- * follows the theme: the ink colour in light, like the favicon, and the
- * raised card surface in dark, where an ink tile would turn near-white.
+ * follows the theme: the text colour in light (dark, as in the favicon,
+ * though grey rather than its slate), and the raised card surface with a
+ * border in dark, where the text colour would turn near-white.
  */
 export function AppMark({ className }: { className?: string }) {
 	return (
@@ -18,10 +19,13 @@ export function AppMark({ className }: { className?: string }) {
 			viewBox="0 0 32 32"
 			className={cn("shrink-0", className)}
 		>
+			{/* Inset by half the stroke, so dark mode's border isn't clipped. */}
 			<rect
-				width="32"
-				height="32"
-				rx="6"
+				x="0.5"
+				y="0.5"
+				width="31"
+				height="31"
+				rx="5.5"
 				className="fill-foreground dark:fill-card dark:stroke-border"
 				strokeWidth="1"
 			/>
