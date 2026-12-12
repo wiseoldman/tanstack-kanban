@@ -47,6 +47,20 @@ describe("CardDialog", () => {
 		expect(screen.getByText("In To do")).toBeInTheDocument();
 	});
 
+	it("opens on the Card, not in its title: typing doesn't replace the title", async () => {
+		const { actions, user } = renderDialog();
+
+		await vi.waitFor(() =>
+			expect(screen.getByRole("dialog", { name: "Dig beds" })).toHaveFocus(),
+		);
+		await user.keyboard("x");
+
+		expect(titleBox()).toHaveValue("Dig beds");
+		const box = titleBox() as HTMLInputElement;
+		expect(box.selectionStart).toBe(box.selectionEnd);
+		expect(actions.update).not.toHaveBeenCalled();
+	});
+
 	it("saves a new title, trimmed, on Enter", async () => {
 		const { actions, user } = renderDialog();
 
@@ -121,6 +135,25 @@ describe("CardDialog", () => {
 			}),
 		);
 		expect(actions.delete).toHaveBeenCalledOnce();
+	});
+
+	it("lists Move to first and Delete card last, with Delete card destructive", () => {
+		renderDialog();
+
+		const footer = screen
+			.getByRole("button", { name: "Move to" })
+			.closest("[data-slot=dialog-footer]") as HTMLElement;
+		expect(
+			within(footer)
+				.getAllByRole("button")
+				.map((button) => button.textContent),
+		).toEqual(["Move to", "Delete card"]);
+		// Phones stack the footer top to bottom in this order, not reversed.
+		expect(footer).not.toHaveClass("flex-col-reverse");
+		expect(screen.getByRole("button", { name: "Delete card" })).toHaveAttribute(
+			"data-variant",
+			"destructive",
+		);
 	});
 
 	it("saves unsaved edits when it closes, before closing", async () => {
