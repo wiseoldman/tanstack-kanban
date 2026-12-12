@@ -38,10 +38,10 @@
 	--card-hover: oklch(0.955 0.004 265);
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.3211 0 0);
-	/* Modern Minimal's own darker blue (its --chart-2, #2563eb) instead of its
-	   #3b82f6, in both schemes: white text on it is 5.2:1, not 3.7:1, so New,
-	   Save and the other primary Buttons meet WCAG AA (#196). --ring and the
-	   sidebar's primary and ring match it. */
+	/* Modern Minimal's own darker blue (#2563eb, its light --chart-2)
+	   instead of its #3b82f6, in both schemes: white text on it is 5.2:1,
+	   not 3.7:1, so New, Save and the other primary Buttons meet WCAG AA
+	   (#196). --ring and the sidebar's primary and ring match it. */
 	--primary: oklch(0.5461 0.2152 262.8809);
 	--primary-foreground: oklch(1 0 0);
 	--secondary: oklch(0.967 0.0029 264.5419);

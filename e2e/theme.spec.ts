@@ -364,7 +364,7 @@ for (const scheme of ["light", "dark"] as const) {
  * `--sidebar-accent`, the current page's highlight in the sidebar: a pale
  * blue in light, a quiet blue-grey tint of the dark surfaces in dark (#196).
  */
-const SIDEBAR_ACTIVE = {
+const SIDEBAR_ACCENT = {
 	light: "oklch(0.9514 0.025 236.824)",
 	dark: "oklch(0.27 0.035 265)",
 } as const;
@@ -384,7 +384,7 @@ for (const scheme of ["light", "dark"] as const) {
 			.poll(() =>
 				current.evaluate((el) => getComputedStyle(el).backgroundColor),
 			)
-			.toBe(SIDEBAR_ACTIVE[scheme]);
+			.toBe(SIDEBAR_ACCENT[scheme]);
 		expect(await textContrast(current)).toBeGreaterThanOrEqual(4.5);
 	});
 }
