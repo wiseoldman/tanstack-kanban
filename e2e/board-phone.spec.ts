@@ -36,10 +36,7 @@ async function openNewBoard(
 	await dialog.getByRole("button", { name: "Create" }).click();
 	// A new Template opens; a new Board shows in the list.
 	if (!template) {
-		await page
-			.getByRole("main")
-			.getByRole("link", { name: new RegExp(`^${name}`) })
-			.click();
+		await page.getByRole("main").getByRole("link", { name }).click();
 	}
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 

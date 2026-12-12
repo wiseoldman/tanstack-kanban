@@ -237,7 +237,7 @@ test("Add column sits in the header and adds through a dialog that can be closed
 	await expect(columnNames(page)).toHaveText(["To do", "Done"]);
 });
 
-test("on a phone, a long Board name wraps and the header buttons stay on-screen", async ({
+test("on a phone, a long Board name keeps the header buttons on-screen", async ({
 	page,
 	isMobile,
 }) => {
@@ -255,7 +255,7 @@ test("on a phone, a long Board name wraps and the header buttons stay on-screen"
 	expect(await pageScrollsSideways(page)).toBe(false);
 });
 
-test("the header is one row, and its actions menu works by mouse and keyboard", async ({
+test("on a desktop the header is one row, and its actions menu works by mouse and keyboard", async ({
 	page,
 	isMobile,
 }) => {

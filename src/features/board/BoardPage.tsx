@@ -127,8 +127,8 @@ type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
  * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
  * template on a Template (given `onUseTemplate`), and Delete. A Board's
  * header also has the Label filter; a Template has none. From tablet width
- * up it is one row; below it the name has a row of its own, where it wraps
- * instead of being cut short, and the buttons sit under it. Below it the
+ * up it is one row; on a phone the name has a row of its own, where it wraps
+ * instead of being cut short, and the buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
  * Cards to add and drag. Clicking a Card asks `onOpenCard` to open it; the
  * open Card (`openCardId`) shows in the Card dialog, and an id that isn't
