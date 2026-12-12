@@ -95,9 +95,10 @@ jobs:
 
       # Makes the preview tester's User if missing and gives that new User
       # the demo Boards. A tester already there gets nothing, so a reused
-      # branch gets nothing twice and the tester's own edits stay. `--preview-tester` is the opt-in that lets
-      # this seed a Neon database; it seeds nothing else. Without the
-      # variable it only logs that it skipped seeding.
+      # branch gets nothing twice and the tester's own edits stay.
+      # `--preview-tester` is the opt-in that lets this seed a Neon
+      # database; it seeds nothing else. Without the variable it only logs
+      # that it skipped seeding.
       - name: Seed the demo Boards for the preview tester
         run: pnpm db:seed --preview-tester
         env:
