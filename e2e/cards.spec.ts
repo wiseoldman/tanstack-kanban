@@ -180,6 +180,61 @@ test("Add card sits at the bottom of a short Column, and right below the Cards o
 	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
 });
 
+test("a Card opens on its heading-style title, unselected, with a border only on hover and focus", async ({
+	page,
+	isMobile,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	await addCards(page, "To do", ["Dig beds"]);
+
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	await cards(page, "To do").first().click();
+	await expect(dialog).toBeFocused();
+	const title = dialog.getByRole("textbox", { name: "Title" });
+
+	// A keypress on opening doesn't replace the title (#194).
+	await page.keyboard.press("x");
+	await expect(title).toHaveValue("Dig beds");
+
+	// No border at rest; one on hover (not on phones) and on focus.
+	const TRANSPARENT = "rgba(0, 0, 0, 0)";
+	const border = () =>
+		title.evaluate((box) => getComputedStyle(box).borderTopColor);
+	expect(await border()).toBe(TRANSPARENT);
+	if (!isMobile) {
+		await title.hover();
+		await expect.poll(border).not.toBe(TRANSPARENT);
+		await dialog.getByText("In To do").hover();
+	}
+	await title.focus();
+	await expect.poll(border).not.toBe(TRANSPARENT);
+	await expect(title).toHaveCSS("font-weight", "600");
+});
+
+test("the Card dialog's footer puts Move to first and Delete card last", async ({
+	page,
+	isMobile,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	await addCards(page, "To do", ["Dig beds"]);
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	await cards(page, "To do").first().click();
+
+	const [moveTo, deleteCard] = await Promise.all([
+		dialog.getByRole("button", { name: "Move to" }).boundingBox(),
+		dialog.getByRole("button", { name: "Delete card" }).boundingBox(),
+	]);
+	if (!moveTo || !deleteCard) throw new Error("not on screen");
+	if (isMobile) {
+		// Phones stack them: Move to above Delete card (#194).
+		expect(moveTo.y + moveTo.height).toBeLessThanOrEqual(deleteCard.y);
+	} else {
+		// Desktops keep one row: Move to on the left, Delete card on the right.
+		expect(Math.abs(moveTo.y - deleteCard.y)).toBeLessThanOrEqual(1);
+		expect(moveTo.x + moveTo.width).toBeLessThan(deleteCard.x);
+	}
+});
+
 test.describe("on a desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout");
 
