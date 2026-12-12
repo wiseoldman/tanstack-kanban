@@ -42,9 +42,9 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 				{!collapsed && (
 					<Link
 						to="/"
-						className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 font-semibold text-lg"
+						className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 font-semibold"
 					>
-						<AppMark className="size-6" />
+						<AppMark className="size-5" />
 						<span className="truncate">TanStack Kanban</span>
 					</Link>
 				)}
