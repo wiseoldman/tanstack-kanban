@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 
+import { AppMark } from "#/components/AppMark";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -111,7 +112,11 @@ export function SignInPage({
 
 	return (
 		<main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center px-4 py-8">
-			<p className="mb-6 font-semibold text-lg">TanStack Kanban</p>
+			{/* The page's one recognisable element; everything below stays quiet. */}
+			<p className="mb-8 flex items-center gap-3 font-semibold text-xl tracking-tight">
+				<AppMark className="size-10" />
+				TanStack Kanban
+			</p>
 			{sentTo ? (
 				<section aria-live="polite">
 					<h1 className="font-bold text-2xl tracking-tight">
