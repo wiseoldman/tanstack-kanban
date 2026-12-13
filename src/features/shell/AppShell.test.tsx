@@ -123,6 +123,17 @@ describe("AppShell", () => {
 		expect(screen.getByText("Signed-in user")).toBeVisible();
 	});
 
+	it("shows the app mark before the product name, without changing the link's name", async () => {
+		stubViewport(1280);
+		await renderShellAt("/");
+
+		const home = screen.getByRole("link", { name: "TanStack Kanban" });
+		const mark = home.querySelector('[data-slot="app-mark"]');
+		expect(mark).toBeInTheDocument();
+		expect(mark).toHaveAttribute("aria-hidden", "true");
+		expect(home.firstElementChild).toBe(mark);
+	});
+
 	it("collapses to icons and expands again, naming what its button will do", async () => {
 		stubViewport(1280);
 		await renderShellAt("/");
