@@ -1,9 +1,30 @@
-/** What `/` shows in place of the list when the User has no Boards yet. */
-export function NoBoards() {
+import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
+
+/**
+ * What `/` shows in place of the list when the User has no Boards yet: says
+ * so, and offers New board, the same dialog as the header's New.
+ */
+export function NoBoards({
+	onCreate,
+	templates,
+}: {
+	onCreate: (name: string, templateId?: string) => Promise<void>;
+	templates?: ReadonlyArray<TemplateChoice>;
+}) {
 	return (
-		<div className="mt-6 text-muted-foreground">
-			<p>No boards yet.</p>
-			<p className="mt-1">Create your first one with New.</p>
+		<div className="mt-2 rounded-lg border border-dashed px-6 py-8">
+			<p className="font-medium">No boards yet.</p>
+			<p className="mt-1 max-w-prose text-muted-foreground text-sm">
+				A board holds your columns and cards. Start with a blank one or from a
+				template.
+			</p>
+			<div className="mt-4">
+				<NewBoardDialog
+					onCreate={onCreate}
+					templates={templates}
+					label="New board"
+				/>
+			</div>
 		</div>
 	);
 }

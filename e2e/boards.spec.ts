@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
@@ -11,7 +11,8 @@ const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
 async function createBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "New" }).click();
+	// New in the header, or New board in the empty state: never both.
+	await page.getByRole("button", { name: /^New( board)?$/ }).click();
 	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await expect(dialog).toBeHidden();
@@ -41,6 +42,77 @@ test("a new User sees no Boards, creates some from New, newest first, and opens 
 		page.getByRole("heading", { level: 1, name: "Home renovation" }),
 	).toBeVisible();
 	await expect(page).toHaveTitle("Home renovation · TanStack Kanban");
+});
+
+test("a User with no Boards creates the first from the empty state's New board", async ({
+	page,
+}) => {
+	await signIn(page);
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Boards" }),
+	).toBeVisible();
+	await expect(page.getByText("No boards yet.")).toBeVisible();
+	// The empty state carries the only New board button.
+	await expect(
+		page.getByRole("button", { name: "New", exact: true }),
+	).toHaveCount(0);
+
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "New board" }).click();
+	await dialog.getByLabel("Name").fill("Garden");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(dialog).toBeHidden();
+
+	await expect(boardLinks(page)).toHaveText(["Garden 0 cards"]);
+	await expect(page.getByText("No boards yet.")).toHaveCount(0);
+	await expect(
+		page.getByRole("button", { name: "New", exact: true }),
+	).toBeVisible();
+});
+
+/** The horizontal centre of `locator`'s box, in CSS pixels. */
+async function centreX(locator: Locator): Promise<number> {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error("not on screen");
+	return box.x + box.width / 2;
+}
+
+test("the list pages sit in one centred column, with no sideways overflow", async ({
+	page,
+	isMobile,
+}) => {
+	if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+	await signIn(page);
+	await createBoard(page, "Garden");
+
+	const main = page.getByRole("main");
+	const lefts: number[] = [];
+	for (const path of ["/", "/templates", "/settings"]) {
+		await page.goto(path);
+		const heading = page.getByRole("heading", { level: 1 });
+		await expect(heading).toBeVisible();
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth,
+		);
+		expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+		// The column (its header spans it) is centred in the page.
+		const header = main.locator("header", { has: heading });
+		expect(
+			Math.abs((await centreX(header)) - (await centreX(main))),
+			`${path} column is centred`,
+		).toBeLessThanOrEqual(2);
+		lefts.push((await heading.boundingBox())?.x ?? Number.NaN);
+	}
+	// Every list page's title starts at the same x.
+	expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+
+	if (!isMobile) {
+		// Rows keep a readable width on a wide screen.
+		await page.goto("/");
+		const row = await boardLinks(page).first().boundingBox();
+		expect(row?.width).toBeLessThanOrEqual(768);
+	}
 });
 
 test("each Board shows how many Cards are on it", async ({ page }) => {

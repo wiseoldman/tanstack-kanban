@@ -33,14 +33,16 @@ export interface TemplateChoice {
  * With `templates`, a "Use template" switch, off whenever the dialog opens,
  * shows a picker of them, the first one chosen; while it is on, `onCreate`
  * also gets the chosen Template's id. Closes when `onCreate` resolves; stays
- * open with an error if it rejects.
+ * open with an error if it rejects. `label` names the button (default New).
  */
 export function NewBoardDialog({
 	onCreate,
 	templates = [],
+	label = "New",
 }: {
 	onCreate: (name: string, templateId?: string) => Promise<void>;
 	templates?: ReadonlyArray<TemplateChoice>;
+	label?: string;
 }) {
 	const [useTemplate, setUseTemplate] = useState(false);
 	const [templateId, setTemplateId] = useState(templates[0]?.id);
@@ -61,7 +63,7 @@ export function NewBoardDialog({
 			<DialogTrigger asChild>
 				<Button>
 					<PlusIcon aria-hidden="true" />
-					New
+					{label}
 				</Button>
 			</DialogTrigger>
 			<DialogContent>

@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 
+import { ListPage } from "#/components/ListPage";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -57,10 +58,7 @@ export function SettingsPage({
 	linkFailed?: boolean;
 } & SettingsActions) {
 	return (
-		<div className="mx-auto w-full max-w-3xl px-4 py-8 md:py-16">
-			<h1 className="font-bold text-3xl tracking-tight md:text-4xl">
-				Settings
-			</h1>
+		<ListPage title="Settings">
 			<Profile
 				name={settings.name}
 				email={settings.email}
@@ -78,7 +76,7 @@ export function SettingsPage({
 				onUnlink={onUnlink}
 			/>
 			<DeleteUser email={settings.email} onDelete={onDelete} />
-		</div>
+		</ListPage>
 	);
 }
 
@@ -193,7 +191,6 @@ function Profile({
 }) {
 	const headingId = useId();
 	const nameId = useId();
-	const emailId = useId();
 	const [draft, setDraft] = useState(name);
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
@@ -220,7 +217,7 @@ function Profile({
 	}
 
 	return (
-		<section aria-labelledby={headingId} className="mt-10">
+		<section aria-labelledby={headingId}>
 			<h2 id={headingId} className="font-semibold text-lg">
 				Profile
 			</h2>
@@ -253,11 +250,12 @@ function Profile({
 						</p>
 					)}
 				</div>
-				<div className="space-y-2">
-					<Label htmlFor={emailId}>Email</Label>
-					<Input id={emailId} value={email} readOnly />
-				</div>
 			</form>
+			{/* Not a box: the email can't be changed here, so it reads as text. */}
+			<dl className="mt-4 space-y-2">
+				<dt className="font-medium text-sm leading-none">Email</dt>
+				<dd className="break-words text-sm">{email}</dd>
+			</dl>
 		</section>
 	);
 }

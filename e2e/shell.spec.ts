@@ -8,7 +8,7 @@ import { signIn } from "./helpers/auth";
 const pages = [
 	{ link: "Templates", path: "/templates", heading: "Templates" },
 	{ link: "Settings", path: "/settings", heading: "Settings" },
-	{ link: "Boards", path: "/", heading: "TanStack Kanban" },
+	{ link: "Boards", path: "/", heading: "Boards" },
 ] as const;
 
 // Every page is behind sign-in now.

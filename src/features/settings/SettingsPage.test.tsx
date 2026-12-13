@@ -89,12 +89,14 @@ describe("SettingsPage linked sign-ins", () => {
 });
 
 describe("SettingsPage profile", () => {
-	it("shows the email, read-only", () => {
+	it("shows the email as text under its label, not as a box", () => {
 		renderPage();
 
-		const email = screen.getByLabelText("Email");
-		expect(email).toHaveValue("ada@example.com");
-		expect(email).toHaveAttribute("readonly");
+		expect(screen.getByRole("term")).toHaveTextContent("Email");
+		expect(screen.getByRole("definition")).toHaveTextContent("ada@example.com");
+		expect(
+			screen.queryByRole("textbox", { name: "Email" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("saves a new display name, trimmed", async () => {

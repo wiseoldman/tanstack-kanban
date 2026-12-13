@@ -14,7 +14,7 @@ test("home page loads", async ({ page }) => {
 
 	await expect(page).toHaveTitle("TanStack Kanban");
 	await expect(
-		page.getByRole("heading", { level: 1, name: "TanStack Kanban" }),
+		page.getByRole("heading", { level: 1, name: "Boards" }),
 	).toBeVisible();
 });
 
