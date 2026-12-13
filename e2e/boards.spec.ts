@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
@@ -71,14 +71,14 @@ test("a User with no Boards creates the first from the empty state's New board",
 	).toBeVisible();
 });
 
-/** Where the page's h1 starts, in CSS pixels from the left. */
-async function headingX(page: Page): Promise<number> {
-	const box = await page.getByRole("heading", { level: 1 }).boundingBox();
-	if (!box) throw new Error("no h1 on screen");
-	return box.x;
+/** The horizontal centre of `locator`'s box, in CSS pixels. */
+async function centreX(locator: Locator): Promise<number> {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error("not on screen");
+	return box.x + box.width / 2;
 }
 
-test("the list pages' titles start where a Board's name does, with no sideways overflow", async ({
+test("the list pages sit in one centred column, with no sideways overflow", async ({
 	page,
 	isMobile,
 }) => {
@@ -86,32 +86,32 @@ test("the list pages' titles start where a Board's name does, with no sideways o
 	await signIn(page);
 	await createBoard(page, "Garden");
 
-	const xs: Record<string, number> = {};
+	const main = page.getByRole("main");
+	const lefts: number[] = [];
 	for (const path of ["/", "/templates", "/settings"]) {
 		await page.goto(path);
-		xs[path] = await headingX(page);
+		const heading = page.getByRole("heading", { level: 1 });
+		await expect(heading).toBeVisible();
 		const overflow = await page.evaluate(
 			() => document.documentElement.scrollWidth - window.innerWidth,
 		);
 		expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+		// The column (its header spans it) is centred in the page.
+		const header = main.locator("header", { has: heading });
+		expect(
+			Math.abs((await centreX(header)) - (await centreX(main))),
+			`${path} column is centred`,
+		).toBeLessThanOrEqual(2);
+		lefts.push((await heading.boundingBox())?.x ?? Number.NaN);
 	}
-	await page.goto("/");
+	// Every list page's title starts at the same x.
+	expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(1);
+
 	if (!isMobile) {
 		// Rows keep a readable width on a wide screen.
+		await page.goto("/");
 		const row = await boardLinks(page).first().boundingBox();
 		expect(row?.width).toBeLessThanOrEqual(768);
-	}
-	await boardLinks(page).first().click();
-	await expect(
-		page.getByRole("heading", { level: 1, name: "Garden" }),
-	).toBeVisible();
-	const boardX = await headingX(page);
-
-	for (const [path, x] of Object.entries(xs)) {
-		expect(
-			Math.abs(x - boardX),
-			`${path} h1 vs Board name`,
-		).toBeLessThanOrEqual(2);
 	}
 });
 
