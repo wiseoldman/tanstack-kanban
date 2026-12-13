@@ -1,4 +1,4 @@
-import { cn } from "#/lib/utils";
+import { cn } from "cn";
 
 import { CHIP_CLASSES, SWATCH_CLASSES } from "./label-colors";
 import type { Label } from "./schema";

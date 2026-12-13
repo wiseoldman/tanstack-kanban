@@ -1,4 +1,4 @@
-import { cn } from "#/lib/utils";
+import { cn } from "cn";
 
 /**
  * The app's mark: the favicon's three bars of falling height, one per

@@ -5,9 +5,9 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { cn } from "cn";
 
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
-import { cn } from "#/lib/utils";
 
 import type { Card } from "./schema";
 

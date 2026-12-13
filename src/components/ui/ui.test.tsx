@@ -2,6 +2,7 @@
 // this setup, independently of any feature that uses them.
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { cn } from "cn";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { Avatar, AvatarFallback } from "./avatar";
@@ -120,5 +121,25 @@ describe("shadcn components", () => {
 		);
 
 		expect(screen.getByRole("button", { name: "Roadmap" })).toBeVisible();
+	});
+});
+
+// The components merge a caller's className with their own through `cn`
+// (npm `cn`, shadcn's clsx + tailwind-merge replacement), so a caller's
+// Tailwind class wins over a conflicting default instead of both applying.
+describe("class merging", () => {
+	it("lets a later Tailwind class override a conflicting earlier one", () => {
+		expect(cn("px-2 text-sm", false, undefined, "px-4")).toBe("text-sm px-4");
+	});
+
+	it("replaces a component's default classes with the caller's", () => {
+		render(<Button className="rounded-none px-6">Save</Button>);
+
+		const classes = screen.getByRole("button", { name: "Save" }).classList;
+		expect(classes).toContain("px-6");
+		expect(classes).toContain("rounded-none");
+		expect(classes).not.toContain("px-2.5");
+		expect(classes).not.toContain("rounded-lg");
+		expect(classes).toContain("h-8");
 	});
 });

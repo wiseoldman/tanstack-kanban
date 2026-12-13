@@ -22,6 +22,7 @@ import {
 	useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { cn } from "cn";
 import { GripVerticalIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
@@ -35,7 +36,6 @@ import {
 import { withCardMoved } from "#/features/cards/use-card-order";
 import type { LabelView } from "#/features/labels/LabelChip";
 import { useIsMobile } from "#/lib/hooks/use-mobile";
-import { cn } from "#/lib/utils";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
 import { CardCount, ColumnTabs } from "./ColumnTabs";
