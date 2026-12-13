@@ -3,6 +3,7 @@ import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -117,14 +118,13 @@ export function LabelsPanel({
 									className="flex list-none items-center gap-1"
 								>
 									{pick && (
-										<input
-											type="checkbox"
+										<Checkbox
 											aria-label={label.name}
 											checked={pick.carried.includes(label.id)}
-											onChange={(event) =>
-												pick.toggle(label.id, event.target.checked)
+											onCheckedChange={(checked) =>
+												pick.toggle(label.id, checked === true)
 											}
-											className="mx-1.5 size-4 shrink-0 accent-primary"
+											className="mx-1.5"
 										/>
 									)}
 									<ColorMenu

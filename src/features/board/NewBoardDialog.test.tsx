@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -98,6 +98,37 @@ describe("NewBoardDialog", () => {
 		await userEvent.type(screen.getByLabelText("Name"), "App{Enter}");
 
 		expect(onCreate).toHaveBeenCalledExactlyOnceWith("App", "software");
+	});
+
+	it("offers the Templates as a named radio group, changed by arrow keys", async () => {
+		const onCreate = vi.fn(async () => {});
+		render(<NewBoardDialog onCreate={onCreate} templates={templates} />);
+
+		const dialog = await openDialog();
+		await userEvent.click(screen.getByRole("switch", { name: "Use template" }));
+		const group = screen.getByRole("radiogroup", { name: "Template" });
+		expect(
+			dialog.querySelector("input[type=radio]:not([aria-hidden])"),
+		).toBeNull();
+
+		await userEvent.tab();
+		expect(screen.getByRole("radio", { name: /Basic/ })).toHaveFocus();
+		// Radix moves focus a tick after keydown, and checks the item only
+		// while the arrow is still down, so hold it until focus has moved.
+		await userEvent.keyboard("{ArrowDown>}");
+		await waitFor(() =>
+			expect(screen.getByRole("radio", { name: /Software/ })).toBeChecked(),
+		);
+		await userEvent.keyboard("{/ArrowDown}");
+		expect(screen.getByRole("radio", { name: /Basic/ })).not.toBeChecked();
+		expect(group).toContainElement(
+			screen.getByRole("radio", { name: /Software/ }),
+		);
+
+		await userEvent.click(screen.getByText("3 columns · no labels"));
+		expect(screen.getByRole("radio", { name: /Basic/ })).toBeChecked();
+		await userEvent.type(screen.getByLabelText("Name"), "App{Enter}");
+		expect(onCreate).toHaveBeenCalledExactlyOnceWith("App", "basic");
 	});
 
 	it("turns Use template off again when opened again", async () => {
