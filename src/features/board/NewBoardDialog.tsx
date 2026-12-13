@@ -13,6 +13,7 @@ import {
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
 import { Switch } from "#/components/ui/switch";
 import { cn } from "#/lib/utils";
 
@@ -57,6 +58,7 @@ export function NewBoardDialog({
 		);
 	const nameId = useId();
 	const switchId = useId();
+	const templateIdPrefix = useId();
 
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
@@ -97,23 +99,23 @@ export function NewBoardDialog({
 						</div>
 					)}
 					{useTemplate && (
-						<fieldset className="grid gap-2">
-							<legend className="sr-only">Template</legend>
+						<RadioGroup
+							aria-label="Template"
+							value={templateId}
+							onValueChange={setTemplateId}
+						>
 							{templates.map((template) => (
 								<label
 									key={template.id}
+									htmlFor={`${templateIdPrefix}-${template.id}`}
 									className={cn(
 										"flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-focus-visible:outline-2 has-focus-visible:outline-ring",
 										template.id === templateId && "border-primary bg-accent",
 									)}
 								>
-									<input
-										type="radio"
-										name="template"
+									<RadioGroupItem
+										id={`${templateIdPrefix}-${template.id}`}
 										value={template.id}
-										checked={template.id === templateId}
-										onChange={() => setTemplateId(template.id)}
-										className="accent-primary"
 									/>
 									<span className="grid">
 										<span className="font-medium">{template.name}</span>
@@ -123,7 +125,7 @@ export function NewBoardDialog({
 									</span>
 								</label>
 							))}
-						</fieldset>
+						</RadioGroup>
 					)}
 					{failed && (
 						<p role="alert" className="text-destructive text-sm">
