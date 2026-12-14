@@ -1,7 +1,7 @@
+import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
 import { Tabs, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { cn } from "#/lib/utils";
 
 import type { Column } from "./schema";
 

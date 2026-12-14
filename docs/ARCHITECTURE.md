@@ -20,7 +20,7 @@ src/
 │   ├── cards/              # Cards: create, edit, move between Columns (not built yet)
 │   └── shell/              # the layout every signed-in page lives in: sidebar, user menu slot
 ├── components/ui/          # shared shadcn components
-├── lib/                    # small shared helpers (cn(), useIsMobile)
+├── lib/                    # small shared helpers (useIsMobile)
 ├── db.ts                   # getDb(), migrateDb(), openMemoryDb()
 ├── router.tsx              # creates the router from routeTree.gen.ts
 └── routeTree.gen.ts        # generated, committed, never edited by hand

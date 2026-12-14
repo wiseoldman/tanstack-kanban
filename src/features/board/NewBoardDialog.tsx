@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -15,7 +16,6 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
 import { Switch } from "#/components/ui/switch";
-import { cn } from "#/lib/utils";
 
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
 import { useBoardNameDialog } from "./use-board-name-dialog";

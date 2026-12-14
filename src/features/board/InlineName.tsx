@@ -1,8 +1,8 @@
+import { cn } from "cn";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Input } from "#/components/ui/input";
-import { cn } from "#/lib/utils";
 
 /**
  * A name that turns into a text box when clicked. Enter or leaving the box
