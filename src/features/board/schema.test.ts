@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { type Db, MIGRATIONS_FOLDER, openMemoryDb } from "#/db";
 
-import { SEED_USER, seed } from "../../../scripts/seed.ts";
 import { board } from "./schema";
 
 const opened: { $client: { close(): Promise<void> } }[] = [];
@@ -68,13 +67,19 @@ describe("Board owner", () => {
 		await migrate(client, {
 			migrationsFolder: migrationsBefore(CONTRACT_MIGRATION),
 		});
-		const seeded = await seed(db);
+		// Plain SQL, not today's seed: today's queries read columns that later
+		// migrations add (#209), which that release's database doesn't have.
+		await db.execute(
+			sql`INSERT INTO "user" ("id", "name", "email") VALUES ('ada', 'Ada', 'ada@example.test')`,
+		);
+		await db.execute(
+			sql`INSERT INTO "board" ("name", "owner_id") VALUES ('Garden', 'ada'), ('Home', 'ada')`,
+		);
 
 		await migrate(client, { migrationsFolder: MIGRATIONS_FOLDER });
 
 		const owners = await db.select({ ownerId: board.ownerId }).from(board);
-		expect(owners).toHaveLength(seeded);
-		expect(owners.every((b) => b.ownerId === SEED_USER.id)).toBe(true);
+		expect(owners).toEqual([{ ownerId: "ada" }, { ownerId: "ada" }]);
 		await expect(insertOwnerlessBoard(db)).rejects.toMatchObject(NOT_NULL);
 	});
 });

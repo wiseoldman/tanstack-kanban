@@ -39,6 +39,11 @@ export const board = pgTable(
 			.notNull()
 			.defaultNow()
 			.$onUpdate(() => new Date()),
+		/**
+		 * When the User archived the Board, or null while it is active. An
+		 * archived Board leaves the Active list on `/` but stays editable.
+		 */
+		archivedAt: timestamp("archived_at", { withTimezone: true }),
 	},
 	(t) => [index("board_owner_id_idx").on(t.ownerId)],
 );

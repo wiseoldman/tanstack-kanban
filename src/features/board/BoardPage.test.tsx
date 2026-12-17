@@ -264,6 +264,37 @@ describe("BoardPage", () => {
 		).toEqual(["Labels", "Make template", "Delete board"]);
 	});
 
+	it("archives the Board from the actions menu, given onArchive, with no confirmation", async () => {
+		const onArchive = vi.fn(async () => {});
+		const user = userEvent.setup();
+		render(
+			<BoardPage
+				board={board}
+				columns={columns}
+				cards={cards}
+				labels={labels}
+				actions={actions()}
+				onOpenCard={() => {}}
+				onMakeTemplate={async () => {}}
+				onArchive={onArchive}
+			/>,
+		);
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		const menu = await screen.findByRole("menu", { name: "Board actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Make template", "Archive board", "Delete board"]);
+		await user.click(
+			within(menu).getByRole("menuitem", { name: "Archive board" }),
+		);
+
+		expect(onArchive).toHaveBeenCalledOnce();
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	});
+
 	it("opens and works the menu by keyboard", async () => {
 		const { actions, user } = renderPage();
 

@@ -142,4 +142,62 @@ describe("BoardList", () => {
 
 		expect(onCreate).toHaveBeenCalledWith("Garden");
 	});
+
+	describe("Active and Archived tabs", () => {
+		it("shows both tabs with Active chosen by default", async () => {
+			await renderInRouter(<BoardList boards={[]} onCreate={noop} />);
+
+			expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+				"Active",
+				"Archived",
+			]);
+			expect(screen.getByRole("tab", { name: "Active" })).toHaveAttribute(
+				"aria-selected",
+				"true",
+			);
+		});
+
+		it("asks to switch tabs when another is picked", async () => {
+			const onTabChange = vi.fn();
+			await renderInRouter(
+				<BoardList boards={[]} onCreate={noop} onTabChange={onTabChange} />,
+			);
+
+			await userEvent.click(screen.getByRole("tab", { name: "Archived" }));
+
+			expect(onTabChange).toHaveBeenCalledWith("archived");
+		});
+
+		it("on Archived, lists the Boards given with their Card counts, as links, and offers no New", async () => {
+			await renderInRouter(
+				<BoardList
+					tab="archived"
+					boards={[{ id: "1", name: "Old garden", cardCount: 3 }]}
+					onCreate={noop}
+				/>,
+			);
+
+			expect(screen.getByRole("tab", { name: "Archived" })).toHaveAttribute(
+				"aria-selected",
+				"true",
+			);
+			const link = screen.getByRole("link", { name: "Old garden 3 cards" });
+			expect(link).toHaveAttribute("href", "/boards/1");
+			expect(
+				screen.queryByRole("button", { name: "New" }),
+			).not.toBeInTheDocument();
+		});
+
+		it("on Archived with none, says so instead of offering New board", async () => {
+			await renderInRouter(
+				<BoardList tab="archived" boards={[]} onCreate={noop} />,
+			);
+
+			expect(screen.getByText("No archived boards.")).toBeInTheDocument();
+			expect(screen.queryByText("No boards yet.")).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole("button", { name: /New/ }),
+			).not.toBeInTheDocument();
+		});
+	});
 });

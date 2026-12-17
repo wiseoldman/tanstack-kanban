@@ -1,4 +1,5 @@
 import {
+	ArchiveIcon,
 	BookmarkPlusIcon,
 	CopyPlusIcon,
 	EllipsisIcon,
@@ -125,7 +126,8 @@ type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
  * `/boards/<id>` and `/templates/<id>`. The header is the name, which
  * renames on click, then Add column and an actions menu ("⋯") with the
  * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
- * template on a Template (given `onUseTemplate`), and Delete. A Board's
+ * template on a Template (given `onUseTemplate`), Archive board (given
+ * `onArchive`, with no confirmation since it can be undone), and Delete. A Board's
  * header also has the Label filter; a Template has none. From tablet width
  * up it is one row; on a phone the name has a row of its own, where it wraps
  * instead of being cut short, and the buttons sit under it. Under the header the
@@ -149,6 +151,7 @@ export function BoardPage({
 	onLabelFilterChange = () => {},
 	onMakeTemplate,
 	onUseTemplate,
+	onArchive,
 }: {
 	kind?: BoardKind;
 	/** The Board, or the Template. */
@@ -168,6 +171,8 @@ export function BoardPage({
 	onMakeTemplate?: (name: string) => Promise<void>;
 	/** Makes a Board from the Template, with this name; offered when given. */
 	onUseTemplate?: (name: string) => Promise<void>;
+	/** Archives the Board, then leaves the page; offered when given. */
+	onArchive?: () => Promise<void>;
 }) {
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
@@ -229,6 +234,12 @@ export function BoardPage({
 
 	function deleteBoard() {
 		actions.deleteBoard().catch(() => toast.error(words.failed));
+	}
+
+	function archive() {
+		onArchive?.().catch(() =>
+			toast.error("Couldn't archive the board. Try again."),
+		);
 	}
 
 	function deleteColumn(columnId: string) {
@@ -315,6 +326,12 @@ export function BoardPage({
 								>
 									<CopyPlusIcon aria-hidden="true" />
 									Use template
+								</DropdownMenuItem>
+							)}
+							{onArchive && (
+								<DropdownMenuItem onSelect={archive}>
+									<ArchiveIcon aria-hidden="true" />
+									Archive board
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuSeparator />

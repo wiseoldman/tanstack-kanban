@@ -6,6 +6,7 @@ import { requireUser } from "#/features/auth/auth.functions";
 import { type Holder, holderInput } from "./holder";
 import {
 	addColumn,
+	archiveBoard,
 	createBoard,
 	deleteBoard,
 	deleteColumn,
@@ -22,11 +23,19 @@ import { readView } from "./view";
 // write to something missing or someone else's rejects with "Not found", the
 // same for both.
 
-/** The User's Boards, newest first, each with its Card count, for the `/` loader. */
+/**
+ * The User's active Boards, or with `archived` their archived ones, newest
+ * first, each with its Card count, for the `/` loader.
+ */
 export const getBoards = createServerFn({ method: "GET" })
 	.middleware([requireUser])
-	.handler(async ({ context }) =>
-		listBoardsWithCardCounts(await getDb(), context.user.id),
+	.validator((input: { archived?: boolean } | undefined) => ({
+		archived: input?.archived === true,
+	}))
+	.handler(async ({ context, data }) =>
+		listBoardsWithCardCounts(await getDb(), context.user.id, {
+			archived: data.archived,
+		}),
 	);
 
 /**
@@ -72,6 +81,16 @@ export const renameBoardFn = createServerFn({ method: "POST" })
 			}),
 		),
 	);
+
+/** Archives the Board: it leaves the Active list on `/`, and stays editable. */
+export const archiveBoardFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { boardId: string }) => ({
+		boardId: String(input.boardId),
+	}))
+	.handler(async ({ context, data }) => {
+		found(await archiveBoard(await getDb(), context.user.id, data.boardId));
+	});
 
 /** Deletes the Board, its Columns and their Cards for good. */
 export const deleteBoardFn = createServerFn({ method: "POST" })
