@@ -31,7 +31,10 @@ async function menuItemGaps(page: Page): Promise<number[]> {
 	return boxes.slice(1).map((box, i) => box.top - boxes[i].bottom);
 }
 
-/** The menu items have a small, even gap between them (#208). */
+/**
+ * Every gap is the same and small: AppSidebar sets `gap-1` (4px), and the
+ * 2-8px range lets that drift a little without letting the items touch.
+ */
 async function expectEvenMenuGaps(page: Page) {
 	await expect(async () => {
 		const gaps = await menuItemGaps(page);
@@ -108,8 +111,6 @@ test.describe("desktop sidebar collapse", () => {
 		await collapse(page);
 		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
 		await expect(collapseButton(page)).toBeHidden();
-		// The icon rail keeps the menu items' gap (#208).
-		await expectEvenMenuGaps(page);
 		// The framed page grows into the space the sidebar gave up.
 		await expect
 			.poll(async () => (await frame(page).boundingBox())?.x)
@@ -124,6 +125,14 @@ test.describe("desktop sidebar collapse", () => {
 		await expandButton(page).click();
 		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
 		await expect(collapseButton(page)).toBeVisible();
+	});
+
+	test("the icon rail's menu items have a small, even gap between them (#208)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await collapse(page);
+		await expectEvenMenuGaps(page);
 	});
 
 	test("the sidebar snaps open and shut, with no slide (#186)", async ({
