@@ -20,6 +20,30 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const menuButton = (page: Page) =>
 	page.getByRole("button", { name: "Open menu" });
 
+/**
+ * The vertical gaps, in CSS pixels, between each pair of neighbouring menu
+ * items' highlight boxes (the links carry the hover and current highlight).
+ */
+async function menuItemGaps(page: Page): Promise<number[]> {
+	const boxes = await nav(page)
+		.getByRole("link")
+		.evaluateAll((links) => links.map((l) => l.getBoundingClientRect()));
+	return boxes.slice(1).map((box, i) => box.top - boxes[i].bottom);
+}
+
+/** The menu items have a small, even gap between them (#208). */
+async function expectEvenMenuGaps(page: Page) {
+	await expect(async () => {
+		const gaps = await menuItemGaps(page);
+		expect(gaps).toHaveLength(pages.length - 1);
+		for (const gap of gaps) {
+			expect(gap).toBeGreaterThanOrEqual(2);
+			expect(gap).toBeLessThanOrEqual(8);
+			expect(gap).toBeCloseTo(gaps[0], 1);
+		}
+	}).toPass({ timeout: 5_000 });
+}
+
 test.describe("desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout only");
 
@@ -46,6 +70,13 @@ test.describe("desktop", () => {
 			);
 			await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 		}
+	});
+
+	test("the menu items have a small, even gap between them (#208)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await expectEvenMenuGaps(page);
 	});
 });
 
@@ -77,6 +108,8 @@ test.describe("desktop sidebar collapse", () => {
 		await collapse(page);
 		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
 		await expect(collapseButton(page)).toBeHidden();
+		// The icon rail keeps the menu items' gap (#208).
+		await expectEvenMenuGaps(page);
 		// The framed page grows into the space the sidebar gave up.
 		await expect
 			.poll(async () => (await frame(page).boundingBox())?.x)
@@ -220,6 +253,15 @@ test.describe("phone", () => {
 		});
 		expect(animation.name).not.toBe("none");
 		expect(animation.duration).toBeGreaterThan(0);
+	});
+
+	test("the sheet's menu items have a small, even gap between them (#208)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await menuButton(page).click();
+		await expect(page.getByRole("dialog")).toBeVisible();
+		await expectEvenMenuGaps(page);
 	});
 
 	test("the sidebar opens as a sheet from the menu button and closes on navigation", async ({
