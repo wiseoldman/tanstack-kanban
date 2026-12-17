@@ -69,7 +69,7 @@ function BoardRoute() {
 			remove={() => deleteBoardFn({ data: { boardId } })}
 			afterDelete={() => router.navigate({ to: "/" })}
 			makeTemplate={makeTemplate}
-			// An archived Board is already archived: #210 offers Unarchive.
+			// Archive is hidden once the Board is archived; Unarchive is #210.
 			archive={board.archivedAt ? undefined : archive}
 		/>
 	);

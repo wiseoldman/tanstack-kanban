@@ -11,10 +11,19 @@ import {
 /** `?tab=archived` shows the archived Boards; Active, the default, has no param. */
 type BoardsSearch = { tab?: "archived" };
 
+/** The search params that show `tab`. */
+function searchFor(tab: BoardsTab): BoardsSearch {
+	return tab === "archived" ? { tab } : {};
+}
+
+/** The tab the search params show. */
+function tabOf(search: { tab?: unknown }): BoardsTab {
+	return search.tab === "archived" ? "archived" : "active";
+}
+
 export const Route = createFileRoute("/")({
-	validateSearch: (search: Record<string, unknown>): BoardsSearch =>
-		search.tab === "archived" ? { tab: "archived" } : {},
-	loaderDeps: ({ search }) => ({ archived: search.tab === "archived" }),
+	validateSearch: (search: Record<string, unknown>) => searchFor(tabOf(search)),
+	loaderDeps: ({ search }) => ({ archived: tabOf(search) === "archived" }),
 	loader: async ({ deps: { archived } }) => {
 		// Templates are only for New board, which only Active offers.
 		const [boards, templates] = await Promise.all([
@@ -29,9 +38,8 @@ export const Route = createFileRoute("/")({
 function Home() {
 	const router = useRouter();
 	const navigate = Route.useNavigate();
-	const { tab: shown } = Route.useSearch();
+	const tab = tabOf(Route.useSearch());
 	const { boards, templates } = Route.useLoaderData();
-	const tab: BoardsTab = shown ?? "active";
 
 	async function create(name: string, templateId?: string) {
 		await (templateId
@@ -43,11 +51,7 @@ function Home() {
 	return (
 		<BoardList
 			tab={tab}
-			onTabChange={(next) =>
-				void navigate({
-					search: next === "archived" ? { tab: "archived" } : {},
-				})
-			}
+			onTabChange={(next) => void navigate({ search: searchFor(next) })}
 			boards={boards}
 			onCreate={create}
 			templates={templates}
