@@ -160,3 +160,51 @@ describe("SignInPage app mark", () => {
 		expect(mark()).toBeInTheDocument();
 	});
 });
+
+describe("SignInPage focus", () => {
+	async function sendLink() {
+		await userEvent.type(screen.getByLabelText("Email"), "ada@example.com");
+		await userEvent.click(
+			screen.getByRole("button", { name: "Email me a sign-in link" }),
+		);
+		return screen.findByRole("heading", { name: "Check your email" });
+	}
+
+	it("moves focus to Check your email once the link is sent", async () => {
+		renderPage();
+
+		expect(await sendLink()).toHaveFocus();
+	});
+
+	it("goes back to the email field, address kept, from Send another link", async () => {
+		renderPage();
+		await sendLink();
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Send another link" }),
+		);
+
+		expect(screen.getByLabelText("Email")).toHaveFocus();
+		expect(screen.getByLabelText("Email")).toHaveValue("ada@example.com");
+	});
+});
+
+describe("SignInPage provider buttons", () => {
+	it("marks the provider being opened as busy and holds the others", async () => {
+		renderPage({
+			providers: ["google", "github"],
+			signInWith: vi.fn(() => new Promise<never>(() => {})),
+		});
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Continue with Google" }),
+		);
+
+		expect(
+			screen.getByRole("button", { name: "Continue with Google" }),
+		).toHaveAttribute("aria-busy", "true");
+		expect(
+			screen.getByRole("button", { name: "Continue with GitHub" }),
+		).toBeDisabled();
+	});
+});

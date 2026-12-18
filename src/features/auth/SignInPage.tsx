@@ -1,4 +1,5 @@
-import { type FormEvent, useId, useState } from "react";
+import { LoaderCircle } from "lucide-react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { AppMark } from "#/components/AppMark";
 import { Button } from "#/components/ui/button";
@@ -17,6 +18,16 @@ const PROVIDER_NAMES: Record<ProviderId, string> = {
 	google: "Google",
 	github: "GitHub",
 };
+
+/**
+ * Every control on the page: a touch-sized 44px on phones, 40px from `sm`, so
+ * the one task here is easy to hit with a thumb.
+ */
+const CONTROL = "h-11 w-full sm:h-10";
+
+/** The thin rule with "or" between ways to sign in. */
+const DIVIDER =
+	"flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border";
 
 /** Asks for a magic link. The Better Auth call is passed in for tests. */
 export type RequestLink = (request: {
@@ -60,10 +71,23 @@ export function SignInPage({
 	signInWith: SignInWith;
 }) {
 	const [sentTo, setSentTo] = useState<string | null>(null);
+	// Kept after "Send another link", to fill the email field again.
+	const [lastEmail, setLastEmail] = useState("");
 	const [pending, setPending] = useState(false);
 	const [leaving, setLeaving] = useState<ProviderId | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
 	const emailId = useId();
+	const emailRef = useRef<HTMLInputElement>(null);
+	const sentHeadingRef = useRef<HTMLHeadingElement>(null);
+	// Moving between the form and "Check your email" replaces what had focus,
+	// so focus follows: to the new heading, or back to the email field. Not on
+	// the first render, where the browser's own focus stays.
+	const switched = useRef(false);
+	useEffect(() => {
+		if (!switched.current) return;
+		if (sentTo) sentHeadingRef.current?.focus();
+		else emailRef.current?.focus();
+	}, [sentTo]);
 	const hasProviders = providers.length > 0;
 	const errorCallbackURL = `/sign-in?redirect=${encodeURIComponent(redirect)}`;
 
@@ -101,6 +125,8 @@ export function SignInPage({
 			if (result.error) {
 				setFailure(result.error.message || SEND_FAILED);
 			} else {
+				switched.current = true;
+				setLastEmail(email);
 				setSentTo(email);
 			}
 		} catch {
@@ -111,7 +137,9 @@ export function SignInPage({
 	}
 
 	return (
-		<main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center px-4 py-8">
+		// Anchored a little above the middle rather than centred, so the mark and
+		// heading stay put when the form turns into "Check your email".
+		<main className="mx-auto flex min-h-svh w-full max-w-sm flex-col px-4 pt-[max(2rem,20svh)] pb-8">
 			{/* The page's one recognisable element; everything below stays quiet. */}
 			<p className="mb-8 flex items-center gap-3 font-semibold text-xl tracking-tight">
 				<AppMark className="size-10" />
@@ -119,16 +147,23 @@ export function SignInPage({
 			</p>
 			{sentTo ? (
 				<section aria-live="polite">
-					<h1 className="font-bold text-2xl tracking-tight">
+					<h1
+						ref={sentHeadingRef}
+						tabIndex={-1}
+						className="font-bold text-2xl tracking-tight outline-none"
+					>
 						Check your email
 					</h1>
-					<p className="mt-3 text-muted-foreground">
-						We sent a sign-in link to <strong>{sentTo}</strong>. It works once,
-						for {MAGIC_LINK_TTL_SECONDS / 60} minutes.
+					<p className="mt-3 text-pretty text-muted-foreground">
+						We sent a sign-in link to{" "}
+						<strong className="font-semibold text-foreground [overflow-wrap:anywhere]">
+							{sentTo}
+						</strong>
+						. It works once, for {MAGIC_LINK_TTL_SECONDS / 60} minutes.
 					</p>
 					<Button
 						variant="outline"
-						className="mt-6"
+						className={`mt-6 ${CONTROL}`}
 						onClick={() => setSentTo(null)}
 					>
 						Send another link
@@ -145,7 +180,7 @@ export function SignInPage({
 							{errorMessage(error, provider)}
 						</p>
 					) : (
-						<p className="mt-3 text-muted-foreground">
+						<p className="mt-3 text-pretty text-muted-foreground">
 							{hasProviders
 								? "Continue with Google or GitHub, or we'll email you a link. No password needed."
 								: "We'll email you a link to sign in. No password needed."}
@@ -160,12 +195,10 @@ export function SignInPage({
 							className="mt-6 flex flex-col gap-3"
 						>
 							<input type="hidden" name="redirect" value={redirect} />
-							<Button type="submit" variant="secondary">
+							<Button type="submit" variant="secondary" className={CONTROL}>
 								Sign in as preview tester
 							</Button>
-							<p className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-								or
-							</p>
+							<p className={DIVIDER}>or</p>
 						</form>
 					)}
 					{hasProviders && (
@@ -174,30 +207,51 @@ export function SignInPage({
 								<Button
 									key={id}
 									variant="outline"
+									className={`${CONTROL} gap-2.5`}
 									disabled={leaving !== null}
+									aria-busy={leaving === id}
 									onClick={() => onProvider(id)}
 								>
+									{leaving === id ? (
+										<LoaderCircle aria-hidden="true" className="animate-spin" />
+									) : (
+										<ProviderIcon id={id} />
+									)}
 									Continue with {PROVIDER_NAMES[id]}
 								</Button>
 							))}
-							<p className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-								or
-							</p>
+							<p className={DIVIDER}>or</p>
 						</div>
 					)}
 					<form
-						className={`${hasProviders || previewTester ? "mt-3" : "mt-6"} flex flex-col gap-3`}
+						className={`${hasProviders || previewTester ? "mt-3" : "mt-6"} flex flex-col gap-4`}
 						onSubmit={onSubmit}
 					>
-						<Label htmlFor={emailId}>Email</Label>
-						<Input
-							id={emailId}
-							name="email"
-							type="email"
-							autoComplete="email"
-							required
-						/>
-						<Button type="submit" disabled={pending}>
+						<div className="flex flex-col gap-2">
+							<Label htmlFor={emailId}>Email</Label>
+							<Input
+								ref={emailRef}
+								id={emailId}
+								name="email"
+								type="email"
+								autoComplete="email"
+								autoCapitalize="none"
+								spellCheck={false}
+								// Back from "Send another link": the address is still there.
+								defaultValue={lastEmail}
+								required
+								className={CONTROL}
+							/>
+						</div>
+						<Button
+							type="submit"
+							className={CONTROL}
+							disabled={pending}
+							aria-busy={pending}
+						>
+							{pending && (
+								<LoaderCircle aria-hidden="true" className="animate-spin" />
+							)}
 							{pending ? "Sending…" : "Email me a sign-in link"}
 						</Button>
 						{failure && (
@@ -229,4 +283,42 @@ function errorMessage(error: string, provider?: ProviderId): string {
 			? "That sign-in link has expired or was already used."
 			: "That sign-in link didn't work."
 	} Enter your email to get a new one.`;
+}
+
+/**
+ * The provider's own mark, as its sign-in button guidelines ask: Google's
+ * four-colour G, and GitHub's Invertocat in the text colour so it follows the
+ * theme. Decorative: the button's text names the provider.
+ */
+function ProviderIcon({ id }: { id: ProviderId }) {
+	if (id === "google") {
+		return (
+			<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+				<path
+					fill="#4285F4"
+					d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81Z"
+				/>
+				<path
+					fill="#34A853"
+					d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"
+				/>
+				<path
+					fill="#FBBC05"
+					d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.27a12 12 0 0 0 0 10.78l4.01-3.11Z"
+				/>
+				<path
+					fill="#EA4335"
+					d="M12 4.77c1.76 0 3.35.61 4.6 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"
+				/>
+			</svg>
+		);
+	}
+	return (
+		<svg aria-hidden="true" focusable="false" viewBox="0 0 16 16">
+			<path
+				fill="currentColor"
+				d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+			/>
+		</svg>
+	);
 }
