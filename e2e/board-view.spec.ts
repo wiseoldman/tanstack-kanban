@@ -303,13 +303,14 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	}
 	expect(await pageScrollsSideways(page)).toBe(false);
 
-	// The menu holds Labels, Make template and Delete board.
+	// The menu holds Labels, Make template, Archive board (#209) and Delete board.
 	const button = page.getByRole("button", { name: "Board actions" });
 	const menu = page.getByRole("menu", { name: "Board actions" });
 	await clickUntil(button, menu);
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"Labels",
 		"Make template",
+		"Archive board",
 		"Delete board",
 	]);
 	await page.keyboard.press("Escape");

@@ -3,6 +3,7 @@ import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 import { BoardNotFound } from "#/features/board/BoardPage";
 import { BoardView, validateBoardSearch } from "#/features/board/BoardView";
 import {
+	archiveBoardFn,
 	deleteBoardFn,
 	getBoard,
 	renameBoardFn,
@@ -46,6 +47,12 @@ function BoardRoute() {
 		});
 	}
 
+	/** Archive board takes the User back to the Boards page. */
+	async function archive() {
+		await archiveBoardFn({ data: { boardId } });
+		await router.navigate({ to: "/" });
+	}
+
 	return (
 		<BoardView
 			kind="board"
@@ -62,6 +69,8 @@ function BoardRoute() {
 			remove={() => deleteBoardFn({ data: { boardId } })}
 			afterDelete={() => router.navigate({ to: "/" })}
 			makeTemplate={makeTemplate}
+			// Archive is hidden once the Board is archived; Unarchive is #210.
+			archive={board.archivedAt ? undefined : archive}
 		/>
 	);
 }
