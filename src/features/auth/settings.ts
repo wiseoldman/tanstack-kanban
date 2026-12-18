@@ -6,13 +6,11 @@ type Env = Record<string, string | undefined>;
 
 /** Where magic links go: Resend's email API, or the in-process outbox. */
 export type SenderSettings =
-	| { kind: "resend"; apiKey: string; from: string }
-	| { kind: "outbox" };
+	{ kind: "resend"; apiKey: string; from: string } | { kind: "outbox" };
 
 /** A fixed URL, or the hosts Better Auth may take its URL from per request. */
 export type BaseURLSettings =
-	| string
-	| { allowedHosts: string[]; protocol: "http" | "https" };
+	string | { allowedHosts: string[]; protocol: "http" | "https" };
 
 export interface OAuthClient {
 	clientId: string;
