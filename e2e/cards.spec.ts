@@ -510,3 +510,38 @@ for (const scheme of ["light", "dark"] as const) {
 		expect(resting).not.toBe(CARD_HOVER[scheme]);
 	});
 }
+
+test("a dragged Card lifts off the board, lights up the Column it would land in, and settles into its slot", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(isMobile, "a Card moves across Columns on wider screens only");
+	await openNewBoard(page, ["To do", "Done"]);
+	await addCards(page, "To do", ["Buy seeds"]);
+	await addCards(page, "Done", ["Dig beds"]);
+
+	const from = await cards(page, "To do").first().boundingBox();
+	const to = await cards(page, "Done").first().boundingBox();
+	if (!from || !to) throw new Error("not on screen");
+	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+		steps: 20,
+	});
+
+	// Lifted under the pointer, over the Column it would land in, while its
+	// slot waits there.
+	const lifted = page.locator(".card-lifted");
+	await expect(lifted).toHaveText("Buy seeds");
+	await expect(lifted).toHaveCSS("scale", "1.04");
+	await expect(column(page, "Done")).toHaveAttribute("data-landing", "true");
+	await expect(column(page, "To do")).not.toHaveAttribute("data-landing");
+
+	await page.mouse.up();
+	await expect(lifted).toHaveCount(0);
+	await expect(column(page, "Done")).not.toHaveAttribute("data-landing");
+	await expect(cards(page, "Done")).toHaveCount(2);
+	await expect(
+		cards(page, "Done").filter({ hasText: "Buy seeds" }),
+	).toHaveCount(1);
+});

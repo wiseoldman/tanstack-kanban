@@ -170,3 +170,51 @@
 		@apply border-border outline-ring/50;
 	}
 }
+
+/* A dragged Card, lifted off the board under the hand (CardPreview): a
+   little larger, on a deep, soft, layered shadow tinted with the theme's
+   blue, rising there in 180ms. Its lean (`rotate`) is set from script. The
+   drop settles it back (ColumnList's dropAnimation). */
+:root {
+	--shadow-lift:
+		0 1px 2px oklch(0.3 0.03 265 / 0.1),
+		0 12px 22px -6px oklch(0.3 0.06 265 / 0.28),
+		0 30px 50px -16px oklch(0.3 0.06 265 / 0.3);
+	@variant dark {
+		--shadow-lift:
+			0 1px 2px oklch(0 0 0 / 0.4), 0 10px 20px -6px oklch(0 0 0 / 0.5),
+			0 28px 48px -16px oklch(0 0 0 / 0.55);
+	}
+}
+
+.card-lifted {
+	scale: 1.04;
+	box-shadow: var(--shadow-lift);
+	will-change: transform, rotate;
+	/* On dark surfaces a shadow barely shows, so the lifted Card lightens. */
+	@variant dark {
+		background-color: var(--card-hover);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		animation: card-lift 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+}
+
+@keyframes card-lift {
+	from {
+		scale: 1;
+		box-shadow: 0 1px 2px oklch(0 0 0 / 0.05);
+	}
+}
+
+/* Set down (settleDrop): upright and back to the board's height while it
+   flies into its slot. */
+.card-lifted.card-dropping {
+	scale: 1;
+	rotate: 0deg;
+	box-shadow: 0 1px 2px oklch(0 0 0 / 0.05);
+	transition:
+		scale 320ms cubic-bezier(0.16, 1, 0.3, 1),
+		rotate 320ms cubic-bezier(0.16, 1, 0.3, 1),
+		box-shadow 320ms ease-out;
+}

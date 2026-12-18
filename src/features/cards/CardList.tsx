@@ -1,4 +1,4 @@
-import { useDndContext } from "@dnd-kit/core";
+import { useDndContext, useDndMonitor } from "@dnd-kit/core";
 import {
 	SortableContext,
 	useSortable,
@@ -6,9 +6,11 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
+import { type RefObject, useEffect, useRef } from "react";
 
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 
+import { type SpringState, settle, springStep, tiltFor } from "./lift";
 import type { Card } from "./schema";
 
 export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
@@ -18,6 +20,15 @@ export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
 
 /** What a Card's drag carries, so the board can tell it from a Column. */
 const CARD_DATA = { type: "card" } as const;
+
+/**
+ * How the Cards around a dragged one make room: quick, then easing out
+ * (ease-out-quint), so they glide aside rather than snap.
+ */
+const MAKE_ROOM = {
+	duration: 240,
+	easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+};
 
 /**
  * One Column's Cards, top to bottom, each a button that opens the Card and
@@ -80,6 +91,7 @@ function CardItem({
 		id: card.id,
 		data: CARD_DATA,
 		disabled: { droppable: columnDragged },
+		transition: MAKE_ROOM,
 	});
 
 	return (
@@ -94,7 +106,10 @@ function CardItem({
 				className={cn(
 					"w-full cursor-pointer touch-manipulation rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs hover:bg-card-hover focus-visible:outline-2 focus-visible:outline-ring",
 					"break-words",
-					isDragging && "opacity-40",
+					// Where the Card will land: an empty slot of its size, sunk
+					// into the Column, while the Card itself rides the hand.
+					isDragging &&
+						"border-primary/40 border-dashed bg-primary/5 text-transparent shadow-none hover:bg-primary/5 [&>*]:invisible",
 				)}
 				{...attributes}
 				{...listeners}
@@ -110,7 +125,12 @@ function CardItem({
 	);
 }
 
-/** How a dragged Card looks under the pointer. */
+/**
+ * How a dragged Card looks under the pointer: lifted off the board
+ * (`.card-lifted` in styles.css), leaning the way the hand moves it and
+ * swinging back upright when it stops. A Card moved with the keyboard
+ * jumps from place to place, so it lifts but doesn't lean.
+ */
 export function CardPreview({
 	card,
 	labels = [],
@@ -118,8 +138,13 @@ export function CardPreview({
 	card: CardView;
 	labels?: ReadonlyArray<LabelView>;
 }) {
+	const ref = useRef<HTMLDivElement>(null);
+	useLean(ref);
 	return (
-		<div className="w-60 cursor-grabbing rounded-md border bg-card px-3 py-2 text-sm shadow-lg md:w-68">
+		<div
+			ref={ref}
+			className="card-lifted w-full cursor-grabbing rounded-md border bg-card px-3 py-2 text-left text-sm"
+		>
 			{card.title}
 			<LabelChips
 				labels={labels}
@@ -128,4 +153,61 @@ export function CardPreview({
 			/>
 		</div>
 	);
+}
+
+/**
+ * Leans `ref`'s element with the sideways speed of the drag, on a spring,
+ * writing its `rotate` each frame without re-rendering. Off for keyboard
+ * drags and when the person asks for reduced motion.
+ */
+function useLean(ref: RefObject<HTMLElement | null>) {
+	const { activatorEvent } = useDndContext();
+	const keyboard =
+		typeof KeyboardEvent !== "undefined" &&
+		activatorEvent instanceof KeyboardEvent;
+	const motion = useRef({
+		lastX: 0,
+		lastAt: 0,
+		speed: 0,
+		spring: { value: 0, velocity: 0 } as SpringState,
+		frame: 0,
+		frameAt: 0,
+	});
+
+	useDndMonitor({
+		onDragMove({ delta }) {
+			const m = motion.current;
+			const now = performance.now();
+			const dt = now - m.lastAt;
+			if (m.lastAt && dt > 0) {
+				// Smoothed, so one jittery event doesn't jerk the Card.
+				m.speed += ((delta.x - m.lastX) / dt - m.speed) * 0.35;
+			}
+			m.lastX = delta.x;
+			m.lastAt = now;
+		},
+	});
+
+	useEffect(() => {
+		const element = ref.current;
+		if (!element || keyboard) return;
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const m = motion.current;
+		m.frameAt = performance.now();
+		const tick = (now: number) => {
+			// Set down: settleDrop brings it upright from here.
+			if (element.classList.contains("card-dropping")) return;
+			// The hand stopped: no more move events, so let the lean go.
+			if (now - m.lastAt > 60) m.speed = 0;
+			const target = tiltFor(m.speed);
+			m.spring = springStep(m.spring, target, now - m.frameAt);
+			m.frameAt = now;
+			element.style.rotate = settle(m.spring, 0)
+				? ""
+				: `${m.spring.value.toFixed(2)}deg`;
+			m.frame = requestAnimationFrame(tick);
+		};
+		m.frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(m.frame);
+	}, [ref, keyboard]);
 }
