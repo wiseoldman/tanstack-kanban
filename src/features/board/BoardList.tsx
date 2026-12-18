@@ -51,11 +51,15 @@ export function BoardList({
 				onValueChange={(value) => onTabChange(value as BoardsTab)}
 				className="gap-4"
 			>
-				<TabsList aria-label="Boards to show">
-					<TabsTrigger value="active" className="px-3">
+				{/* Thumb-sized on phones, like the header's New. */}
+				<TabsList
+					aria-label="Boards to show"
+					className="group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-8"
+				>
+					<TabsTrigger value="active" className="px-4 md:px-3">
 						Active
 					</TabsTrigger>
-					<TabsTrigger value="archived" className="px-3">
+					<TabsTrigger value="archived" className="px-4 md:px-3">
 						Archived
 					</TabsTrigger>
 				</TabsList>
