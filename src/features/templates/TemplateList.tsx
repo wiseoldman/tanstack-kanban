@@ -1,12 +1,14 @@
 import { Link } from "@tanstack/react-router";
 
-import { ListPage } from "#/components/ListPage";
+import {
+	LIST_CLASSES,
+	ListPage,
+	ListSection,
+	ROW_LINK_CLASSES,
+} from "#/components/ListPage";
 
 import { BUILTIN_TEMPLATES, describeContents, describeCounts } from "./builtin";
 import { NewTemplateDialog } from "./UseTemplateDialog";
-
-const ITEM_CLASSES =
-	"block rounded-lg border px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
 
 /**
  * `/templates`: the built-in Templates, each linking to its read-only
@@ -30,50 +32,62 @@ export function TemplateList({
 			title="Templates"
 			action={<NewTemplateDialog onCreate={onCreate} />}
 		>
-			<h2 className="font-semibold text-muted-foreground text-sm">Built in</h2>
-			<ul aria-label="Built-in templates" className="mt-2 space-y-2">
-				{BUILTIN_TEMPLATES.map((template) => (
-					<li key={template.id}>
-						<Link
-							to="/templates/builtin/$templateId"
-							params={{ templateId: template.id }}
-							className={ITEM_CLASSES}
-						>
-							<span className="block font-medium">{template.name}</span>
-							<span className="block text-muted-foreground text-sm">
-								{describeContents(template.contents)}
-							</span>
-						</Link>
-					</li>
-				))}
-			</ul>
-			<h2 className="mt-6 font-semibold text-muted-foreground text-sm">
-				Your templates
-			</h2>
-			{own.length === 0 ? (
-				<p className="mt-2 text-muted-foreground text-sm">
-					None yet. Make one with New, or with Make template on a board.
-				</p>
-			) : (
-				<ul aria-label="Your templates" className="mt-2 space-y-2">
-					{own.map((template) => (
+			<ListSection title="Built in">
+				<ul aria-label="Built-in templates" className={LIST_CLASSES}>
+					{BUILTIN_TEMPLATES.map((template) => (
 						<li key={template.id}>
 							<Link
-								to="/templates/$templateId"
+								to="/templates/builtin/$templateId"
 								params={{ templateId: template.id }}
-								className={ITEM_CLASSES}
+								className={ROW_LINK_CLASSES}
 							>
-								<span className="block break-words font-medium">
-									{template.name}
-								</span>
-								<span className="block text-muted-foreground text-sm">
-									{describeCounts(template.columnCount, template.labelCount)}
-								</span>
+								<Row
+									name={template.name}
+									detail={describeContents(template.contents)}
+								/>
 							</Link>
 						</li>
 					))}
 				</ul>
-			)}
+			</ListSection>
+			<ListSection title="Your templates">
+				{own.length === 0 ? (
+					// Dashed and row-high: where your Templates will go.
+					<p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground text-sm">
+						None yet. Make one with New, or with Make template on a board.
+					</p>
+				) : (
+					<ul aria-label="Your templates" className={LIST_CLASSES}>
+						{own.map((template) => (
+							<li key={template.id}>
+								<Link
+									to="/templates/$templateId"
+									params={{ templateId: template.id }}
+									className={ROW_LINK_CLASSES}
+								>
+									<Row
+										name={template.name}
+										detail={describeCounts(
+											template.columnCount,
+											template.labelCount,
+										)}
+									/>
+								</Link>
+							</li>
+						))}
+					</ul>
+				)}
+			</ListSection>
 		</ListPage>
+	);
+}
+
+/** A Template's name over what it holds. */
+function Row({ name, detail }: { name: string; detail: string }) {
+	return (
+		<span className="min-w-0">
+			<span className="block break-words font-medium">{name}</span>
+			<span className="block text-muted-foreground text-sm">{detail}</span>
+		</span>
 	);
 }

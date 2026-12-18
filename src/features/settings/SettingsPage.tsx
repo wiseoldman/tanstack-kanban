@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useState } from "react";
 
-import { ListPage } from "#/components/ListPage";
+import { LIST_CLASSES, ListPage, ListSection } from "#/components/ListPage";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -92,7 +92,6 @@ function DeleteUser({
 	email: string;
 	onDelete: () => Promise<void>;
 }) {
-	const headingId = useId();
 	const confirmId = useId();
 	const [open, setOpen] = useState(false);
 	const [typed, setTyped] = useState("");
@@ -122,20 +121,13 @@ function DeleteUser({
 	}
 
 	return (
-		<section aria-labelledby={headingId} className="mt-10">
-			<h2 id={headingId} className="font-semibold text-lg">
-				Delete account
-			</h2>
-			<p className="mt-1 text-muted-foreground text-sm">
-				Deletes your boards, your templates and your sign-ins for good, and
-				signs you out. Signing in again with the same email starts a new, empty
-				account.
-			</p>
+		<ListSection
+			title="Delete account"
+			description="Deletes your boards, your templates and your sign-ins for good, and signs you out. Signing in again with the same email starts a new, empty account."
+		>
 			<AlertDialog open={open} onOpenChange={changeOpen}>
 				<AlertDialogTrigger asChild>
-					<Button variant="destructive" className="mt-4">
-						Delete account
-					</Button>
+					<Button variant="destructive">Delete account</Button>
 				</AlertDialogTrigger>
 				<AlertDialogContent>
 					<form onSubmit={confirmDelete} className="grid gap-4">
@@ -175,7 +167,7 @@ function DeleteUser({
 					</form>
 				</AlertDialogContent>
 			</AlertDialog>
-		</section>
+		</ListSection>
 	);
 }
 
@@ -189,7 +181,6 @@ function Profile({
 	email: string;
 	onRename: (name: string) => Promise<void>;
 }) {
-	const headingId = useId();
 	const nameId = useId();
 	const [draft, setDraft] = useState(name);
 	const [saving, setSaving] = useState(false);
@@ -217,11 +208,9 @@ function Profile({
 	}
 
 	return (
-		<section aria-labelledby={headingId}>
-			<h2 id={headingId} className="font-semibold text-lg">
-				Profile
-			</h2>
-			<form onSubmit={save} className="mt-4 space-y-4">
+		<ListSection title="Profile">
+			{/* A name is short: the field stays a name's width, not the page's. */}
+			<form onSubmit={save} className="max-w-md">
 				<div className="space-y-2">
 					<Label htmlFor={nameId}>Display name</Label>
 					<div className="flex gap-2">
@@ -252,11 +241,11 @@ function Profile({
 				</div>
 			</form>
 			{/* Not a box: the email can't be changed here, so it reads as text. */}
-			<dl className="mt-4 space-y-2">
+			<dl className="mt-6 space-y-2">
 				<dt className="font-medium text-sm leading-none">Email</dt>
 				<dd className="break-words text-sm">{email}</dd>
 			</dl>
-		</section>
+		</ListSection>
 	);
 }
 
@@ -274,7 +263,6 @@ function LinkedSignIns({
 	onLink: (provider: ProviderId) => Promise<void>;
 	onUnlink: (provider: ProviderId) => Promise<void>;
 }) {
-	const headingId = useId();
 	const [busy, setBusy] = useState<ProviderId | null>(null);
 	const [error, setError] = useState<string | null>(initialError);
 
@@ -291,17 +279,11 @@ function LinkedSignIns({
 	}
 
 	return (
-		<section aria-labelledby={headingId} className="mt-10">
-			<h2 id={headingId} className="font-semibold text-lg">
-				Linked sign-ins
-			</h2>
-			<p className="mt-1 text-muted-foreground text-sm">
-				A link by email always signs you in, so you can unlink any of these.
-			</p>
-			<ul
-				aria-label="Linked sign-ins"
-				className="mt-4 divide-y rounded-lg border"
-			>
+		<ListSection
+			title="Linked sign-ins"
+			description="A link by email always signs you in, so you can unlink any of these."
+		>
+			<ul aria-label="Linked sign-ins" className={LIST_CLASSES}>
 				{PROVIDER_IDS.map((id) => {
 					const name = PROVIDER_NAMES[id];
 					const isLinked = linked.includes(id);
@@ -311,7 +293,7 @@ function LinkedSignIns({
 							aria-label={name}
 							className="flex items-center justify-between gap-4 px-4 py-3"
 						>
-							<span>
+							<span className="min-w-0">
 								<span className="block font-medium">{name}</span>
 								<span className="block text-muted-foreground text-sm">
 									{isLinked ? "Linked" : "Not linked"}
@@ -343,6 +325,6 @@ function LinkedSignIns({
 					{error}
 				</p>
 			)}
-		</section>
+		</ListSection>
 	);
 }

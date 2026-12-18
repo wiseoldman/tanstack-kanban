@@ -1,3 +1,5 @@
+import { EMPTY_CLASSES } from "#/components/ListPage";
+
 import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
 
 /**
@@ -12,7 +14,7 @@ export function NoBoards({
 	templates?: ReadonlyArray<TemplateChoice>;
 }) {
 	return (
-		<div className="mt-2 rounded-lg border border-dashed px-6 py-8">
+		<div className={EMPTY_CLASSES}>
 			<p className="font-medium">No boards yet.</p>
 			<p className="mt-1 max-w-prose text-muted-foreground text-sm">
 				A board holds your columns and cards. Start with a blank one or from a

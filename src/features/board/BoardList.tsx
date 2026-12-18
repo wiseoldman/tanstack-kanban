@@ -1,6 +1,11 @@
 import { Link } from "@tanstack/react-router";
 
-import { ListPage } from "#/components/ListPage";
+import {
+	EMPTY_CLASSES,
+	LIST_CLASSES,
+	ListPage,
+	ROW_LINK_CLASSES,
+} from "#/components/ListPage";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 
 import { NewBoardDialog, type TemplateChoice } from "./NewBoardDialog";
@@ -63,7 +68,7 @@ export function BoardList({
 				</TabsContent>
 				<TabsContent value="archived">
 					{boards.length === 0 ? (
-						<div className="mt-2 rounded-lg border border-dashed px-6 py-8">
+						<div className={EMPTY_CLASSES}>
 							<p className="font-medium">No archived boards.</p>
 							<p className="mt-1 max-w-prose text-muted-foreground text-sm">
 								Archive a board from its ⋯ menu to tidy it away here. It stays
@@ -86,15 +91,15 @@ function Boards({
 	boards: ReadonlyArray<Pick<BoardWithCardCount, "id" | "name" | "cardCount">>;
 }) {
 	return (
-		<ul className="space-y-2">
+		<ul className={LIST_CLASSES}>
 			{boards.map((board) => (
 				<li key={board.id}>
 					<Link
 						to="/boards/$boardId"
 						params={{ boardId: board.id }}
-						className="flex items-center justify-between gap-4 rounded border bg-background px-4 py-3 hover:bg-muted"
+						className={ROW_LINK_CLASSES}
 					>
-						<span className="min-w-0 truncate">{board.name}</span>{" "}
+						<span className="min-w-0 truncate font-medium">{board.name}</span>{" "}
 						<span className="shrink-0 text-muted-foreground text-sm tabular-nums">
 							{describeCardCount(board.cardCount)}
 						</span>
