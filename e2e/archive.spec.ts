@@ -11,6 +11,11 @@ import { waitForHydration } from "./helpers/hydration";
 const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
 const tab = (page: Page, name: "Active" | "Archived") =>
 	page.getByRole("tab", { name });
+// Exact, since "Unarchive board" contains "archive board".
+const menuItem = (page: Page, name: string) =>
+	page.getByRole("menuitem", { name, exact: true });
+const archivedBadge = (page: Page) =>
+	page.getByRole("main").getByText("Archived", { exact: true });
 
 async function createBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
@@ -35,9 +40,7 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	).toBeVisible();
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await page
-		.getByRole("menuitem", { name: "Archive board", exact: true })
-		.click();
+	await menuItem(page, "Archive board").click();
 
 	// Straight back to the Boards page, on Active, with no confirmation.
 	await expect(page).toHaveURL(/\/$/);
@@ -72,9 +75,7 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	// Already archived, so not offered again.
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await expect(page.getByRole("menuitem", { name: "Labels" })).toBeVisible();
-	await expect(
-		page.getByRole("menuitem", { name: "Archive board", exact: true }),
-	).toHaveCount(0);
+	await expect(menuItem(page, "Archive board")).toHaveCount(0);
 	await page.keyboard.press("Escape");
 
 	// Back lands on the Archived tab again.
@@ -109,7 +110,7 @@ test("an archived Board shows an Archived badge, and unarchiving it brings it ba
 	await signIn(page);
 	await createBoard(page, "Garden");
 	await createBoard(page, "Home");
-	const badge = page.getByRole("main").getByText("Archived", { exact: true });
+	const badge = archivedBadge(page);
 
 	// An active Board has no badge and offers Archive, not Unarchive.
 	await boardLinks(page).filter({ hasText: "Garden" }).click();
@@ -118,12 +119,8 @@ test("an archived Board shows an Archived badge, and unarchiving it brings it ba
 	await expect(badge).toHaveCount(0);
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await expect(
-		page.getByRole("menuitem", { name: "Unarchive board" }),
-	).toHaveCount(0);
-	await page
-		.getByRole("menuitem", { name: "Archive board", exact: true })
-		.click();
+	await expect(menuItem(page, "Unarchive board")).toHaveCount(0);
+	await menuItem(page, "Archive board").click();
 	await expect(page).toHaveURL(/\/$/);
 
 	// Open it again from the Archived tab: badge beside the name.
@@ -137,18 +134,14 @@ test("an archived Board shows an Archived badge, and unarchiving it brings it ba
 	// Unarchive: no confirmation, the badge goes, and the Board stays open.
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await expect(
-		page.getByRole("menuitem", { name: "Archive board", exact: true }),
-	).toHaveCount(0);
-	await page.getByRole("menuitem", { name: "Unarchive board" }).click();
+	await expect(menuItem(page, "Archive board")).toHaveCount(0);
+	await menuItem(page, "Unarchive board").click();
 	await expect(badge).toHaveCount(0);
 	await expect(page.getByRole("alertdialog")).toHaveCount(0);
 	expect(page.url()).toBe(boardURL);
 	await expect(heading).toBeVisible();
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await expect(
-		page.getByRole("menuitem", { name: "Archive board", exact: true }),
-	).toBeVisible();
+	await expect(menuItem(page, "Archive board")).toBeVisible();
 	await page.keyboard.press("Escape");
 
 	// Back on the Active tab, and gone from Archived, after a reload too.
@@ -168,15 +161,13 @@ test("a long archived Board name still wraps on a phone and ends in … wider, w
 	await boardLinks(page).first().click();
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await page
-		.getByRole("menuitem", { name: "Archive board", exact: true })
-		.click();
+	await menuItem(page, "Archive board").click();
 	await expect(page).toHaveURL(/\/$/);
 	await page.goto("/?tab=archived");
 	await boardLinks(page).first().click();
 
 	const heading = page.getByRole("heading", { level: 1, name: long });
-	const badge = page.getByRole("main").getByText("Archived", { exact: true });
+	const badge = archivedBadge(page);
 	await expect(heading).toBeVisible();
 	await expect(badge).toBeVisible();
 	const name = heading.getByRole("button");

@@ -102,7 +102,7 @@ export function BoardView({
 	makeBoard?: (name: string) => Promise<void>;
 	archive?: () => Promise<void>;
 	archived?: boolean;
-	unarchive?: () => Promise<unknown>;
+	unarchive?: () => Promise<void>;
 }) {
 	const router = useRouter();
 
