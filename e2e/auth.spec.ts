@@ -129,3 +129,22 @@ test("the app mark shows on sign-in, on Check your email and in the sidebar", as
 		true,
 	);
 });
+
+test("focus follows the switch to Check your email and back, the address kept, and the mark stays put", async ({
+	page,
+}) => {
+	const mark = page.locator('[data-slot="app-mark"]');
+	await page.goto("/sign-in");
+	const markTop = (await mark.boundingBox())?.y;
+	const email = newEmail("focus");
+
+	await requestLink(page, email);
+	await expect(
+		page.getByRole("heading", { name: "Check your email" }),
+	).toBeFocused();
+	expect((await mark.boundingBox())?.y).toBe(markTop);
+
+	await page.getByRole("button", { name: "Send another link" }).click();
+	await expect(page.getByLabel("Email")).toBeFocused();
+	await expect(page.getByLabel("Email")).toHaveValue(email);
+});

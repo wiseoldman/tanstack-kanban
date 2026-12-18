@@ -9,6 +9,13 @@ import { Avatar, AvatarFallback } from "./avatar";
 import { Badge } from "./badge";
 import { Button } from "./button";
 import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "./card";
+import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -44,6 +51,13 @@ describe("shadcn components", () => {
 					<AvatarFallback>PH</AvatarFallback>
 				</Avatar>
 				<Switch aria-label="Compact" />
+				<Card>
+					<CardHeader>
+						<CardTitle>Kitchen renovation</CardTitle>
+						<CardDescription>3 Columns</CardDescription>
+					</CardHeader>
+					<CardContent>Body</CardContent>
+				</Card>
 			</>,
 		);
 
@@ -53,6 +67,10 @@ describe("shadcn components", () => {
 		expect(screen.getByText("Bug")).toBeVisible();
 		expect(screen.getByText("PH")).toBeVisible();
 		expect(screen.getByRole("switch", { name: "Compact" })).toBeVisible();
+		expect(screen.getByText("Kitchen renovation")).toBeVisible();
+		expect(
+			screen.getByText("Body").closest('[data-slot="card"]'),
+		).toBeVisible();
 	});
 
 	it("open a dialog from its trigger", async () => {
