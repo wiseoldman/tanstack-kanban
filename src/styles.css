@@ -218,18 +218,3 @@
 		rotate 320ms cubic-bezier(0.16, 1, 0.3, 1),
 		box-shadow 320ms ease-out;
 }
-
-/* A Card just dropped: its surface flashes the theme's accent and fades
-   back, so the eye finds where it landed. */
-.card-landed > button {
-	@media (prefers-reduced-motion: no-preference) {
-		animation: card-land 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
-	}
-}
-
-@keyframes card-land {
-	from {
-		background-color: var(--accent);
-		border-color: var(--ring);
-	}
-}

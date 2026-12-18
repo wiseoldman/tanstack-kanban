@@ -9,9 +9,9 @@ const SETTLE_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 /**
  * The drop of a dragged Card (the board's DragOverlay): the Card in its new
- * place stays hidden while the lifted Card flies into that place, comes upright, sinks back to the
- * board's height (`.card-dropping` in styles.css), and the Card in the slot
- * then flashes once (`.card-landed`) so the eye finds where it went.
+ * place stays hidden while the lifted Card flies into that place, comes
+ * upright and sinks back to the board's height (`.card-dropping` in
+ * styles.css).
  * With reduced motion, pass `null` to the DragOverlay instead: the Card is
  * in its slot at once.
  */
@@ -34,12 +34,6 @@ export const settleDrop: DropAnimation = {
 		landed.style.opacity = "0";
 		return () => {
 			landed.style.opacity = "";
-			landed.classList.add("card-landed");
-			landed.addEventListener(
-				"animationend",
-				() => landed.classList.remove("card-landed"),
-				{ once: true },
-			);
 		};
 	},
 };
