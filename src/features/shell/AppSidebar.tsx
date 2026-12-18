@@ -54,7 +54,9 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<nav aria-label="Main">
-							<SidebarMenu>
+							{/* A small gap keeps each item its own target: hover and current
+							    highlights never touch (#208). Same in the rail and the sheet. */}
+							<SidebarMenu className="gap-1">
 								{navItems.map(({ to, label, icon: Icon }) => (
 									<SidebarMenuItem key={to}>
 										{/* The tooltip shows only while collapsed. */}

@@ -1,4 +1,14 @@
-import { and, asc, count, desc, eq, getTableColumns, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	getTableColumns,
+	isNotNull,
+	isNull,
+	sql,
+} from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, e.g. from the
 // seed script (#17), which runs outside Vite.
@@ -41,10 +51,14 @@ export function listBoards(db: Db, ownerId: string): Promise<Board[]> {
 /** A Board with the number of Cards on it, across all its Columns. */
 export type BoardWithCardCount = Board & { cardCount: number };
 
-/** The User's Boards, newest first, each with its Card count, for `/`. */
+/**
+ * The User's active Boards, or with `archived` their archived ones, newest
+ * first, each with its Card count, for `/`.
+ */
 export function listBoardsWithCardCounts(
 	db: Db,
 	ownerId: string,
+	{ archived = false }: { archived?: boolean } = {},
 ): Promise<BoardWithCardCount[]> {
 	// Left joins keep Boards with no Columns or no Cards, at 0. Grouping by
 	// the primary key lets Postgres select every Board column.
@@ -53,7 +67,12 @@ export function listBoardsWithCardCounts(
 		.from(board)
 		.leftJoin(boardColumn, eq(boardColumn.boardId, board.id))
 		.leftJoin(card, eq(card.columnId, boardColumn.id))
-		.where(eq(board.ownerId, ownerId))
+		.where(
+			and(
+				eq(board.ownerId, ownerId),
+				archived ? isNotNull(board.archivedAt) : isNull(board.archivedAt),
+			),
+		)
 		.groupBy(board.id)
 		.orderBy(desc(board.createdAt), desc(board.createdSeq));
 }
@@ -109,6 +128,25 @@ export async function renameBoard(
 		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
 		.returning();
 	return renamed;
+}
+
+/**
+ * The User's Board archived, or undefined when it is missing or not theirs.
+ * It leaves the active list but stays editable. Archiving it again keeps the
+ * first archive time.
+ */
+export async function archiveBoard(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+): Promise<Board | undefined> {
+	if (!isUuid(boardId)) return undefined;
+	const [archived] = await db
+		.update(board)
+		.set({ archivedAt: sql`coalesce(${board.archivedAt}, now())` })
+		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
+		.returning();
+	return archived;
 }
 
 /**

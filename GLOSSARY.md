@@ -12,6 +12,10 @@ _Avoid_: Account, member
 A named surface owned by one **User** that holds an ordered set of **Columns** and its own **Labels**.
 _Avoid_: Project, workspace
 
+**Archived**:
+A state of a **Board** its **User** has put away: it leaves the Active list of **Boards** for the Archived one, and stays fully editable. A **Board** that isn't archived is active. Archiving can be undone, unlike deleting.
+_Avoid_: Hidden, closed, done
+
 **Column**:
 An ordered stage on a **Board** or **Template** (for example "To do", "Doing", "Done") that holds **Cards**.
 _Avoid_: List, lane, status

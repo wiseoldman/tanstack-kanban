@@ -8,6 +8,7 @@ import { createTemplate } from "#/features/templates/queries";
 import type { Holder } from "./holder";
 import {
 	addColumn,
+	archiveBoard,
 	createBoard,
 	deleteBoard,
 	deleteColumn,
@@ -461,5 +462,113 @@ describe("Board list with Card counts", () => {
 				b.cardCount,
 			]),
 		).toEqual([["Theirs", 4]]);
+	});
+});
+
+describe("Archiving Boards", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+	});
+
+	async function names(owner: string, archived?: boolean) {
+		const boards = await listBoardsWithCardCounts(
+			db,
+			owner,
+			archived === undefined ? undefined : { archived },
+		);
+		return boards.map((b) => b.name);
+	}
+
+	it("starts every Board active", async () => {
+		const created = await createBoard(db, ada, { name: "Garden" });
+
+		expect(created.archivedAt).toBeNull();
+		expect(await names(ada)).toEqual(["Garden"]);
+		expect(await names(ada, true)).toEqual([]);
+	});
+
+	it("moves an archived Board from the active list to the archived one", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		await createBoard(db, ada, { name: "Home" });
+
+		const archived = await archiveBoard(db, ada, garden.id);
+
+		expect(archived?.archivedAt).toBeInstanceOf(Date);
+		expect(await names(ada)).toEqual(["Home"]);
+		expect(await names(ada, false)).toEqual(["Home"]);
+		expect(await names(ada, true)).toEqual(["Garden"]);
+	});
+
+	it("lists archived Boards newest first, with their Card counts", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		const column = await addColumn(
+			db,
+			ada,
+			{ boardId: garden.id },
+			{ name: "To do" },
+		);
+		if (!column) throw new Error("No Column added");
+		await addCard(db, ada, column.id, { title: "Weed" });
+		await addCard(db, ada, column.id, { title: "Mow" });
+		const home = await createBoard(db, ada, { name: "Home" });
+		await archiveBoard(db, ada, garden.id);
+		await archiveBoard(db, ada, home.id);
+
+		const boards = await listBoardsWithCardCounts(db, ada, { archived: true });
+
+		expect(boards.map((b) => [b.name, b.cardCount])).toEqual([
+			["Home", 0],
+			["Garden", 2],
+		]);
+	});
+
+	it("keeps the first archive time when archived again", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		const first = await archiveBoard(db, ada, garden.id);
+
+		const again = await archiveBoard(db, ada, garden.id);
+
+		expect(again?.archivedAt).toEqual(first?.archivedAt);
+	});
+
+	it("leaves an archived Board findable and editable", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		await archiveBoard(db, ada, garden.id);
+
+		expect(await findBoard(db, ada, garden.id)).toMatchObject({
+			name: "Garden",
+		});
+		expect(
+			await renameBoard(db, ada, garden.id, { name: "Allotment" }),
+		).toMatchObject({ name: "Allotment" });
+		expect(
+			await addColumn(db, ada, { boardId: garden.id }, { name: "To do" }),
+		).toMatchObject({ name: "To do" });
+	});
+
+	it("never archives another User's Board, a missing one or a bad id", async () => {
+		const bobs = await createBoard(db, bob, { name: "Bob's" });
+
+		expect(await archiveBoard(db, ada, bobs.id)).toBeUndefined();
+		expect(
+			await archiveBoard(db, ada, "00000000-0000-4000-8000-000000000000"),
+		).toBeUndefined();
+		expect(await archiveBoard(db, ada, "not-a-uuid")).toBeUndefined();
+		expect(await names(bob)).toEqual(["Bob's"]);
+		expect(await names(bob, true)).toEqual([]);
+	});
+
+	it("never lists another User's archived Boards", async () => {
+		const bobs = await createBoard(db, bob, { name: "Bob's" });
+		await archiveBoard(db, bob, bobs.id);
+
+		expect(await names(ada, true)).toEqual([]);
+		expect(await names(bob, true)).toEqual(["Bob's"]);
 	});
 });

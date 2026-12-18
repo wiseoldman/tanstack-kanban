@@ -64,6 +64,13 @@
 			"when": 1796942358049,
 			"tag": "0008_board_owner_required",
 			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1797523115971,
+			"tag": "0009_board_archived_at",
+			"breakpoints": true
 		}
 	]
 }
