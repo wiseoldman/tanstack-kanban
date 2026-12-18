@@ -273,6 +273,50 @@ test.describe("phone", () => {
 		await expectEvenMenuGaps(page);
 	});
 
+	test("the menu bar names the app beside a thumb-sized menu button", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		const bar = page.locator("header").filter({ has: menuButton(page) });
+		await expect(
+			bar.getByText("TanStack Kanban", { exact: true }),
+		).toBeVisible();
+		await expect(bar.locator('[data-slot="app-mark"]')).toBeVisible();
+		const box = await menuButton(page).boundingBox();
+		expect(box?.width).toBeGreaterThanOrEqual(44);
+		expect(box?.height).toBeGreaterThanOrEqual(44);
+	});
+
+	test("a list page's controls are thumb-sized and its title sits at the same height with or without an action", async ({
+		page,
+	}) => {
+		const titleTop = async (heading: string) =>
+			(
+				await page
+					.getByRole("heading", { level: 1, name: heading })
+					.boundingBox()
+			)?.y;
+		const expectThumbSized = async (control: Locator) => {
+			expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+		};
+
+		// A new User has no Boards, so Boards' header has no New.
+		await page.goto("/");
+		// The tabs fill their 44px row but for its 3px inset, as a segmented
+		// control does, so the row is what is thumb-sized.
+		await expectThumbSized(
+			page.getByRole("tablist", { name: "Boards to show" }),
+		);
+		await expectThumbSized(page.getByRole("button", { name: "New board" }));
+		const boardsTop = await titleTop("Boards");
+
+		await page.goto("/templates");
+		await expectThumbSized(
+			page.getByRole("button", { name: "New", exact: true }),
+		);
+		expect(await titleTop("Templates")).toBeCloseTo(boardsTop ?? -1, 0);
+	});
+
 	test("the sidebar opens as a sheet from the menu button and closes on navigation", async ({
 		page,
 	}) => {

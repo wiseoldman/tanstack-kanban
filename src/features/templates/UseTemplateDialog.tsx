@@ -1,5 +1,6 @@
 import { CopyPlusIcon, PlusIcon } from "lucide-react";
 
+import { PAGE_ACTION_CLASSES } from "#/components/ListPage";
 import { Button } from "#/components/ui/button";
 
 import { NameDialog } from "./NameDialog";
@@ -114,7 +115,7 @@ export function NewTemplateDialog({
 	return (
 		<NameDialog
 			trigger={
-				<Button>
+				<Button className={PAGE_ACTION_CLASSES}>
 					<PlusIcon aria-hidden="true" />
 					New
 				</Button>

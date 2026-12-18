@@ -4,8 +4,10 @@ import { type ReactNode, useId } from "react";
  * The frame of a list page (Boards, Templates, Settings): `title` as the h1
  * with an optional `action` beside it, then `children`, in a column centred
  * in the page and capped at a readable width. Its padding and h1 size match
- * a Board's header. Children that are `ListSection`s get the same generous
- * gap between them on every list page.
+ * a Board's header. On phones the header is as tall as a thumb-sized
+ * `action` even without one, so the title sits at the same height on every
+ * list page and in every state. Children that are `ListSection`s get the
+ * same generous gap between them on every list page.
  */
 export function ListPage({
 	title,
@@ -18,7 +20,8 @@ export function ListPage({
 }) {
 	return (
 		<div className="mx-auto w-full max-w-3xl px-4 pb-8 md:px-8 md:pb-16">
-			<header className="flex items-center justify-between gap-4 py-6 md:py-8">
+			{/* min-h-23: py-6 around a 44px action, with or without one. */}
+			<header className="flex min-h-23 items-center justify-between gap-4 py-6 md:min-h-0 md:py-8">
 				<h1 className="min-w-0 font-bold text-2xl tracking-tight md:text-3xl">
 					{title}
 				</h1>
@@ -68,6 +71,13 @@ export const LIST_CLASSES = "divide-y overflow-hidden rounded-lg border";
  */
 export const ROW_LINK_CLASSES =
 	"flex items-center justify-between gap-4 px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+
+/**
+ * The button in a list page's header (its `action`) and an empty list's
+ * call to action: thumb-sized (44px) on phones, where the shell shows its
+ * menu bar, and the standard button height from `md` on.
+ */
+export const PAGE_ACTION_CLASSES = "h-11 px-4 md:h-8 md:px-2.5";
 
 /** The dashed box an empty list shows in its place, with what to do next. */
 export const EMPTY_CLASSES = "rounded-lg border border-dashed px-6 py-8";

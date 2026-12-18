@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 
+import { PAGE_ACTION_CLASSES } from "#/components/ListPage";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -63,7 +64,7 @@ export function NewBoardDialog({
 	return (
 		<Dialog open={open} onOpenChange={changeOpen}>
 			<DialogTrigger asChild>
-				<Button>
+				<Button className={PAGE_ACTION_CLASSES}>
 					<PlusIcon aria-hidden="true" />
 					{label}
 				</Button>
