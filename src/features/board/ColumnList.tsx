@@ -33,6 +33,7 @@ import {
 	CardPreview,
 	type CardView,
 } from "#/features/cards/CardList";
+import { settleDrop } from "#/features/cards/drop-animation";
 import { withCardMoved } from "#/features/cards/use-card-order";
 import type { LabelView } from "#/features/labels/LabelChip";
 import { useIsMobile } from "#/lib/hooks/use-mobile";
@@ -139,6 +140,8 @@ export function ColumnList({
 	 * It stays set after the drop, so a Card's drop animation can finish.
 	 */
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
+	/** Read when a drag starts: with reduced motion a drop doesn't animate. */
+	const [reduceMotion, setReduceMotion] = useState(false);
 
 	const inView = useColumnInView(columns);
 	const cardCounts = countByColumn(allCards);
@@ -150,6 +153,10 @@ export function ColumnList({
 		columns.findIndex((column) => column.id === columnId) + 1;
 	const cardOf = (cardId: string | number) =>
 		shownCards.find((card) => card.id === cardId);
+	/** The Column a dragged Card would land in now, if one is dragged. */
+	const landingColumn = activeCard
+		? cardOf(activeCard.id)?.columnId
+		: undefined;
 	const cardsIn = (columnId: string | undefined) =>
 		shownCards.filter((card) => card.columnId === columnId);
 
@@ -219,8 +226,20 @@ export function ColumnList({
 		return closestCenter({ ...args, droppableContainers: cardTargets });
 	};
 
-	function onDragStart({ active }: DragStartEvent) {
+	function onDragStart({ active, activatorEvent }: DragStartEvent) {
 		setLastDragWasCard(isCard(active));
+		setReduceMotion(
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+		);
+		// A touch drag starts after press and hold, with nothing under the
+		// finger to show it: a short tick says the Card came loose, where
+		// the phone can (Android; Safari has no vibrate).
+		if (
+			typeof TouchEvent !== "undefined" &&
+			activatorEvent instanceof TouchEvent
+		) {
+			navigator.vibrate?.(8);
+		}
 		if (!isCard(active)) return;
 		setDragged(cards);
 		setActiveCard(cardOf(active.id) ?? null);
@@ -308,6 +327,7 @@ export function ColumnList({
 							id={panelId(column.id)}
 							column={column}
 							cardCount={cardCounts.get(column.id) ?? 0}
+							landing={column.id === landingColumn}
 							onRename={(name) => onRename(column.id, name)}
 							onDelete={() => onDelete(column.id)}
 						>
@@ -328,7 +348,7 @@ export function ColumnList({
 				</ol>
 			</SortableContext>
 			{lastDragWasCard && (
-				<DragOverlay>
+				<DragOverlay dropAnimation={reduceMotion ? null : settleDrop}>
 					{activeCard ? (
 						<CardPreview card={activeCard} labels={labels} />
 					) : null}
@@ -353,6 +373,7 @@ function ColumnPanel({
 	id,
 	column,
 	cardCount,
+	landing,
 	onRename,
 	onDelete,
 	children,
@@ -361,6 +382,8 @@ function ColumnPanel({
 	id: string;
 	column: ColumnView;
 	cardCount: number;
+	/** Whether the dragged Card would land here: the Column lights up. */
+	landing: boolean;
 	onRename: (name: string) => Promise<void>;
 	onDelete: () => void;
 	/** The Column's Cards and Add card. */
@@ -381,11 +404,14 @@ function ColumnPanel({
 			ref={setNodeRef}
 			id={id}
 			aria-label={column.name}
+			data-landing={landing || undefined}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
 			className={cn(
 				COLUMN_CLASSES,
 				"group/column",
-				isDragging && "z-10 opacity-80 shadow-lg",
+				"motion-safe:transition-[background-color,border-color] motion-safe:duration-200 motion-safe:ease-out",
+				landing && "border-primary/45 bg-primary/[0.06] dark:bg-primary/[0.1]",
+				isDragging && "z-10 bg-muted shadow-(--shadow-lift)",
 			)}
 		>
 			<div className="flex items-center gap-1 p-2">
