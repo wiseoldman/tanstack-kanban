@@ -6,6 +6,7 @@ import {
 	within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import {
 	afterEach,
 	beforeEach,
@@ -17,6 +18,8 @@ import {
 } from "vitest";
 
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 // jsdom has no matchMedia, which the board reads to tell a phone from a
 // wider screen (Cards drag between Columns only on wider screens).
@@ -293,6 +296,94 @@ describe("BoardPage", () => {
 
 		expect(onArchive).toHaveBeenCalledOnce();
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	});
+
+	it("shows an Archived badge beside the name only when the Board is archived", () => {
+		const { rerender } = render(
+			<BoardPage
+				board={board}
+				columns={columns}
+				cards={cards}
+				actions={actions()}
+				onOpenCard={() => {}}
+			/>,
+		);
+		expect(screen.queryByText("Archived")).not.toBeInTheDocument();
+
+		rerender(
+			<BoardPage
+				board={board}
+				columns={columns}
+				cards={cards}
+				actions={actions()}
+				onOpenCard={() => {}}
+				archived
+			/>,
+		);
+		const header = screen.getByRole("banner");
+		expect(within(header).getByText("Archived")).toBeVisible();
+		// Beside the heading, not part of its name.
+		expect(
+			screen.getByRole("heading", { level: 1, name: board.name }),
+		).toBeInTheDocument();
+	});
+
+	it("unarchives the Board from the actions menu, given onUnarchive, with no confirmation", async () => {
+		const onUnarchive = vi.fn(async () => {});
+		const user = userEvent.setup();
+		render(
+			<BoardPage
+				board={board}
+				columns={columns}
+				cards={cards}
+				labels={labels}
+				actions={actions()}
+				onOpenCard={() => {}}
+				onMakeTemplate={async () => {}}
+				archived
+				onUnarchive={onUnarchive}
+			/>,
+		);
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		const menu = await screen.findByRole("menu", { name: "Board actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Make template", "Unarchive board", "Delete board"]);
+		await user.click(
+			within(menu).getByRole("menuitem", { name: "Unarchive board" }),
+		);
+
+		expect(onUnarchive).toHaveBeenCalledOnce();
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	});
+
+	it("says so when unarchiving fails", async () => {
+		const user = userEvent.setup();
+		render(
+			<BoardPage
+				board={board}
+				columns={columns}
+				cards={cards}
+				actions={actions()}
+				onOpenCard={() => {}}
+				archived
+				onUnarchive={async () => {
+					throw new Error("offline");
+				}}
+			/>,
+		);
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Unarchive board" }),
+		);
+
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't unarchive the board. Try again.",
+		);
 	});
 
 	it("opens and works the menu by keyboard", async () => {

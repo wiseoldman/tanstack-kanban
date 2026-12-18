@@ -150,6 +150,24 @@ export async function archiveBoard(
 }
 
 /**
+ * The User's Board back on the active list, or undefined when it is missing
+ * or not theirs. An active Board stays as it is.
+ */
+export async function unarchiveBoard(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+): Promise<Board | undefined> {
+	if (!isUuid(boardId)) return undefined;
+	const [unarchived] = await db
+		.update(board)
+		.set({ archivedAt: null })
+		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
+		.returning();
+	return unarchived;
+}
+
+/**
  * Deletes the User's Board for good, with its Columns and their Cards (the
  * foreign keys cascade), and says whether there was one to delete.
  */

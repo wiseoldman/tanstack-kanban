@@ -19,6 +19,7 @@ import {
 	moveColumn,
 	renameBoard,
 	renameColumn,
+	unarchiveBoard,
 } from "./queries";
 import { board, boardColumn } from "./schema";
 
@@ -569,6 +570,41 @@ describe("Archiving Boards", () => {
 		await archiveBoard(db, bob, bobs.id);
 
 		expect(await names(ada, true)).toEqual([]);
+		expect(await names(bob, true)).toEqual(["Bob's"]);
+	});
+
+	it("moves an unarchived Board back from the archived list to the active one", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		await createBoard(db, ada, { name: "Home" });
+		await archiveBoard(db, ada, garden.id);
+
+		const unarchived = await unarchiveBoard(db, ada, garden.id);
+
+		expect(unarchived).toMatchObject({ name: "Garden", archivedAt: null });
+		expect(await names(ada)).toEqual(["Home", "Garden"]);
+		expect(await names(ada, true)).toEqual([]);
+	});
+
+	it("leaves an active Board as it is when unarchived", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await unarchiveBoard(db, ada, garden.id)).toMatchObject({
+			name: "Garden",
+			archivedAt: null,
+		});
+		expect(await names(ada)).toEqual(["Garden"]);
+	});
+
+	it("never unarchives another User's Board, a missing one or a bad id", async () => {
+		const bobs = await createBoard(db, bob, { name: "Bob's" });
+		await archiveBoard(db, bob, bobs.id);
+
+		expect(await unarchiveBoard(db, ada, bobs.id)).toBeUndefined();
+		expect(
+			await unarchiveBoard(db, ada, "00000000-0000-4000-8000-000000000000"),
+		).toBeUndefined();
+		expect(await unarchiveBoard(db, ada, "not-a-uuid")).toBeUndefined();
+		expect(await names(bob)).toEqual([]);
 		expect(await names(bob, true)).toEqual(["Bob's"]);
 	});
 });
