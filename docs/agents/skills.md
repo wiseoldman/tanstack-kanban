@@ -44,7 +44,7 @@ pnpm dlx impeccable hooks on
 - `.claude/skills/impeccable/`: the `/impeccable` skill (`/impeccable critique`, `polish`, `adapt`, `audit` and more; `SKILL.md` lists them). `scripts/impeccable` is a launcher that fetches a native engine, checked against `engine-checksums.txt`, into `~/.impeccable/` on first use.
 - `.claude/agents/impeccable-*.md`: helper agents the skill hands work to.
 - `.impeccable/config.json`: project settings (design checks on, finding limits). Biome ignores `.impeccable/` because Impeccable rewrites the file itself.
-- `PRODUCT.md`: product facts Impeccable's `init` collected, read before any design work.
+- `PRODUCT.md` (repo root, created by `/impeccable init`): the product facts Impeccable reads before any design work.
 
 The design checks (hooks that review UI edits and do a deeper pass when Claude stops) go into `.claude/settings.local.json`, which is gitignored, and consent goes into `.impeccable/config.local.json`. So each machine runs the two commands above once to get them; the committed files alone give only the skill. `npx skills update` doesn't touch Impeccable: re-run the install command with `--force` to update it.
 
