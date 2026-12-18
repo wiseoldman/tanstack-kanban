@@ -32,6 +32,22 @@ Not from upstream, so `npx skills update` leaves them alone:
 - `claim`: wraps `scripts/claim.ts`, which checks labels, blockers, `touches-schema` and Scope overlap before assigning the issue and adding `in-progress`. `--force` (overlaps only) is for the human owner.
 - `verify`: runs `pnpm check`, serves the production build on the worktree's e2e port (`server.ts start|stop`), then checks `/` and the pages the diff touches through the Playwright MCP server in `.mcp.json` (`playwright-mcp.ts` pins `@playwright/mcp`). It fails on console errors, failed requests or pages that don't render, and saves screenshots to `.verify/` (gitignored). It complements `pnpm test:e2e` rather than replacing it.
 
+## Impeccable (design)
+
+[Impeccable](https://impeccable.style) is a design skill from a separate source, installed for Claude Code at project scope with:
+
+```bash
+pnpm dlx impeccable install --providers=claude --scope=project --yes
+pnpm dlx impeccable hooks on
+```
+
+- `.claude/skills/impeccable/`: the `/impeccable` skill (`/impeccable critique`, `polish`, `adapt`, `audit` and more; `SKILL.md` lists them). `scripts/impeccable` is a launcher that fetches a native engine, checked against `engine-checksums.txt`, into `~/.impeccable/` on first use.
+- `.claude/agents/impeccable-*.md`: helper agents the skill hands work to.
+- `.impeccable/config.json`: project settings (design checks on, finding limits). Biome ignores `.impeccable/` because Impeccable rewrites the file itself.
+- `PRODUCT.md` (repo root, created by `/impeccable init`): the product facts Impeccable reads before any design work.
+
+The design checks (hooks that review UI edits and do a deeper pass when Claude stops) go into `.claude/settings.local.json`, which is gitignored, and consent goes into `.impeccable/config.local.json`. So each machine runs the two commands above once to get them; the committed files alone give only the skill. `npx skills update` doesn't touch Impeccable: re-run the install command with `--force` to update it.
+
 ## Local changes to upstream skills
 
 - `handoff`: saves to `.claude/handoffs/<branch>.md` (gitignored) instead of the OS temp folder, and points durable state at the GitHub issue.

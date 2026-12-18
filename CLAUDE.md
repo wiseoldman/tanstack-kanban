@@ -58,7 +58,7 @@ Start parallel work with `claude --worktree <name>` (worktrees go in `.claude/wo
 
 ## Agent skills
 
-Skills live in `.claude/skills/` as committed copies of [mattpocock/skills](https://github.com/mattpocock/skills). See `docs/agents/skills.md` for what's installed, local changes and how to update.
+Skills live in `.claude/skills/` as committed copies of [mattpocock/skills](https://github.com/mattpocock/skills). See `docs/agents/skills.md` for what's installed, local changes and how to update. The `impeccable` design skill comes from [Impeccable](https://impeccable.style) instead; its hooks are per machine (same file).
 
 - Issue tracker: GitHub Issues on `wiseoldman/tanstack-kanban`, via `gh`. See `docs/agents/issue-tracker.md`.
 - Triage labels: the five defaults plus `in-progress` and `touches-schema`. See `docs/agents/triage-labels.md`.
