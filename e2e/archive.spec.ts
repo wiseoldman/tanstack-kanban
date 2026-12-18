@@ -5,6 +5,7 @@ import { waitForHydration } from "./helpers/hydration";
 
 // Archiving a Board (#209), at both viewports: it leaves the Active tab of
 // `/` for the Archived one, which is kept in the URL, and stays editable.
+// Unarchiving it (#210) brings it back to the Active tab.
 // Each test signs in as its own new User, who starts with no Boards.
 
 const boardLinks = (page: Page) => page.getByRole("main").getByRole("link");
@@ -34,7 +35,9 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	).toBeVisible();
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "Board actions" }).click();
-	await page.getByRole("menuitem", { name: "Archive board" }).click();
+	await page
+		.getByRole("menuitem", { name: "Archive board", exact: true })
+		.click();
 
 	// Straight back to the Boards page, on Active, with no confirmation.
 	await expect(page).toHaveURL(/\/$/);
@@ -70,7 +73,7 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await expect(page.getByRole("menuitem", { name: "Labels" })).toBeVisible();
 	await expect(
-		page.getByRole("menuitem", { name: "Archive board" }),
+		page.getByRole("menuitem", { name: "Archive board", exact: true }),
 	).toHaveCount(0);
 	await page.keyboard.press("Escape");
 
@@ -98,4 +101,108 @@ test("the Archived tab with nothing in it says so, and offers no New board", asy
 	await tab(page, "Active").click();
 	await expect(page.getByText("No boards yet.")).toBeVisible();
 	await expect(page.getByRole("button", { name: "New board" })).toBeVisible();
+});
+
+test("an archived Board shows an Archived badge, and unarchiving it brings it back to the Active tab", async ({
+	page,
+}) => {
+	await signIn(page);
+	await createBoard(page, "Garden");
+	await createBoard(page, "Home");
+	const badge = page.getByRole("main").getByText("Archived", { exact: true });
+
+	// An active Board has no badge and offers Archive, not Unarchive.
+	await boardLinks(page).filter({ hasText: "Garden" }).click();
+	const heading = page.getByRole("heading", { level: 1, name: "Garden" });
+	await expect(heading).toBeVisible();
+	await expect(badge).toHaveCount(0);
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(
+		page.getByRole("menuitem", { name: "Unarchive board" }),
+	).toHaveCount(0);
+	await page
+		.getByRole("menuitem", { name: "Archive board", exact: true })
+		.click();
+	await expect(page).toHaveURL(/\/$/);
+
+	// Open it again from the Archived tab: badge beside the name.
+	await waitForHydration(page);
+	await tab(page, "Archived").click();
+	await boardLinks(page).filter({ hasText: "Garden" }).click();
+	await expect(heading).toBeVisible();
+	await expect(badge).toBeVisible();
+	const boardURL = page.url();
+
+	// Unarchive: no confirmation, the badge goes, and the Board stays open.
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(
+		page.getByRole("menuitem", { name: "Archive board", exact: true }),
+	).toHaveCount(0);
+	await page.getByRole("menuitem", { name: "Unarchive board" }).click();
+	await expect(badge).toHaveCount(0);
+	await expect(page.getByRole("alertdialog")).toHaveCount(0);
+	expect(page.url()).toBe(boardURL);
+	await expect(heading).toBeVisible();
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(
+		page.getByRole("menuitem", { name: "Archive board", exact: true }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	// Back on the Active tab, and gone from Archived, after a reload too.
+	await page.goto("/");
+	await expect(boardLinks(page)).toHaveText(["Home 0 cards", "Garden 0 cards"]);
+	await page.goto("/?tab=archived");
+	await expect(page.getByText("No archived boards.")).toBeVisible();
+});
+
+test("a long archived Board name still wraps on a phone and ends in … wider, with the badge beside it", async ({
+	page,
+}) => {
+	// 39 wide letters: too wide for one row anywhere, within the 40 allowed.
+	const long = "WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW";
+	await signIn(page);
+	await createBoard(page, long);
+	await boardLinks(page).first().click();
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await page
+		.getByRole("menuitem", { name: "Archive board", exact: true })
+		.click();
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto("/?tab=archived");
+	await boardLinks(page).first().click();
+
+	const heading = page.getByRole("heading", { level: 1, name: long });
+	const badge = page.getByRole("main").getByText("Archived", { exact: true });
+	await expect(heading).toBeVisible();
+	await expect(badge).toBeVisible();
+	const name = heading.getByRole("button");
+	const [nameBox, badgeBox, viewport] = await Promise.all([
+		heading.boundingBox(),
+		badge.boundingBox(),
+		page.viewportSize(),
+	]);
+	if (!nameBox || !badgeBox || !viewport) throw new Error("Not laid out");
+	// Both fit on screen, side by side, without overlapping.
+	expect(badgeBox.x).toBeGreaterThanOrEqual(nameBox.x + nameBox.width);
+	expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(viewport.width);
+	// Level with the name's first line.
+	expect(badgeBox.y).toBeLessThan(nameBox.y + 40);
+	const { clipped, lines } = await name.evaluate((element) => ({
+		clipped: element.scrollWidth > element.clientWidth,
+		lines: Math.round(
+			element.getBoundingClientRect().height /
+				Number.parseFloat(getComputedStyle(element).lineHeight),
+		),
+	}));
+	if (viewport.width < 768) {
+		// A phone wraps the name rather than cutting it short.
+		expect(clipped).toBe(false);
+		expect(lines).toBeGreaterThan(1);
+	} else {
+		expect(clipped).toBe(true);
+	}
 });

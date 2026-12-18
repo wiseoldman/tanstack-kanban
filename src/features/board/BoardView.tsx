@@ -61,7 +61,9 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * the URL: `onSearch` writes them there. `makeTemplate`, on a Board, puts
  * Make template in the header's actions menu; `makeBoard`, on a
  * Template, puts Use template there. `archive`, on an active Board, puts
- * Archive board there; the caller leaves the page once it resolves.
+ * Archive board there; the caller leaves the page once it resolves. An
+ * `archived` Board shows the Archived badge, and `unarchive` puts Unarchive
+ * board in the menu; the page reloads once it resolves.
  */
 export function BoardView({
 	kind,
@@ -78,6 +80,8 @@ export function BoardView({
 	makeTemplate,
 	makeBoard,
 	archive,
+	archived,
+	unarchive,
 }: {
 	kind: BoardKind;
 	holder: Holder;
@@ -97,6 +101,8 @@ export function BoardView({
 	makeTemplate?: (name: string) => Promise<void>;
 	makeBoard?: (name: string) => Promise<void>;
 	archive?: () => Promise<void>;
+	archived?: boolean;
+	unarchive?: () => Promise<unknown>;
 }) {
 	const router = useRouter();
 
@@ -187,6 +193,8 @@ export function BoardView({
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
 			onArchive={archive}
+			archived={archived}
+			onUnarchive={unarchive && (() => saved(unarchive()))}
 		/>
 	);
 }

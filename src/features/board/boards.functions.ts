@@ -15,6 +15,7 @@ import {
 	moveColumn,
 	renameBoard,
 	renameColumn,
+	unarchiveBoard,
 } from "./queries";
 import { readView } from "./view";
 
@@ -90,6 +91,16 @@ export const archiveBoardFn = createServerFn({ method: "POST" })
 	}))
 	.handler(async ({ context, data }) => {
 		found(await archiveBoard(await getDb(), context.user.id, data.boardId));
+	});
+
+/** Unarchives the Board: it is back on the Active list on `/`. */
+export const unarchiveBoardFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { boardId: string }) => ({
+		boardId: String(input.boardId),
+	}))
+	.handler(async ({ context, data }) => {
+		found(await unarchiveBoard(await getDb(), context.user.id, data.boardId));
 	});
 
 /** Deletes the Board, its Columns and their Cards for good. */

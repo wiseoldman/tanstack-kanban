@@ -7,6 +7,7 @@ import {
 	deleteBoardFn,
 	getBoard,
 	renameBoardFn,
+	unarchiveBoardFn,
 } from "#/features/board/boards.functions";
 import { makeTemplateFn } from "#/features/templates/templates.functions";
 
@@ -69,8 +70,15 @@ function BoardRoute() {
 			remove={() => deleteBoardFn({ data: { boardId } })}
 			afterDelete={() => router.navigate({ to: "/" })}
 			makeTemplate={makeTemplate}
-			// Archive is hidden once the Board is archived; Unarchive is #210.
+			// An archived Board offers Unarchive instead of Archive, and stays
+			// open when unarchived.
 			archive={board.archivedAt ? undefined : archive}
+			archived={board.archivedAt !== null}
+			unarchive={
+				board.archivedAt
+					? () => unarchiveBoardFn({ data: { boardId } })
+					: undefined
+			}
 		/>
 	);
 }

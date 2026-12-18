@@ -1,5 +1,7 @@
+import { cn } from "cn";
 import {
 	ArchiveIcon,
+	ArchiveRestoreIcon,
 	BookmarkPlusIcon,
 	CopyPlusIcon,
 	EllipsisIcon,
@@ -9,6 +11,7 @@ import {
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
 	DropdownMenu,
@@ -127,7 +130,9 @@ type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
  * renames on click, then Add column and an actions menu ("⋯") with the
  * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
  * template on a Template (given `onUseTemplate`), Archive board (given
- * `onArchive`, with no confirmation since it can be undone), and Delete. A Board's
+ * `onArchive`) or Unarchive board (given `onUnarchive`), both with no
+ * confirmation since they can be undone, and Delete. An `archived` Board has
+ * an Archived badge beside its name. A Board's
  * header also has the Label filter; a Template has none. From tablet width
  * up it is one row; on a phone the name has a row of its own, where it wraps
  * instead of being cut short, and the buttons sit under it. Under the header the
@@ -152,6 +157,8 @@ export function BoardPage({
 	onMakeTemplate,
 	onUseTemplate,
 	onArchive,
+	archived = false,
+	onUnarchive,
 }: {
 	kind?: BoardKind;
 	/** The Board, or the Template. */
@@ -173,6 +180,10 @@ export function BoardPage({
 	onUseTemplate?: (name: string) => Promise<void>;
 	/** Archives the Board, then leaves the page; offered when given. */
 	onArchive?: () => Promise<void>;
+	/** The Board is archived, so it shows the Archived badge. */
+	archived?: boolean;
+	/** Brings the Board back to the Active list; offered when given. */
+	onUnarchive?: () => Promise<void>;
 }) {
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
@@ -242,14 +253,25 @@ export function BoardPage({
 		);
 	}
 
+	function unarchive() {
+		onUnarchive?.().catch(() =>
+			toast.error("Couldn't unarchive the board. Try again."),
+		);
+	}
+
 	function deleteColumn(columnId: string) {
 		actions
 			.deleteColumn(columnId)
 			.catch(() => toast.error("Couldn't delete the column. Try again."));
 	}
 
-	const name = (
-		<h1 className="min-w-0 font-bold text-2xl tracking-tight md:flex-1 md:text-3xl">
+	const heading = (
+		<h1
+			className={cn(
+				"min-w-0 font-bold text-2xl tracking-tight md:text-3xl",
+				!archived && "md:flex-1",
+			)}
+		>
 			<InlineName
 				name={board.name}
 				label={words.name}
@@ -260,6 +282,19 @@ export function BoardPage({
 				className="max-md:wrap-break-word max-md:text-balance max-md:whitespace-normal"
 			/>
 		</h1>
+	);
+	// The badge sits beside the name, level with its first line, and takes
+	// only its own width: a long name still ends in "…" from tablet width up
+	// and wraps on a phone.
+	const name = archived ? (
+		<div className="flex min-w-0 items-start gap-2 md:flex-1 md:items-center">
+			{heading}
+			<Badge variant="secondary" className="max-md:mt-1.5">
+				Archived
+			</Badge>
+		</div>
+	) : (
+		heading
 	);
 	const labelsPanel = (
 		<LabelsPanel
@@ -332,6 +367,12 @@ export function BoardPage({
 								<DropdownMenuItem onSelect={archive}>
 									<ArchiveIcon aria-hidden="true" />
 									Archive board
+								</DropdownMenuItem>
+							)}
+							{onUnarchive && (
+								<DropdownMenuItem onSelect={unarchive}>
+									<ArchiveRestoreIcon aria-hidden="true" />
+									Unarchive board
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuSeparator />
