@@ -1,8 +1,14 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, MailCheck } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { AppMark } from "#/components/AppMark";
 import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+} from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
@@ -24,6 +30,16 @@ const PROVIDER_NAMES: Record<ProviderId, string> = {
  * the one task here is easy to hit with a thumb.
  */
 const CONTROL = "h-11 w-full sm:h-10";
+
+/**
+ * The Card that holds each step: roomier from `sm`, and lifted off the light
+ * backdrop by a soft shadow (dark relies on the surface step and ring).
+ */
+const CARD =
+	"gap-6 shadow-[0_1px_2px_oklch(0_0_0/0.04),0_12px_32px_-12px_oklch(0_0_0/0.16)] [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(8)] dark:shadow-none";
+
+/** Each step's h1, the Card's title. */
+const TITLE = "font-semibold text-xl tracking-tight outline-none";
 
 /** The thin rule with "or" between ways to sign in. */
 const DIVIDER =
@@ -137,132 +153,148 @@ export function SignInPage({
 	}
 
 	return (
-		// Anchored a little above the middle rather than centred, so the mark and
-		// heading stay put when the form turns into "Check your email".
-		<main className="mx-auto flex min-h-svh w-full max-w-sm flex-col px-4 pt-[max(2rem,20svh)] pb-8">
-			{/* The page's one recognisable element; everything below stays quiet. */}
-			<p className="mb-8 flex items-center gap-3 font-semibold text-xl tracking-tight">
-				<AppMark className="size-10" />
-				TanStack Kanban
-			</p>
-			{sentTo ? (
-				<section aria-live="polite">
-					<h1
-						ref={sentHeadingRef}
-						tabIndex={-1}
-						className="font-bold text-2xl tracking-tight outline-none"
-					>
-						Check your email
-					</h1>
-					<p className="mt-3 text-pretty text-muted-foreground">
-						We sent a sign-in link to{" "}
-						<strong className="font-semibold text-foreground [overflow-wrap:anywhere]">
-							{sentTo}
-						</strong>
-						. It works once, for {MAGIC_LINK_TTL_SECONDS / 60} minutes.
-					</p>
-					<Button
-						variant="outline"
-						className={`mt-6 ${CONTROL}`}
-						onClick={() => setSentTo(null)}
-					>
-						Send another link
-					</Button>
-				</section>
-			) : (
-				<section>
-					<h1 className="font-bold text-2xl tracking-tight">Sign in</h1>
-					{error ? (
-						<p
-							role="alert"
-							className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
-						>
-							{errorMessage(error, provider)}
-						</p>
-					) : (
-						<p className="mt-3 text-pretty text-muted-foreground">
-							{hasProviders
-								? "Continue with Google or GitHub, or we'll email you a link. No password needed."
-								: "We'll email you a link to sign in. No password needed."}
-						</p>
-					)}
-					{previewTester && (
-						// A plain form post: the endpoint answers with a redirect to
-						// the tester's sign-in link, which the browser follows.
-						<form
-							method="post"
-							action={PREVIEW_TESTER_ENDPOINT}
-							className="mt-6 flex flex-col gap-3"
-						>
-							<input type="hidden" name="redirect" value={redirect} />
-							<Button type="submit" variant="secondary" className={CONTROL}>
-								Sign in as preview tester
-							</Button>
-							<p className={DIVIDER}>or</p>
-						</form>
-					)}
-					{hasProviders && (
-						<div className="mt-6 flex flex-col gap-3">
-							{providers.map((id) => (
-								<Button
-									key={id}
-									variant="outline"
-									className={`${CONTROL} gap-2.5`}
-									disabled={leaving !== null}
-									aria-busy={leaving === id}
-									onClick={() => onProvider(id)}
-								>
-									{leaving === id ? (
-										<LoaderCircle aria-hidden="true" className="animate-spin" />
-									) : (
-										<ProviderIcon id={id} />
-									)}
-									Continue with {PROVIDER_NAMES[id]}
-								</Button>
-							))}
-							<p className={DIVIDER}>or</p>
-						</div>
-					)}
-					<form
-						className={`${hasProviders || previewTester ? "mt-3" : "mt-6"} flex flex-col gap-4`}
-						onSubmit={onSubmit}
-					>
-						<div className="flex flex-col gap-2">
-							<Label htmlFor={emailId}>Email</Label>
-							<Input
-								ref={emailRef}
-								id={emailId}
-								name="email"
-								type="email"
-								autoComplete="email"
-								autoCapitalize="none"
-								spellCheck={false}
-								// Back from "Send another link": the address is still there.
-								defaultValue={lastEmail}
-								required
+		// The page is a quiet backdrop for one raised Card that holds the task. In
+		// dark the page is already darker than a Card, so it stays as it is.
+		<div className="min-h-svh bg-secondary dark:bg-background">
+			{/* Anchored a little above the middle rather than centred, so the
+			    mark and Card stay put when the form turns into "Check your
+			    email". */}
+			<main className="mx-auto flex w-full max-w-[25rem] flex-col px-4 pt-[max(1.5rem,14svh)] pb-8">
+				{/* The page's one recognisable element, outside the Card and
+				    level with its edge. */}
+				<p className="mb-6 flex items-center gap-3 font-semibold text-xl tracking-tight">
+					<AppMark className="size-10" />
+					TanStack Kanban
+				</p>
+				{sentTo ? (
+					<Card aria-live="polite" className={CARD}>
+						<CardHeader className="gap-2">
+							<span
+								aria-hidden="true"
+								className="mb-2 grid size-10 place-items-center rounded-lg bg-accent text-accent-foreground"
+							>
+								<MailCheck className="size-5" />
+							</span>
+							<h1 ref={sentHeadingRef} tabIndex={-1} className={TITLE}>
+								Check your email
+							</h1>
+							<CardDescription className="text-pretty">
+								We sent a sign-in link to{" "}
+								<strong className="font-semibold text-foreground [overflow-wrap:anywhere]">
+									{sentTo}
+								</strong>
+								. It works once, for {MAGIC_LINK_TTL_SECONDS / 60} minutes.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<Button
+								variant="outline"
 								className={CONTROL}
-							/>
-						</div>
-						<Button
-							type="submit"
-							className={CONTROL}
-							disabled={pending}
-							aria-busy={pending}
-						>
-							{pending && (
-								<LoaderCircle aria-hidden="true" className="animate-spin" />
+								onClick={() => setSentTo(null)}
+							>
+								Send another link
+							</Button>
+						</CardContent>
+					</Card>
+				) : (
+					<Card className={CARD}>
+						<CardHeader className="gap-2">
+							<h1 className={TITLE}>Sign in</h1>
+							{error ? (
+								<p
+									role="alert"
+									className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+								>
+									{errorMessage(error, provider)}
+								</p>
+							) : (
+								<CardDescription className="text-pretty">
+									{hasProviders
+										? "Continue with Google or GitHub, or we'll email you a link. No password needed."
+										: "We'll email you a link to sign in. No password needed."}
+								</CardDescription>
 							)}
-							{pending ? "Sending…" : "Email me a sign-in link"}
-						</Button>
-						{failure && (
-							<p role="alert" className="text-destructive text-sm">
-								{failure}
-							</p>
-						)}
-					</form>
-				</section>
-			)}
-		</main>
+						</CardHeader>
+						<CardContent className="flex flex-col gap-3">
+							{previewTester && (
+								// A plain form post: the endpoint answers with a redirect
+								// to the tester's sign-in link, which the browser follows.
+								<form
+									method="post"
+									action={PREVIEW_TESTER_ENDPOINT}
+									className="flex flex-col gap-3"
+								>
+									<input type="hidden" name="redirect" value={redirect} />
+									<Button type="submit" variant="secondary" className={CONTROL}>
+										Sign in as preview tester
+									</Button>
+									<p className={DIVIDER}>or</p>
+								</form>
+							)}
+							{hasProviders && (
+								<div className="flex flex-col gap-3">
+									{providers.map((id) => (
+										<Button
+											key={id}
+											variant="outline"
+											className={`${CONTROL} gap-2.5`}
+											disabled={leaving !== null}
+											aria-busy={leaving === id}
+											onClick={() => onProvider(id)}
+										>
+											{leaving === id ? (
+												<LoaderCircle
+													aria-hidden="true"
+													className="animate-spin"
+												/>
+											) : (
+												<ProviderIcon id={id} />
+											)}
+											Continue with {PROVIDER_NAMES[id]}
+										</Button>
+									))}
+									<p className={DIVIDER}>or</p>
+								</div>
+							)}
+							<form className="flex flex-col gap-4" onSubmit={onSubmit}>
+								<div className="flex flex-col gap-2">
+									<Label htmlFor={emailId}>Email</Label>
+									<Input
+										ref={emailRef}
+										id={emailId}
+										name="email"
+										type="email"
+										autoComplete="email"
+										autoCapitalize="none"
+										spellCheck={false}
+										// Back from "Send another link": the address is still there.
+										defaultValue={lastEmail}
+										required
+										className={CONTROL}
+									/>
+								</div>
+								<Button
+									type="submit"
+									className={CONTROL}
+									disabled={pending}
+									aria-busy={pending}
+								>
+									{pending && (
+										<LoaderCircle aria-hidden="true" className="animate-spin" />
+									)}
+									{pending ? "Sending…" : "Email me a sign-in link"}
+								</Button>
+								{failure && (
+									<p role="alert" className="text-destructive text-sm">
+										{failure}
+									</p>
+								)}
+							</form>
+						</CardContent>
+					</Card>
+				)}
+			</main>
+		</div>
 	);
 }
 
