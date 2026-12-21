@@ -17,7 +17,8 @@ concurrency:
 jobs:
   check:
     # This job's name is the status check the main ruleset requires.
-    # It runs what `pnpm check` runs, plus the build and e2e tests.
+    # It runs what `pnpm check` runs, plus the /verify script's tests,
+    # the build and e2e tests.
     name: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -53,6 +54,11 @@ jobs:
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
+
+      # The /verify script's tests (#248). They need a real Chromium, so they
+      # stay out of `pnpm check` and Vitest.
+      - name: Tooling tests
+        run: pnpm test:tooling
 
       # Playwright's webServer runs `pnpm build` first, so this step is also
       # the build check.

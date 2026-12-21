@@ -17,6 +17,7 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"test:e2e": "playwright test",
+		"test:tooling": "node --test .claude/skills/verify/browser-check.test.ts",
 		"check": "pnpm lint && pnpm typecheck && pnpm test",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node scripts/db-migrate.ts",
