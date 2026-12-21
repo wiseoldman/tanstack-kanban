@@ -23,12 +23,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
-import { GripVerticalIcon, Trash2Icon } from "lucide-react";
+import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { AddCard } from "#/features/cards/AddCard";
 import {
+	CardFace,
 	CardList,
 	CardPreview,
 	type CardView,
@@ -133,11 +134,10 @@ export function ColumnList({
 	const [dragged, setDragged] = useState<ReadonlyArray<CardView> | null>(null);
 	const shownCards = dragged ?? cards;
 	const [activeCard, setActiveCard] = useState<CardView | null>(null);
+	/** The dragged Column, which floats above the page like a Card. */
+	const [activeColumn, setActiveColumn] = useState<ColumnView | null>(null);
 	/**
-	 * Whether the last drag was a Card's. Only a Card has a drag overlay: with
-	 * one on the page, dnd-kit hides the dropped item while the overlay
-	 * animates into place, and a Column has no preview to show meanwhile.
-	 * It stays set after the drop, so a Card's drop animation can finish.
+	 * Whether the last drag was a Card's, for the phone's auto-scrolling.
 	 */
 	const [lastDragWasCard, setLastDragWasCard] = useState(false);
 	/** Read when a drag starts: with reduced motion a drop doesn't animate. */
@@ -240,7 +240,10 @@ export function ColumnList({
 		) {
 			navigator.vibrate?.(8);
 		}
-		if (!isCard(active)) return;
+		if (!isCard(active)) {
+			setActiveColumn(columns.find((c) => c.id === active.id) ?? null);
+			return;
+		}
 		setDragged(cards);
 		setActiveCard(cardOf(active.id) ?? null);
 	}
@@ -264,6 +267,7 @@ export function ColumnList({
 	}
 
 	function onDragEnd({ active, over }: DragEndEvent) {
+		setActiveColumn(null);
 		if (isCard(active)) {
 			const placed = dragged ?? cards;
 			setDragged(null);
@@ -283,6 +287,7 @@ export function ColumnList({
 	}
 
 	function onDragCancel() {
+		setActiveColumn(null);
 		setDragged(null);
 		setActiveCard(null);
 	}
@@ -347,13 +352,20 @@ export function ColumnList({
 					))}
 				</ol>
 			</SortableContext>
-			{lastDragWasCard && (
-				<DragOverlay dropAnimation={reduceMotion ? null : settleDrop}>
-					{activeCard ? (
-						<CardPreview card={activeCard} labels={labels} />
-					) : null}
-				</DragOverlay>
-			)}
+			{/* Both float above the page, over the header and sidebar, while
+			    their place waits as an outlined slot. */}
+			<DragOverlay dropAnimation={reduceMotion ? null : settleDrop}>
+				{activeCard ? (
+					<CardPreview card={activeCard} labels={labels} />
+				) : activeColumn ? (
+					<ColumnPreview
+						column={activeColumn}
+						cardCount={cardCounts.get(activeColumn.id) ?? 0}
+						cards={cardsIn(activeColumn.id)}
+						labels={labels}
+					/>
+				) : null}
+			</DragOverlay>
 		</DndContext>
 	);
 }
@@ -411,7 +423,10 @@ function ColumnPanel({
 				"group/column",
 				"motion-safe:transition-[background-color,border-color] motion-safe:duration-200 motion-safe:ease-out",
 				landing && "border-primary/45 bg-primary/[0.06] dark:bg-primary/[0.1]",
-				isDragging && "z-10 bg-muted shadow-(--shadow-lift)",
+				// Where the Column will land: an empty outlined slot of its size,
+				// while its copy rides the hand (ColumnPreview).
+				isDragging &&
+					"border-primary/40 border-dashed bg-primary/5 [&>*]:invisible",
 			)}
 		>
 			<div className="flex items-center gap-1 p-2">
@@ -468,5 +483,55 @@ function ColumnPanel({
 			</div>
 			{children}
 		</li>
+	);
+}
+
+/**
+ * How a dragged Column looks under the pointer: a copy of its panel, its
+ * name, count and Cards, lifted off the board (`.column-lifted` in
+ * styles.css). A picture only: the drag's announcements speak for it.
+ */
+function ColumnPreview({
+	column,
+	cardCount,
+	cards,
+	labels,
+}: {
+	column: ColumnView;
+	cardCount: number;
+	cards: ReadonlyArray<CardView>;
+	labels: ReadonlyArray<LabelView>;
+}) {
+	return (
+		<div
+			aria-hidden="true"
+			className="column-lifted flex w-full cursor-grabbing flex-col rounded-lg border bg-muted"
+		>
+			<div className="flex items-center gap-1 p-2">
+				<span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+					<GripVerticalIcon className="size-4" />
+				</span>
+				<div className="flex min-w-0 items-baseline">
+					<span className="min-w-0 truncate font-semibold text-sm">
+						{column.name}
+					</span>
+					<CardCount count={cardCount} />
+				</div>
+				<span className="ml-auto flex size-8 items-center justify-center text-muted-foreground">
+					<Trash2Icon className="size-4" />
+				</span>
+			</div>
+			<div className="flex flex-col gap-2 overflow-hidden px-2">
+				{cards.map((card) => (
+					<CardFace key={card.id} card={card} labels={labels} />
+				))}
+			</div>
+			<div className="mt-auto p-2">
+				<span className="flex h-8 items-center gap-1.5 border border-transparent px-2.5 font-medium text-muted-foreground text-sm">
+					<PlusIcon className="size-4" />
+					Add card
+				</span>
+			</div>
+		</div>
 	);
 }
