@@ -11,7 +11,7 @@ A kanban board with login, built with TanStack Start (React, TanStack Router, Vi
 | `pnpm typecheck`              | `tsc --noEmit`, strict.                                             |
 | `pnpm test`                   | Vitest unit tests. One file: `pnpm vitest run <path>`.              |
 | `pnpm test:e2e`               | Builds, serves on `E2E_PORT` and runs Playwright specs in `e2e/`.   |
-| `pnpm test:tooling`           | Tests of the `/verify` script; need Chromium, so not in `pnpm check`. |
+| `pnpm test:tooling`           | `/verify` script's tests, in Chromium. Not part of `pnpm check`.    |
 | `pnpm dev`                    | Dev server on `PORT`.                                               |
 | `pnpm build`                  | Production build into `dist/`.                                      |
 

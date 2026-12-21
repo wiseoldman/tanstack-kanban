@@ -17,7 +17,8 @@ concurrency:
 jobs:
   check:
     # This job's name is the status check the main ruleset requires.
-    # It runs what `pnpm check` runs, plus the build and e2e tests.
+    # It runs what `pnpm check` runs, plus the /verify script's tests,
+    # the build and e2e tests.
     name: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
