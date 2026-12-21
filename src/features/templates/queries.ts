@@ -243,8 +243,9 @@ export async function copyContents(
 /**
  * Writes `insertHolder`, the insert of a new Board or Template whose id is
  * `holder`'s, together with a copy of `contents` on it. On a Board the
- * Cards are numbered from 1 in order; the insert sets the Board's counter
- * to match. On a Template they get no number.
+ * Cards are numbered from 1 in order, so `insertHolder` must set the
+ * Board's counter to their count (`copyContents` does). On a Template they
+ * get no number.
  *
  * All of it is one SQL statement, so it is all written or none of it is,
  * on Neon over HTTP too, which has no transactions: the ids are made here,

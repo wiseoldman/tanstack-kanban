@@ -13,7 +13,7 @@ import {
 	ownsHolder,
 } from "../board/holder.ts";
 import { keyBetween } from "../board/position.ts";
-import { retryOnTakenPosition } from "../board/queries.ts";
+import { retryOnUniqueClash } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
 import { allLabelsOn } from "../labels/queries.ts";
 import { cardLabel } from "../labels/schema.ts";
@@ -82,7 +82,7 @@ export async function addCard(
 	const holder = await ownedColumnHolder(db, ownerId, columnId);
 	if (!holder) return undefined;
 	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: card.position })
 			.from(card)
@@ -107,7 +107,7 @@ export async function addCard(
 				)
 			: undefined;
 		const number: SQL | null = numbered
-			? sql`(select ${sql.identifier("last_card_number")} from ${numbered})`
+			? sql`(select ${numbered.lastCardNumber} from ${numbered})`
 			: null;
 		const inserted = db.$with("inserted").as(
 			db
@@ -198,7 +198,7 @@ export async function moveCard(
 	toIndex: number,
 ): Promise<Card | undefined> {
 	if (!isUuid(cardId) || !isUuid(toColumnId)) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [found] = await db
 			.select({
 				card,

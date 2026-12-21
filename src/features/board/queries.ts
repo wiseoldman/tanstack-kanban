@@ -128,7 +128,7 @@ export async function withNewBoardKey<T>(
 	name: string,
 	insert: (key: string) => Promise<T>,
 ): Promise<T> {
-	return retryOnTakenPosition(["board_owner_id_key_key"], async () => {
+	return retryOnUniqueClash(["board_owner_id_key_key"], async () => {
 		const taken = await db
 			.select({ key: board.key })
 			.from(board)
@@ -246,7 +246,7 @@ export async function addColumn(
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
 	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: boardColumn.position })
 			.from(boardColumn)
@@ -315,7 +315,7 @@ export async function moveColumn(
 	toIndex: number,
 ): Promise<Column | undefined> {
 	if (!isUuid(columnId)) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [moved] = await db
 			.select()
 			.from(boardColumn)
@@ -345,14 +345,14 @@ export async function moveColumn(
 }
 
 /**
- * Runs `write`, a read of the neighbours' positions then a write of one,
- * again when another write took that position in between (two tabs, two
- * quick adds): with no transactions, a unique `(parent, position)`
- * constraint, one of `constraints`, is what catches the race, and a fresh
- * read picks a free key. Cards use it too, and so do Board keys, which
- * clash the same way.
+ * Runs `write`, a read of what is taken then a write of a free value,
+ * again when another write took that value in between (two tabs, two quick
+ * adds): with no transactions, a unique constraint, one of `constraints`,
+ * is what catches the race, and a fresh read picks a free value. Column
+ * and Card positions use it (a unique `(parent, position)`), and so do
+ * Board keys (unique per owner).
  */
-export async function retryOnTakenPosition<T>(
+export async function retryOnUniqueClash<T>(
 	constraints: ReadonlyArray<string>,
 	write: () => Promise<T>,
 ): Promise<T> {

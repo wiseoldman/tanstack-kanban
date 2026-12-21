@@ -48,10 +48,10 @@ export interface CardActions {
 
 /**
  * One Card, over the board: its Card identifier and Column, its title and
- * plain-text description, each saved when the User leaves the box (Enter too, for the title) or closes
- * the dialog, its Labels as chips with Labels to add, remove or create
- * them, Move to another Column, and Delete after confirming. A blank title
- * is never saved; the old one comes back.
+ * plain-text description, each saved when the User leaves the box (Enter
+ * too, for the title) or closes the dialog, its Labels as chips with Labels
+ * to add, remove or create them, Move to another Column, and Delete after
+ * confirming. A blank title is never saved; the old one comes back.
  */
 export function CardDialog({
 	card,
