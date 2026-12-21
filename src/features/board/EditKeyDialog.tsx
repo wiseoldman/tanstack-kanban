@@ -15,18 +15,22 @@ import { Label } from "#/components/ui/label";
 
 import {
 	BOARD_KEY_MAX_LENGTH,
+	BOARD_KEY_MIN_LENGTH,
 	isBoardKey,
 	normalizeBoardKey,
 } from "./board-key";
+import type { BoardKeyChange } from "./queries";
 
 /**
- * How saving a key went: `saved`, or nothing saved because the key isn't 2
- * to 5 of A-Z and 0-9 (`invalid`) or another of the User's Boards has it
- * (`taken`).
+ * How saving a key went: `saved`, or why nothing was saved
+ * (`BoardKeyChange`'s errors).
  */
-export type KeyOutcome = "saved" | "invalid" | "taken";
+export type KeyOutcome =
+	"saved" | Extract<BoardKeyChange, { error: unknown }>["error"];
 
-const FORMAT = "Use 2 to 5 letters A–Z or digits.";
+/** What a key may hold, as the hint under the box says it. */
+const RULE = `${BOARD_KEY_MIN_LENGTH} to ${BOARD_KEY_MAX_LENGTH} letters A–Z or digits.`;
+const FORMAT = `Use ${RULE}`;
 
 /**
  * The Board actions menu's Edit key dialog, opened and closed by the
@@ -133,7 +137,7 @@ export function EditKeyDialog({
 							</p>
 						) : (
 							<p id={hintId} className="text-muted-foreground text-sm">
-								2 to 5 letters A–Z or digits.
+								{RULE}
 							</p>
 						)}
 					</div>

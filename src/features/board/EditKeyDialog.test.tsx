@@ -126,14 +126,18 @@ describe("EditKeyDialog", () => {
 		expect(keyBox()).toHaveValue("GARD");
 	});
 
-	it("starts again from the current key each time it opens", async () => {
-		render(<Harness onSave={async () => "taken"} />);
+	it("starts again from the current key each time it opens, and Cancel saves nothing", async () => {
+		const onSave = vi.fn(async (): Promise<KeyOutcome> => "taken");
+		render(<Harness onSave={onSave} />);
 
 		await openDialog();
 		await userEvent.clear(keyBox());
 		await userEvent.type(keyBox(), "MAL{Enter}");
+		await userEvent.type(keyBox(), "2");
 		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 		await openDialog();
+
+		expect(onSave).toHaveBeenCalledExactlyOnceWith("MAL");
 
 		expect(keyBox()).toHaveValue("GAR");
 		expect(keyBox()).not.toBeInvalid();

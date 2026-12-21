@@ -28,6 +28,7 @@ import {
 } from "./boards.functions";
 import type { KeyOutcome } from "./EditKeyDialog";
 import type { Holder } from "./holder";
+import type { BoardKeyChange } from "./queries";
 
 /**
  * The board view's search params: `?card=<id>` opens that Card over the
@@ -110,9 +111,7 @@ export function BoardView({
 	unarchive?: () => Promise<void>;
 	boardKey?: string | null;
 	/** Saves a new key: the Board, or why it wasn't saved. */
-	changeKey?: (
-		key: string,
-	) => Promise<{ board: unknown } | { error: "invalid" | "taken" }>;
+	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
 	const router = useRouter();
 
@@ -166,10 +165,15 @@ export function BoardView({
 			saved(removeCardLabelFn({ data: { cardId, labelId } })),
 	};
 
-	/** Saves the key, and reloads the page only once it is saved. */
-	async function editKey(key: string): Promise<KeyOutcome> {
-		if (!changeKey) return "invalid";
-		const result = await changeKey(key);
+	/**
+	 * Saves the key with `change`, and reloads the page once it is saved, so
+	 * every Card shows it.
+	 */
+	async function editKey(
+		change: NonNullable<typeof changeKey>,
+		key: string,
+	): Promise<KeyOutcome> {
+		const result = await change(key);
 		if ("error" in result) return result.error;
 		await router.invalidate();
 		return "saved";
@@ -214,7 +218,7 @@ export function BoardView({
 			onArchive={archive}
 			archived={archived}
 			onUnarchive={unarchive && (() => saved(unarchive()))}
-			onEditKey={changeKey && editKey}
+			onEditKey={changeKey && ((key) => editKey(changeKey, key))}
 		/>
 	);
 }
