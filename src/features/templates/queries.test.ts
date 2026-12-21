@@ -224,6 +224,38 @@ describe("Copying contents into a new Board", () => {
 		expect(await listBoards(db, ada)).toEqual([]);
 	});
 
+	it("gives the Board a key and numbers its Cards 1, 2, 3 in order", async () => {
+		const created = await copyContents(
+			db,
+			ada,
+			{ name: "Mobile app launch" },
+			contents,
+		);
+
+		expect(created.key).toBe("MAL");
+		const identifiers = async () =>
+			(await listCards(db, ada, { boardId: created.id })).map(
+				(c) => `${c.title} ${c.identifier}`,
+			);
+		expect(await identifiers()).toEqual([
+			"Fix login MAL-1",
+			"New menu MAL-2",
+			"Ship it MAL-3",
+		]);
+
+		const [doing] = await listColumns(db, ada, { boardId: created.id });
+		if (!doing) throw new Error("no Column");
+		await addCard(db, ada, doing.id, { title: "Next" });
+		expect(await identifiers()).toContain("Next MAL-4");
+	});
+
+	it("gives each copy with the same name its own key", async () => {
+		const first = await copyContents(db, ada, { name: "Garden" }, contents);
+		const second = await copyContents(db, ada, { name: "Garden" }, contents);
+
+		expect([first.key, second.key]).toEqual(["GAR", "GAR2"]);
+	});
+
 	it("takes a name by the New dialog's rules", async () => {
 		await expect(
 			copyContents(db, ada, { name: "   " }, contents),
@@ -387,6 +419,43 @@ describe("A User's own Templates", () => {
 		expect(await listColumns(db, ada, { boardId: board.id })).toMatchObject([
 			{ id: boardColumn.id },
 		]);
+	});
+
+	it("keep no Card numbers when made from a Board, and give new ones on the next Board", async () => {
+		const source = await copyContents(
+			db,
+			ada,
+			{ name: "Source" },
+			{
+				labels: [],
+				columns: [
+					{ name: "Doing", cards: [{ title: "A" }, { title: "B" }] },
+					{ name: "Done", cards: [{ title: "C" }] },
+				],
+			},
+		);
+
+		const made = await makeTemplate(db, ada, source.id, { name: "Sprint" });
+		if (!made) throw new Error("no Template");
+
+		const holder = { templateId: made.id };
+		expect(
+			(await listCards(db, ada, holder)).map((c) => [c.number, c.identifier]),
+		).toEqual([
+			[null, null],
+			[null, null],
+			[null, null],
+		]);
+		const board = await createBoardFromTemplate(db, ada, {
+			name: "Sprint one",
+			templateId: made.id,
+		});
+		if (!board) throw new Error("no Board");
+		expect(
+			(await listCards(db, ada, { boardId: board.id })).map(
+				(c) => c.identifier,
+			),
+		).toEqual(["SO-1", "SO-2", "SO-3"]);
 	});
 
 	it("treat an id that isn't a UUID as missing", async () => {

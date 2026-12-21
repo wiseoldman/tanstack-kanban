@@ -16,7 +16,27 @@ import type { Card } from "./schema";
 export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
 	/** The ids of the Labels it carries, shown as chips. */
 	labelIds?: ReadonlyArray<string>;
+	/** Its Card identifier, like `MAL-12`; none on a Template. */
+	identifier?: string | null;
 };
+
+/** A Card's title on its face. */
+function CardTitle({ card }: { card: CardView }) {
+	return <span data-slot="card-title">{card.title}</span>;
+}
+
+/**
+ * A Card's identifier on its face: quiet, under the title and Labels, so the
+ * title still leads (and opens its accessible name). Nothing without one.
+ */
+function CardIdentifier({ card }: { card: CardView }) {
+	if (!card.identifier) return null;
+	return (
+		<span className="mt-1 block font-mono text-muted-foreground text-xs tabular-nums">
+			{card.identifier}
+		</span>
+	);
+}
 
 /** What a Card's drag carries, so the board can tell it from a Column. */
 const CARD_DATA = { type: "card" } as const;
@@ -114,12 +134,13 @@ function CardItem({
 				{...attributes}
 				{...listeners}
 			>
-				{card.title}
+				<CardTitle card={card} />
 				<LabelChips
 					labels={labels}
 					ids={card.labelIds ?? []}
 					className="mt-1.5"
 				/>
+				<CardIdentifier card={card} />
 			</button>
 		</li>
 	);
@@ -145,12 +166,13 @@ export function CardPreview({
 			ref={ref}
 			className="card-lifted w-full cursor-grabbing rounded-md border bg-card px-3 py-2 text-left text-sm"
 		>
-			{card.title}
+			<CardTitle card={card} />
 			<LabelChips
 				labels={labels}
 				ids={card.labelIds ?? []}
 				className="mt-1.5"
 			/>
+			<CardIdentifier card={card} />
 		</div>
 	);
 }
@@ -222,12 +244,13 @@ export function CardFace({
 }) {
 	return (
 		<div className="break-words rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs">
-			{card.title}
+			<CardTitle card={card} />
 			<LabelChips
 				labels={labels}
 				ids={card.labelIds ?? []}
 				className="mt-1.5"
 			/>
+			<CardIdentifier card={card} />
 		</div>
 	);
 }

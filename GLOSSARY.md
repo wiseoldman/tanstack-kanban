@@ -24,6 +24,14 @@ _Avoid_: List, lane, status
 A single piece of work on a **Board** or **Template**, placed in exactly one **Column** at a position. It can carry any number of the **Labels** that belong to the same **Board** or **Template**.
 _Avoid_: Task, ticket, item
 
+**Board key**:
+A short code of 2 to 5 capital letters and digits that a **Board** gets from its name when it is made, for example `MAL` for "Mobile app launch". No two of a **User**'s **Boards** share one, archived ones included. Renaming the **Board** keeps it.
+_Avoid_: Prefix, project key, slug
+
+**Card identifier**:
+A **Card**'s short name on its **Board**: the **Board key**, a dash and the **Card**'s number, for example `MAL-12`. Numbers count up from 1 as **Cards** are added, are never reused, and stay when a **Card** moves. **Cards** on a **Template** have none until they are copied to a **Board**.
+_Avoid_: Card id (that is the internal one), ticket number
+
 **Label**:
 A named, coloured tag that belongs to one **Board** or **Template** and marks **Cards** on it. Its colour comes from a fixed set.
 _Avoid_: Tag, category

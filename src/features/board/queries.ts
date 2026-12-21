@@ -14,6 +14,7 @@ import {
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
+import { boardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
 	type Holder,
@@ -93,8 +94,9 @@ export async function findBoard(
 }
 
 /**
- * A new, blank Board owned by the User. Names are trimmed and may repeat;
- * blank ones, and ones over BOARD_NAME_MAX_LENGTH, throw.
+ * A new, blank Board owned by the User, with a Board key from its name
+ * (`withNewBoardKey`). Names are trimmed and may repeat; blank ones, and
+ * ones over BOARD_NAME_MAX_LENGTH, throw.
  */
 export async function createBoard(
 	db: Db,
@@ -102,12 +104,42 @@ export async function createBoard(
 	values: Pick<NewBoard, "name">,
 ): Promise<Board> {
 	const name = boardName(values.name);
-	const [created] = await db
-		.insert(board)
-		.values({ name, ownerId })
-		.returning();
+	const created = await withNewBoardKey(db, ownerId, name, async (key) => {
+		const [inserted] = await db
+			.insert(board)
+			.values({ name, ownerId, key })
+			.returning();
+		return inserted;
+	});
 	if (!created) throw new Error("Inserting a Board returned no row");
 	return created;
+}
+
+/**
+ * Runs `insert`, which inserts a Board of the User's named `name` with the
+ * key it is given: a key from `boardKey` that none of their Boards has,
+ * archived ones included. When another insert takes that key in between
+ * (two tabs), the unique key per owner refuses it, and it runs again with a
+ * fresh one. Renaming a Board never changes its key.
+ */
+export async function withNewBoardKey<T>(
+	db: Db,
+	ownerId: string,
+	name: string,
+	insert: (key: string) => Promise<T>,
+): Promise<T> {
+	return retryOnTakenPosition(["board_owner_id_key_key"], async () => {
+		const taken = await db
+			.select({ key: board.key })
+			.from(board)
+			.where(and(eq(board.ownerId, ownerId), isNotNull(board.key)));
+		return insert(
+			boardKey(
+				name,
+				taken.map((row) => row.key as string),
+			),
+		);
+	});
 }
 
 /**
@@ -317,7 +349,8 @@ export async function moveColumn(
  * again when another write took that position in between (two tabs, two
  * quick adds): with no transactions, a unique `(parent, position)`
  * constraint, one of `constraints`, is what catches the race, and a fresh
- * read picks a free key. Cards use it too.
+ * read picks a free key. Cards use it too, and so do Board keys, which
+ * clash the same way.
  */
 export async function retryOnTakenPosition<T>(
 	constraints: ReadonlyArray<string>,

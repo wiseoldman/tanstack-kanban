@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, like the
 // Board queries it builds on.
 import type { Db } from "../../db.ts";
+import { cardIdentifier } from "../board/board-key.ts";
 import {
 	type Holder,
 	heldBy,
@@ -13,7 +14,7 @@ import {
 } from "../board/holder.ts";
 import { keyBetween } from "../board/position.ts";
 import { retryOnTakenPosition } from "../board/queries.ts";
-import { boardColumn } from "../board/schema.ts";
+import { board, boardColumn } from "../board/schema.ts";
 import { allLabelsOn } from "../labels/queries.ts";
 import { cardLabel } from "../labels/schema.ts";
 import {
@@ -27,26 +28,37 @@ import { type Card, type CardChanges, card } from "./schema.ts";
 // exactly like a missing one. Like the Board queries, none uses a transaction.
 
 /**
+ * A Card with its Card identifier (`KEY-N`, GLOSSARY.md), or null on a
+ * Template, or while its Board has no key or it has no number.
+ */
+export type IdentifiedCard = Card & { identifier: string | null };
+
+/**
  * The Cards of a Board or Template, Column by Column in the Columns' order,
- * and in order within each: [] when it is missing or not the User's.
+ * and in order within each, each with its identifier: [] when it is missing
+ * or not the User's.
  */
 export async function listCards(
 	db: Db,
 	ownerId: string,
 	holder: Holder,
-): Promise<Card[]> {
+): Promise<IdentifiedCard[]> {
 	if (!(await ownsHolder(db, ownerId, holder))) return [];
 	const rows = await db
-		.select({ card })
+		.select({ card, key: board.key })
 		.from(card)
 		.innerJoin(boardColumn, eq(card.columnId, boardColumn.id))
+		.leftJoin(board, eq(card.boardId, board.id))
 		.where(heldBy(boardColumn, holder))
 		.orderBy(
 			sql`${boardColumn.position} collate "C"`,
 			sql`${card.position} collate "C"`,
 			card.id,
 		);
-	return rows.map((row) => row.card);
+	return rows.map((row) => ({
+		...row.card,
+		identifier: cardIdentifier(row.key, row.card.number),
+	}));
 }
 
 /**
@@ -54,8 +66,9 @@ export async function listCards(
  * the Labels in `labelIds`, or undefined when the Column is missing or not
  * theirs, or a Label isn't on the Column's Board or Template. Titles are
  * trimmed and may repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and
- * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw. The Card and its Labels are written in
- * one statement, so either all of it is saved or none of it.
+ * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw. On a Board, the Card
+ * takes the Board's next number. The Card, its number and its Labels are
+ * written in one statement, so either all of it is saved or none of it.
  */
 export async function addCard(
 	db: Db,
@@ -76,19 +89,45 @@ export async function addCard(
 			.where(eq(card.columnId, columnId))
 			.orderBy(sql`${card.position} collate "C" desc`)
 			.limit(1);
+		// On a Board, bump its counter in the same statement and take the new
+		// value: the row lock makes two adds at once wait for each other, so
+		// they get different numbers, and a failed insert undoes the bump.
+		const boardId = "boardId" in holder ? holder.boardId : null;
+		const numbered = boardId
+			? db.$with("numbered").as(
+					db
+						.update(board)
+						// Set to itself: a new Card isn't a change to the Board.
+						.set({
+							lastCardNumber: sql`${board.lastCardNumber} + 1`,
+							updatedAt: sql`${board.updatedAt}`,
+						})
+						.where(eq(board.id, boardId))
+						.returning({ lastCardNumber: board.lastCardNumber }),
+				)
+			: undefined;
+		const number: SQL | null = numbered
+			? sql`(select ${sql.identifier("last_card_number")} from ${numbered})`
+			: null;
 		const inserted = db.$with("inserted").as(
 			db
 				.insert(card)
 				.values({
 					columnId,
+					boardId,
+					number,
 					title,
 					description,
 					position: keyBetween(last?.position ?? null, null),
 				})
 				.returning(),
 		);
+		const before = numbered ? [numbered, inserted] : [inserted];
 		if (labelIds.length === 0) {
-			const [created] = await db.with(inserted).select().from(inserted);
+			const [created] = await db
+				.with(...before)
+				.select()
+				.from(inserted);
 			return created;
 		}
 		// The Labels go in from a second CTE of the same statement, which
@@ -106,7 +145,10 @@ export async function addCard(
 					.from(inserted),
 			),
 		);
-		const [created] = await db.with(inserted, tagged).select().from(inserted);
+		const [created] = await db
+			.with(...before, tagged)
+			.select()
+			.from(inserted);
 		return created;
 	});
 }

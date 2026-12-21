@@ -10,6 +10,7 @@ import {
 	deleteColumn,
 } from "#/features/board/queries";
 import { createLabel, listCardLabels } from "#/features/labels/queries";
+import { createTemplate } from "#/features/templates/queries";
 
 import {
 	addCard,
@@ -221,6 +222,76 @@ describe("Card queries", () => {
 		});
 		expect(long?.description).toHaveLength(10_000);
 		expect(await shown()).toEqual(["To do: Dig beds"]);
+	});
+
+	describe("numbers and identifiers", () => {
+		/** The Board's Cards as "title identifier", in order. */
+		const identified = async () =>
+			(await listCards(db, ada, { boardId: garden })).map(
+				(c) => `${c.title} ${c.identifier}`,
+			);
+
+		it("numbers a Board's Cards from 1 as they are added, across Columns", async () => {
+			const first = await addCard(db, ada, todo, { title: "A" });
+			await card(done, "B");
+			await card(todo, "C");
+
+			expect(first).toMatchObject({ number: 1, boardId: garden });
+			expect(await identified()).toEqual(["A GAR-1", "C GAR-3", "B GAR-2"]);
+		});
+
+		it("never reuses a deleted Card's number", async () => {
+			await card(todo, "A");
+			const b = await card(todo, "B");
+			await deleteCard(db, ada, b);
+
+			await card(todo, "C");
+
+			expect(await identified()).toEqual(["A GAR-1", "C GAR-3"]);
+		});
+
+		it("keeps a Card's number when it moves to another Column", async () => {
+			const a = await card(todo, "A");
+
+			await moveCard(db, ada, a, done, 0);
+
+			expect(await identified()).toEqual(["A GAR-1"]);
+		});
+
+		it("gives Cards added at the same time different numbers", async () => {
+			const added = await Promise.all(
+				["A", "B", "C", "D"].map((title) => addCard(db, ada, todo, { title })),
+			);
+
+			expect(added.map((c) => c?.number).sort()).toEqual([1, 2, 3, 4]);
+		});
+
+		it("numbers each Board on its own", async () => {
+			const home = (await createBoard(db, ada, { name: "Home" })).id;
+			const homeTodo = await column(home, "To do");
+			await card(todo, "A");
+
+			const other = await addCard(db, ada, homeTodo, { title: "Paint" });
+
+			expect(other?.number).toBe(1);
+			expect(
+				(await listCards(db, ada, { boardId: home })).map((c) => c.identifier),
+			).toEqual(["HOM-1"]);
+		});
+
+		it("gives a Template's Cards no number or identifier", async () => {
+			const template = await createTemplate(db, ada, { name: "Sprint" });
+			const holder = { templateId: template.id };
+			const sprintTodo = await addColumn(db, ada, holder, { name: "To do" });
+			if (!sprintTodo) throw new Error("no Column");
+
+			const added = await addCard(db, ada, sprintTodo.id, { title: "Plan" });
+
+			expect(added).toMatchObject({ number: null, boardId: null });
+			expect(await listCards(db, ada, holder)).toMatchObject([
+				{ title: "Plan", identifier: null },
+			]);
+		});
 	});
 
 	it("deletes a Card and keeps the others in order", async () => {

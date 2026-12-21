@@ -47,6 +47,31 @@ describe("CardDialog", () => {
 		expect(screen.getByText("In To do")).toBeInTheDocument();
 	});
 
+	it("shows the Card identifier beside its Column", () => {
+		render(
+			<CardDialog
+				card={{ ...card, identifier: "GAR-7" }}
+				columns={columns}
+				actions={actions()}
+			/>,
+		);
+
+		expect(screen.getByText("GAR-7")).toBeInTheDocument();
+		expect(screen.getByText("In To do")).toBeInTheDocument();
+	});
+
+	it("shows no identifier for a Card without one, like a Template's", () => {
+		render(
+			<CardDialog
+				card={{ ...card, identifier: null }}
+				columns={columns}
+				actions={actions()}
+			/>,
+		);
+
+		expect(screen.queryByText(/-\d+$/)).not.toBeInTheDocument();
+	});
+
 	it("opens on the Card, not in its title: typing doesn't replace the title", async () => {
 		const { actions, user } = renderDialog();
 

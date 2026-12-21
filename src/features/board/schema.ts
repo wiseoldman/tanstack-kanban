@@ -3,6 +3,7 @@ import {
 	bigint,
 	check,
 	index,
+	integer,
 	pgTable,
 	text,
 	timestamp,
@@ -44,8 +45,23 @@ export const board = pgTable(
 		 * archived Board leaves the Active list on `/` but stays editable.
 		 */
 		archivedAt: timestamp("archived_at", { withTimezone: true }),
+		/**
+		 * The Board key (GLOSSARY.md), like `MAL`, from `boardKey` in
+		 * board-key.ts when the Board is made; renaming keeps it. Unique among
+		 * the owner's Boards. Null only on a Board made by code from before
+		 * keys (expand step of #224).
+		 */
+		key: text("key"),
+		/**
+		 * The number the Board's last Card got: the next Card added takes one
+		 * more, so numbers are never reused, even after a Card is deleted.
+		 */
+		lastCardNumber: integer("last_card_number").notNull().default(0),
 	},
-	(t) => [index("board_owner_id_idx").on(t.ownerId)],
+	(t) => [
+		index("board_owner_id_idx").on(t.ownerId),
+		unique("board_owner_id_key_key").on(t.ownerId, t.key),
+	],
 );
 
 export type Board = typeof board.$inferSelect;
@@ -85,6 +101,9 @@ export const boardColumn = pgTable(
 	},
 	(t) => [
 		unique("board_column_board_id_position_key").on(t.boardId, t.position),
+		// What a Card's (column, board) foreign key points at, so a Card's
+		// Board is always its Column's Board (cards/schema.ts).
+		unique("board_column_id_board_id_key").on(t.id, t.boardId),
 		unique("board_column_template_id_position_key").on(
 			t.templateId,
 			t.position,

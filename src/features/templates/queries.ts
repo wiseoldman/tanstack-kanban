@@ -14,7 +14,7 @@ import type { Db } from "../../db.ts";
 import { BOARD_NAME_MAX_LENGTH } from "../board/board-name.ts";
 import { type Holder, isUuid, ownsHolder } from "../board/holder.ts";
 import { keyBetween } from "../board/position.ts";
-import { boardName, cleanName } from "../board/queries.ts";
+import { boardName, cleanName, withNewBoardKey } from "../board/queries.ts";
 import { type Board, board, boardColumn } from "../board/schema.ts";
 import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
@@ -207,8 +207,10 @@ export async function readContents(
  * A new Board owned by the User with a copy of `contents`: its Columns and
  * their Cards in order, its Labels, and which Labels each Card carries,
  * each Label under a new id. The Board is independent of where the contents
- * came from. The name follows `createBoard`'s rules; a Card naming a Label
- * that isn't in `contents` throws.
+ * came from. Like `createBoard`, it gets a Board key from its name, and its
+ * Cards are numbered 1, 2, 3… Column by Column, top to bottom. The name
+ * follows `createBoard`'s rules; a Card naming a Label that isn't in
+ * `contents` throws.
  */
 export async function copyContents(
 	db: Db,
@@ -218,11 +220,20 @@ export async function copyContents(
 ): Promise<Board> {
 	const name = boardName(values.name);
 	const boardId = crypto.randomUUID();
-	await writeCopy(
-		db,
-		db.insert(board).values({ id: boardId, name, ownerId }).getSQL(),
-		{ boardId },
-		contents,
+	const lastCardNumber = contents.columns.reduce(
+		(sum, column) => sum + column.cards.length,
+		0,
+	);
+	await withNewBoardKey(db, ownerId, name, (key) =>
+		writeCopy(
+			db,
+			db
+				.insert(board)
+				.values({ id: boardId, name, ownerId, key, lastCardNumber })
+				.getSQL(),
+			{ boardId },
+			contents,
+		),
 	);
 	const [created] = await db.select().from(board).where(eq(board.id, boardId));
 	if (!created) throw new Error("Copying into a new Board returned no Board");
@@ -231,7 +242,9 @@ export async function copyContents(
 
 /**
  * Writes `insertHolder`, the insert of a new Board or Template whose id is
- * `holder`'s, together with a copy of `contents` on it.
+ * `holder`'s, together with a copy of `contents` on it. On a Board the
+ * Cards are numbered from 1 in order; the insert sets the Board's counter
+ * to match. On a Template they get no number.
  *
  * All of it is one SQL statement, so it is all written or none of it is,
  * on Neon over HTTP too, which has no transactions: the ids are made here,
@@ -256,6 +269,8 @@ async function writeCopy(
 	const columns: Array<typeof boardColumn.$inferInsert> = [];
 	const cards: Array<typeof card.$inferInsert> = [];
 	const links: Array<typeof cardLabel.$inferInsert> = [];
+	const boardId = "boardId" in holder ? holder.boardId : null;
+	let cardNumber = 0;
 	let columnPosition: string | null = null;
 	for (const sourceColumn of contents.columns) {
 		const columnId = crypto.randomUUID();
@@ -273,6 +288,8 @@ async function writeCopy(
 			cards.push({
 				id: cardId,
 				columnId,
+				boardId,
+				number: boardId ? ++cardNumber : null,
 				title: sourceCard.title,
 				description: sourceCard.description ?? "",
 				position: cardPosition,

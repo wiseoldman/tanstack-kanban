@@ -41,7 +41,7 @@ async function openNewBoard(page: Page, titles: string[]) {
 		await titleBox.fill(title);
 		await titleBox.press("Enter");
 		await expect(newCard).toBeHidden();
-		await expect(cards(page).last()).toHaveText(title);
+		await expect(cardTitles(page).last()).toHaveText(title);
 	}
 }
 
@@ -50,6 +50,10 @@ const cards = (page: Page) =>
 	page
 		.getByRole("list", { name: "Cards in To do", exact: true })
 		.getByRole("button");
+
+/** Their titles, without the Card identifier under each (#224). */
+const cardTitles = (page: Page) =>
+	cards(page).locator('[data-slot="card-title"]');
 
 const card = (page: Page, title: string) =>
 	cards(page).filter({ hasText: title });
@@ -200,11 +204,11 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	).toBeChecked();
 	await closePickerThenDialog(page, buy);
 
-	// Chips on the Cards.
+	// Chips on the Cards, above each Card identifier (#224).
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugsWeeds",
-		"Sow peas",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsWeedsGAR-1",
+		"Sow peasGAR-2",
+		"Buy seedsUrgentGAR-3",
 	]);
 
 	// Filter by Weeds or Urgent: it survives a reload.
@@ -214,24 +218,24 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	await page.getByRole("option", { name: "Urgent" }).click();
 	await page.keyboard.press("Escape");
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugsWeeds",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsWeedsGAR-1",
+		"Buy seedsUrgentGAR-3",
 	]);
 	await expect(page).toHaveURL(/\?labels=[0-9a-f-]{36}(%2C|,)[0-9a-f-]{36}$/);
 
 	await page.reload();
 	await expect(filter).toHaveText("Filter (2)");
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugsWeeds",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsWeedsGAR-1",
+		"Buy seedsUrgentGAR-3",
 	]);
 
 	// An unknown id in the link is ignored.
 	await page.goto(`${page.url()}%2Cnot-a-label`);
 	await expect(filter).toHaveText("Filter (2)");
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugsWeeds",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsWeedsGAR-1",
+		"Buy seedsUrgentGAR-3",
 	]);
 
 	await clickUntil(
@@ -239,9 +243,9 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 		cards(page).filter({ hasText: "Sow peas" }),
 	);
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugsWeeds",
-		"Sow peas",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsWeedsGAR-1",
+		"Sow peasGAR-2",
+		"Buy seedsUrgentGAR-3",
 	]);
 	await expect(page).not.toHaveURL(/labels=/);
 
@@ -255,9 +259,9 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	await expect(boardLabels(panel)).toHaveText(["Slugs", "Urgent"]);
 	await page.keyboard.press("Escape");
 	await expect(cards(page)).toHaveText([
-		"Dig bedsSlugs",
-		"Sow peas",
-		"Buy seedsUrgent",
+		"Dig bedsSlugsGAR-1",
+		"Sow peasGAR-2",
+		"Buy seedsUrgentGAR-3",
 	]);
 });
 
