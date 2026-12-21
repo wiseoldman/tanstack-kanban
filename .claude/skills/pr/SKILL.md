@@ -163,19 +163,19 @@ Screenshots are S-tier - when the environment is set up for it and the change is
 
 #### Screenshots (local change)
 
-For a visual change, take before and after shots at the desktop and phone viewports with `scripts/pr-screenshots.ts` (not `pnpm screenshots`, which refreshes the README images). Each page is `[name=]/path`, then optional `> role:Name` clicks on the first element with that role whose accessible name starts with Name. It signs in as the Seed User, who owns the demo Boards (`--new-user` for an empty account):
+For a visual change, take before and after shots at the desktop and phone viewports with `scripts/pr-screenshots.ts`; `pnpm screenshots` is only for the README images. The script's header comment explains the page syntax and options. For example:
 
 ```bash
 node scripts/pr-screenshots.ts --label after --issue <n> /settings \
   "board-menu=/ > link:Mobile app launch > button:Board actions"
 ```
 
-It saves `.pr-<n>/<label>-<desktop|phone>-<name>.png`, where `<n>` is the issue number. Without `--url` it seeds a throwaway database, builds and serves the app itself (set `PLAYWRIGHT_CHROMIUM_PATH` for a preinstalled Chromium).
+It saves `.pr-<n>/<label>-<desktop|phone>-<name>.png`, where `<n>` is the issue number.
 
 1. **Before:** take them before you change any code. If the change is already made, serve main from a separate worktree (`git worktree add <dir> origin/main`, `pnpm install`, `pnpm db:seed`, `pnpm build`, `pnpm preview --port <free port>` there) and run the script from your branch with `--label before --url http://localhost:<port>`.
 2. **After:** run it again with `--label after` once the change is done, with the same pages.
 3. **Commit** the `.pr-<n>/` folder on its own (`Add PR screenshots`), push, and note that commit's full SHA.
-4. **Remove** it in the next commit (`git rm -r .pr-<n>` and `Remove PR screenshots`), so `main` never gets the images. The squash merge drops both commits; the SHA keeps the images reachable.
+4. **Remove** it in the next commit (`git rm -r .pr-<n>` and `Remove PR screenshots`), so `main` never gets the images. The squash merge drops both commits; the SHA keeps the images reachable as long as the branch history keeps that commit. Don't rebase or force-push past it; if you have to, redo steps 3 to 5.
 5. **Link** each image by that SHA, in a Before | After table per page and viewport. Show phone shots at `width="300"`:
 
 ```markdown

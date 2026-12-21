@@ -5,7 +5,8 @@
 //     /settings "board-menu=/ > link:Mobile app launch > button:Board actions"
 //
 // Saves `.pr-<issue>/<label>-<desktop|phone>-<name>.png` for every page given:
-// desktop at 1280x720, phone as a Pixel 7 (the e2e projects' viewports). A
+// desktop at 1280x720 (the e2e desktop size, at 2x for sharpness), phone as a
+// Pixel 7 (the e2e phone project). A
 // page is `[name=]/path`, then optional `> role:Name` clicks, each on the
 // first element with that ARIA role whose accessible name starts with Name:
 // that is how to reach a Board (ids are random) or open a menu or dialog.
@@ -136,8 +137,8 @@ export function parseShot(input: string): Shot {
 	const clicks = steps.map((step): Click => {
 		const colon = step.indexOf(":");
 		const role = step.slice(0, colon).trim();
-		const label = step.slice(colon + 1).trim();
-		if (colon === -1 || !role || !label) {
+		const accessibleName = step.slice(colon + 1).trim();
+		if (colon === -1 || !role || !accessibleName) {
 			throw new UsageError(
 				`A click is role:name, such as button:Board actions: ${JSON.stringify(step)}`,
 			);
@@ -147,7 +148,7 @@ export function parseShot(input: string): Shot {
 				`${JSON.stringify(role)} is not a clickable role (${CLICKABLE_ROLES.join(", ")})`,
 			);
 		}
-		return { role, name: label };
+		return { role, name: accessibleName };
 	});
 	return { name, path, clicks };
 }
