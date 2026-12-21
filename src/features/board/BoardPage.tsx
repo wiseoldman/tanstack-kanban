@@ -34,6 +34,7 @@ import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
 import type { LabelColor } from "#/features/labels/label-text";
+import { usePickedLabels } from "#/features/labels/use-picked-labels";
 import {
 	MakeTemplateDialog,
 	UseTemplateMenuDialog,
@@ -219,11 +220,22 @@ export function BoardPage({
 	const cardOrder = useCardOrder(cards, actions.moveCard, () =>
 		toast.error("Couldn't move the card, so it's back where it was."),
 	);
-	const openCard = cardOrder.cards.find((card) => card.id === openCardId);
+	const picked = usePickedLabels(cards, (cardId, labelId, on) =>
+		on
+			? actions.addCardLabel(cardId, labelId)
+			: actions.removeCardLabel(cardId, labelId),
+	);
+	/** The Cards as shown: where they were moved, with the Labels ticked. */
+	const pickedIds = new Map(picked.cards.map((c) => [c.id, c.labelIds]));
+	const boardCards = cardOrder.cards.map((card) => ({
+		...card,
+		labelIds: pickedIds.get(card.id) ?? card.labelIds,
+	}));
+	const openCard = boardCards.find((card) => card.id === openCardId);
 	/** The Column whose Add card opened the New card dialog, while it is open. */
 	const [addingTo, setAddingTo] = useState<string | null>(null);
 	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
-	const shownCards = filterCards(cardOrder.cards, filter);
+	const shownCards = filterCards(boardCards, filter);
 
 	function moveCard(cardId: string, columnId: string, toIndex: number) {
 		void cardOrder.move(cardId, columnId, toIndex);
@@ -437,7 +449,7 @@ export function BoardPage({
 			<ColumnList
 				columns={order.columns}
 				cards={shownCards}
-				allCards={cardOrder.cards}
+				allCards={boardCards}
 				labels={labels}
 				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
 				onMoveCard={dropCard}
@@ -467,8 +479,8 @@ export function BoardPage({
 					columns={order.columns}
 					labels={labels}
 					labelActions={{
-						add: (labelId) => actions.addCardLabel(openCard.id, labelId),
-						remove: (labelId) => actions.removeCardLabel(openCard.id, labelId),
+						add: (labelId) => picked.pick(openCard.id, labelId, true),
+						remove: (labelId) => picked.pick(openCard.id, labelId, false),
 						create: async (name, color) => {
 							await actions.createLabel(name, color, openCard.id);
 						},

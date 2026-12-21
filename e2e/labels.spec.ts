@@ -342,3 +342,58 @@ test("shortens a long Label name with … in the Card dialogs on a phone", async
 	await pickLabel(page, newCard, long);
 	await expectChipShortenedInside(page, newCard, newCard.getByText(long));
 });
+
+test("keeps the ticks left after clicking faster than they save", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["Dig beds"]);
+	const sheet = await openLabelsPanel(page);
+	await addLabel(sheet, "Bugs");
+	await addLabel(sheet, "Later");
+	await addLabel(sheet, "Weeds");
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	await card(page, "Dig beds").click();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	const picker = await openPicker(page, dialog);
+	const box = (name: string) => picker.getByRole("checkbox", { name });
+
+	// Hold every save back, so each click is made before the last one saved.
+	let release = () => {};
+	const released = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.route("**/_serverFn/**", async (route) => {
+		if (route.request().method() === "POST") await released;
+		await route.continue();
+	});
+
+	// One box on, off, on; then two more one after another, and one off again.
+	for (const name of ["Bugs", "Bugs", "Bugs", "Later", "Weeds", "Later"]) {
+		await box(name).click();
+	}
+	await expect(box("Bugs")).toBeChecked();
+	await expect(box("Later")).not.toBeChecked();
+	await expect(box("Weeds")).toBeChecked();
+	// The chips on the Card behind the dialogs follow before anything is saved.
+	const face = page
+		.getByRole("list", { name: "Cards in To do", includeHidden: true })
+		.getByRole("button", { includeHidden: true });
+	await expect(face).toHaveText("Dig bedsBugsWeedsGAR-1");
+
+	let saved = 0;
+	page.on("response", (response) => {
+		if (response.request().method() === "POST") saved++;
+	});
+	release();
+	await expect.poll(() => saved).toBe(6);
+	await expect(box("Bugs")).toBeChecked();
+	await expect(box("Later")).not.toBeChecked();
+	await expect(box("Weeds")).toBeChecked();
+
+	// What the server holds: the open Card is in the URL, so close it first.
+	await closePickerThenDialog(page, dialog);
+	await page.reload();
+	await expect(cards(page)).toHaveText(["Dig bedsBugsWeedsGAR-1"]);
+});

@@ -1,6 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+
+import { usePickedLabels } from "#/features/labels/use-picked-labels";
 
 import { type CardActions, CardDialog } from "./CardDialog";
 
@@ -397,5 +399,76 @@ describe("CardDialog's Labels", () => {
 			screen.queryByRole("dialog", { name: "Labels" }),
 		).not.toBeInTheDocument();
 		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+	});
+});
+
+type Persist = Parameters<typeof usePickedLabels>[1];
+
+const pickingCards = [{ ...card, labelIds: ["weeds"] }];
+
+/** The dialog with its ticks saved by `persist`, as the board view does. */
+function Picking({ persist }: { persist: Persist }) {
+	const picked = usePickedLabels(pickingCards, persist);
+	return (
+		<CardDialog
+			card={picked.cards[0] ?? card}
+			columns={columns}
+			labels={[
+				{ id: "bugs", name: "Bugs", color: "red" },
+				{ id: "weeds", name: "Weeds", color: "green" },
+			]}
+			actions={actions()}
+			labelActions={{
+				add: (id) => picked.pick(card.id, id, true),
+				remove: (id) => picked.pick(card.id, id, false),
+				create: async () => {},
+				update: async () => {},
+				delete: async () => {},
+			}}
+		/>
+	);
+}
+
+describe("CardDialog's Labels while they save", () => {
+	async function renderPicking(persist: Persist) {
+		render(<Picking persist={persist} />);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		const dialog = screen.getByRole("dialog", { name: "Labels" });
+		const box = (name: string) =>
+			within(dialog).getByRole("checkbox", { name });
+		return { user, box };
+	}
+
+	it("keeps the ticks the User left after quick clicks on slow saves", async () => {
+		const persist = vi.fn(() => new Promise<void>(() => {}));
+		const { user, box } = await renderPicking(persist);
+
+		await user.click(box("Bugs"));
+		await user.click(box("Bugs"));
+		await user.click(box("Bugs"));
+		await user.click(box("Weeds"));
+
+		expect(box("Bugs")).toBeChecked();
+		expect(box("Weeds")).not.toBeChecked();
+	});
+
+	it("unticks a box whose save fails, and says so", async () => {
+		let fail = (_: unknown) => {};
+		const { user, box } = await renderPicking(
+			() =>
+				new Promise<void>((_, reject) => {
+					fail = reject;
+				}),
+		);
+
+		await user.click(box("Bugs"));
+		expect(box("Bugs")).toBeChecked();
+		await act(async () => fail(new Error("down")));
+
+		expect(box("Bugs")).not.toBeChecked();
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't change the card's labels. Try again.",
+		);
 	});
 });
