@@ -1,22 +1,41 @@
+<div align="center">
+
+<img src="public/favicon.svg" alt="" width="72" height="72">
+
 # TanStack Kanban
 
-A kanban board with login, built with [TanStack Start](https://tanstack.com/start) (React, TanStack Router, Vite) on Postgres.
+A kanban board with passwordless sign-in, built with TanStack Start and Postgres.
 
-How the pieces fit is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Agent instructions are in [`CLAUDE.md`](CLAUDE.md), and agent skills and their setup in [`docs/agents/`](docs/agents/).
+[![CI](https://github.com/wiseoldman/tanstack-kanban/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wiseoldman/tanstack-kanban/actions/workflows/ci.yml?query=branch%3Amain)
+[![TanStack Start](https://img.shields.io/badge/built%20with-TanStack%20Start-ff4154)](https://tanstack.com/start)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Prerequisites
+</div>
 
-- Node 22.18+ (the dev scripts run `.ts` files directly) and pnpm (the version is pinned in `package.json`).
-- The [`gh` CLI](https://cli.github.com/), logged in (`gh auth login`).
-- Bash, to run the setup wizard.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/board-light.png">
+  <img alt="The Mobile app launch demo Board: Backlog, To Do, In Progress, Code Review and Done Columns with labelled Cards" src="docs/images/board-light.png">
+</picture>
 
-For hosted setup you also need:
+## Features
 
-- A GitHub account that owns your copy of this repo, pushed to GitHub, with `.github/CODEOWNERS` naming your GitHub user.
-- A [Neon](https://neon.tech) account (Free plan) and a [Vercel](https://vercel.com) account (Hobby plan).
-- A Claude subscription, for the `@claude` and review workflows.
+- **Boards from Templates:** start blank or from a built-in or your own Template.
+- **Columns:** add, rename, reorder and delete them.
+- **Cards:** a title and a description, opened in a dialog.
+- **Labels:** coloured, per Board, with a filter.
+- **Drag and drop:** move Cards and Columns, on desktop and phone.
+- **Archiving:** hide finished Boards and bring them back.
+- **Light and dark theme**, or follow the system.
+- **Passwordless sign-in** with an email link.
 
-## Local setup
+## Tech stack
+
+[TanStack Start](https://tanstack.com/start) (React, TanStack Router, Vite), Tailwind and shadcn/ui, Drizzle on Postgres ([Neon](https://neon.tech) hosted, [PGlite](https://pglite.dev) locally), Better Auth with Resend, hosted on Vercel. Biome, Vitest and Playwright for checks.
+
+## Quick start
+
+You need Node 22.18+ (the dev scripts run `.ts` files directly), pnpm (the version is pinned in `package.json`) and the [`gh` CLI](https://cli.github.com/), logged in with `gh auth login`.
 
 ```sh
 pnpm install
@@ -24,49 +43,30 @@ pnpm exec playwright install chromium   # once, for e2e tests
 pnpm dev
 ```
 
-`pnpm dev` migrates and seeds a local [PGlite](https://pglite.dev) database and starts the dev server, so local work needs no Neon account. It prints the URL: the main checkout uses port 3000, and each worktree gets its own ports and database folder.
+`pnpm dev` migrates and seeds a local PGlite database (no Neon account needed), including two demo Boards for `seed@example.test`, one of them shown above. It prints its URL; each worktree gets its own ports and database folder. `.env.local` is optional: copy [`.env.example`](.env.example) only to override a port or the database folder.
 
-`.env.local` is optional. Copy [`.env.example`](.env.example) to it only to override a port or the database folder.
+| Command            | What it does                                                               |
+| ------------------ | -------------------------------------------------------------------------- |
+| `pnpm dev`         | Seeds the local database and starts the dev server.                        |
+| `pnpm check`       | Lint + format check, typecheck and unit tests. Run it before every commit. |
+| `pnpm lint:fix`    | Apply Biome fixes and formatting (`pnpm lint` only checks).                |
+| `pnpm test:e2e`    | Builds the app and runs the Playwright tests in `e2e/` against it.         |
+| `pnpm screenshots` | Refreshes the screenshots above, from a throwaway database.                |
 
-| Command                       | What it does                                                               |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `pnpm check`                  | Lint + format check, typecheck and unit tests. Run it before every commit. |
-| `pnpm lint` / `pnpm lint:fix` | Biome lint and format check / apply fixes.                                 |
-| `pnpm typecheck`              | `tsc --noEmit` in strict mode.                                             |
-| `pnpm test`                   | Vitest unit tests (`src/**/*.test.ts(x)`, `scripts/**/*.test.ts`).         |
-| `pnpm test:e2e`               | Builds the app and runs the Playwright tests in `e2e/` against it.         |
-| `pnpm build`                  | Production build into `dist/`.                                             |
-
-## Hosted setup
-
-1. From the repo root, run the setup wizard and follow it:
-
-   ```sh
-   bash scripts/provision-hosting.sh
-   ```
-
-   It opens each dashboard, tells you what to click and checks what you paste back. Stop it at any time: a re-run resumes.
-2. Run the **Deploy to test** workflow by hand once (`gh workflow run deploy-test.yml`). That seeds test's database.
-
-The wizard creates:
-
-- **Neon:** a `tanstack-kanban` project in Frankfurt with a `production` root branch and a `test` branch, plus an API key for GitHub Actions.
-- **Vercel:** a `kanban-staging` project (PR previews, and test as its production target) behind deployment protection, a `kanban` project for production, and a CLI token.
-- **GitHub:** `preview`, `test` and `production` environments with their secrets (`production` waits for your approval), rulesets for `main` and `v*` tags, the triage, claim and `preview` labels, the Claude GitHub App and the `CLAUDE_CODE_OAUTH_TOKEN` secret, and (if you choose) Dependabot alerts and security updates.
-
-After that:
-
-- Every push to `main` deploys to test and smoke-tests it.
-- A PR labelled `preview` gets its own preview deployment and Neon branch.
-- Releases to production follow [`docs/release.md`](docs/release.md).
-
-The Claude token lasts one year. The wizard prints the date to rotate it by; re-run the wizard then to replace it.
-
-Why it is set up this way: [ADR 0003](docs/adr/0003-vercel-hobby-with-a-neon-branch-per-environment.md).
+Other scripts (`pnpm typecheck`, `pnpm test`, `pnpm build`) are in [`package.json`](package.json). To host your own copy on Neon and Vercel, run the setup wizard in [`docs/hosting.md`](docs/hosting.md).
 
 ## How work happens here
 
-- Trunk-based: short-lived task branches, one PR each, merged into `main`.
-- Agents open and review pull requests. Only a human merges.
-- Tasks are GitHub issues. Claim one with `/claim <issue>` (it adds `in-progress`) before starting, and stay within its Scope.
-- Ask `@claude` on an issue or PR to answer a question, or to implement a `ready-for-agent` issue; the rules are in [`docs/agents/claude-mention.md`](docs/agents/claude-mention.md).
+Trunk-based: each task is a GitHub issue, claimed with `/claim`, done on a short-lived branch and merged into `main` as one PR. Agents open and review pull requests; only a human merges. Ask `@claude` on an issue or PR to answer a question or implement a `ready-for-agent` issue ([rules](docs/agents/claude-mention.md)). The whole flow, from ticket to production: [`docs/agentic-workflow.md`](docs/agentic-workflow.md).
+
+## Docs
+
+- [Architecture](docs/ARCHITECTURE.md): how the pieces fit.
+- [Hosting](docs/hosting.md): Neon, Vercel and GitHub setup.
+- [Releases](docs/release.md): shipping to production.
+- [Agents](docs/agents/): skills, issue tracker and labels; agent instructions in [`CLAUDE.md`](CLAUDE.md).
+- [Decisions](docs/adr/) and the [glossary](GLOSSARY.md).
+
+## License
+
+[MIT](LICENSE)
