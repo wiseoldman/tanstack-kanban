@@ -46,6 +46,7 @@ import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 import { useColumnInView } from "./use-column-in-view";
+import { useDragToPan } from "./use-drag-to-pan";
 
 type ColumnView = Pick<Column, "id" | "name">;
 
@@ -74,6 +75,9 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * dropped Card calls `onMoveCard` with its Column and its index there. A
  * Card moves into another Column only on wider screens: on a phone it stays
  * in its own, and the Card dialog's Move to takes it elsewhere.
+ *
+ * On a desktop, when the Columns don't fit, the mouse drags the Board
+ * sideways from empty space between or inside Columns (`useDragToPan`).
  *
  * Each Column shows its number of Cards after its name, in its header and
  * its tab, counting `allCards`, while `cards` may be only those a Label
@@ -144,6 +148,8 @@ export function ColumnList({
 	const [reduceMotion, setReduceMotion] = useState(false);
 
 	const inView = useColumnInView(columns);
+	// On a phone a swipe scrolls the Columns, and they snap into place.
+	const pan = useDragToPan(inView.listProps.ref, { enabled: !isMobile });
 	const cardCounts = countByColumn(allCards);
 	const panelId = (columnId: string) => `${id}-column-${columnId}`;
 
@@ -320,11 +326,20 @@ export function ColumnList({
 					panelId={panelId}
 				/>
 				{/* Scrolling sideways clips whatever sticks out above or below,
-				    so pt-1 and pb-4 leave room for focus rings at the edges. */}
+				    so pt-1 and pb-4 leave room for focus rings at the edges.
+				    While the Columns overflow, the mouse drags the Board sideways
+				    from empty space, under a grab hand; controls inside keep
+				    their own cursor (`:where` adds no weight, so a Card's
+				    pointer or a handle's grab wins). */}
 				<ol
 					{...inView.listProps}
+					{...pan}
 					aria-label="Columns"
-					className={COLUMNS_CLASSES}
+					className={cn(
+						COLUMNS_CLASSES,
+						"data-[pan=ready]:cursor-grab data-[pan=panning]:cursor-grabbing data-[pan=panning]:select-none",
+						"[:where(&[data-pan])_:where(button,a,input,textarea,select,label)]:cursor-auto",
+					)}
 				>
 					{columns.map((column) => (
 						<ColumnPanel
