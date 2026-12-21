@@ -30,7 +30,7 @@ Per-repo configuration lives in `docs/agents/` (`issue-tracker.md`, `triage-labe
 Not from upstream, so `npx skills update` leaves them alone:
 
 - `claim`: wraps `scripts/claim.ts`, which checks labels, blockers, `touches-schema` and Scope overlap before assigning the issue and adding `in-progress`. `--force` (overlaps only) is for the human owner.
-- `verify`: runs `pnpm check`, serves the production build on the worktree's e2e port (`server.ts start|stop`), then checks `/` and the pages the diff touches through the Playwright MCP server in `.mcp.json` (`playwright-mcp.ts` pins `@playwright/mcp`). It fails on console errors, failed requests or pages that don't render, and saves screenshots to `.verify/` (gitignored). It complements `pnpm test:e2e` rather than replacing it.
+- `verify`: one command, `verify.ts [pages] [--not-found <page>] [--email <address>] [--keep-serving]`, runs the fixed part: `pnpm check`, serves the production build on the worktree's e2e port (`server.ts start|stop`), signs in through the dev outbox, checks `/` plus the given pages in Playwright's Chromium (`browser-check.ts`), saves screenshots to `.verify/` (gitignored) and prints the per-step report with PASS or FAIL. A page fails on console errors, uncaught exceptions, failed requests, responses of 400 or more, or when it doesn't render; pages after `--not-found` must answer 404 and pass with only that error. The Playwright MCP server in `.mcp.json` (`playwright-mcp.ts` pins `@playwright/mcp`) is needed only to drive the changed UI flow, with `--keep-serving`. The script's tests run with `node --test .claude/skills/verify/browser-check.test.ts`, not in `pnpm check`. It complements `pnpm test:e2e` rather than replacing it.
 
 ## Impeccable (design)
 

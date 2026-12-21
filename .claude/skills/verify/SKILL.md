@@ -5,64 +5,63 @@ description: "Prove a change works in the real app: pnpm check, then a browser c
 
 `/verify` is the gate between "I changed it" and "it's done". It complements `pnpm test:e2e` (the committed regression specs); it does not replace it. Any failed step means the work is **not done**: report it and fix the cause, never soften it to a pass.
 
-Keep a result per step (pass, fail, or skipped because an earlier step failed) for the report.
+## 1. List the pages
 
-## 1. Static checks
+`/` is always checked. Add every page the diff touches. Find them from `git diff --name-only origin/main...HEAD` (after `git fetch origin main`) plus `git status --short`: each changed `src/routes/` file is its page; for a changed `src/features/` file, find **every** route that renders it (a Board component may also render on a Template page, so list both).
 
-Run `pnpm check`. On failure, stop here: steps 2–3 are skipped, go to step 4's report.
+A page with a record in its URL (`/boards/<id>`) needs a record the signed-in User owns. Either sign in as the seed User with `--email seed@example.test` (it owns the seeded Boards), or check it in step 3 after creating the record there.
 
-## 2. Serve the production build
+A **not-found page** checked on purpose (a URL for a record that is missing or isn't the User's, such as `/boards/<another User's id>`) goes after `--not-found`. It passes when it answers 404 with the app's own content, and its only errors are that 404 itself.
+
+## 2. Run the script
 
 ```bash
-node .claude/skills/verify/server.ts start
+node .claude/skills/verify/verify.ts [page ...] [--not-found <page>]... [--email <address>] [--keep-serving]
 ```
 
-It prepares its own database (`.pglite-verify/`, apart from `pnpm dev`'s; only a `PGLITE_DIR` set in the shell overrides it) with `pnpm db:seed`, as `pnpm test:e2e` does for its own folder, so it holds the same seed data: the seed User `seed@example.test` owns the fake Boards, and any new address starts with none. Then it builds, serves on this worktree's e2e port (from `scripts/worktree-env.ts`) and prints the URL. Use exactly that URL from here on. A non-zero exit fails this step: report its message (a port clash names the port; "Refusing to seed a hosted database" means `DATABASE_URL` is set in the shell, so unset it) and go to step 4.
+For example `node .claude/skills/verify/verify.ts /templates "/?tab=archived" --not-found /boards/00000000-0000-0000-0000-000000000000`. Quote a page with `?` or `&` in it.
 
-## 3. Browser check
+It runs every fixed step in order and prints the report:
 
-Drive the URL with the `playwright` MCP tools (`mcp__playwright__*`). If they are missing, the server is not approved in this session: fail this step and tell the human to approve `playwright` in `/mcp`. If the browser won't launch, fail this step: it drives the installed Chrome, so tell the human to install Chrome or set `PLAYWRIGHT_CHROMIUM_PATH` and restart the session.
+1. `pnpm check`. On failure the later steps are skipped.
+2. Serves the production build with `server.ts start`, on this worktree's e2e port, from its own seeded database (`.pglite-verify/`; only a `PGLITE_DIR` set in the shell overrides it). "Refusing to seed a hosted database" means `DATABASE_URL` is set in the shell: unset it. A port clash names the port.
+3. Signs in through the dev outbox (a new `verify-<uuid>@example.test` User unless `--email` is given), then visits `/` and each page in a fresh tab. A page fails on a console error, an uncaught exception, a failed request, any response of 400 or more, or when it doesn't render (the app never hydrated or the page has no text). Every page is checked, even after one fails. Each gets a full-page screenshot in `.verify/` (`index.png` for `/`, `/boards/42` → `boards-42.png`), and the report shows its first `h1`.
+4. Stops the server, unless `--keep-serving`.
 
-**Pages**: `/`, plus every page the diff touches. Find them from `git diff --name-only origin/main...HEAD` (after `git fetch origin main`) plus `git status --short`: each changed `src/routes/` file is its page; for a changed `src/features/` file, find the routes that render it. Where the change is a UI flow (a form, a button, a drag), follow that flow the way a user would, and check its result is on the page.
+Exit 0 means `/verify: PASS`, 1 means `FAIL`. The browser is Playwright's Chromium; where a preinstalled one must be used, set `PLAYWRIGHT_CHROMIUM_PATH`, as for `pnpm test:e2e`.
 
-**Sign in first.** Every page but `/sign-in` redirects there when signed out. Sign in through the outbox, as a person would with their inbox:
+Check that each page's `h1` in the report is what that page should show, and look at the screenshot of each page the diff changes: a page can pass every check and still show the wrong thing.
 
-1. `browser_navigate` to `<URL>/sign-in`, type a new address such as `verify-<random>@example.test` into **Email**, and click **Email me a sign-in link**. The page must say "Check your email"; if not, fail this step.
-2. `browser_navigate` to `<URL>/api/dev/outbox?email=<that address>`. It answers `{"url": "…"}`; a 404 means no link was sent, which fails this step.
-3. `browser_navigate` to that `url`. It must land on `/` signed in, with the User menu in the sidebar.
+## 3. Drive the changed flow
 
-Then `/sign-in` itself is checked signed out only if the diff touches it: sign out from the User menu first, and check it last.
+When the change is a UI flow (a form, a button, a drag), follow it the way a user would and check its result is on the page. Run step 2 with `--keep-serving`, then drive the URL it printed with the `playwright` MCP tools (`mcp__playwright__*`), signing in as the script does: on `/sign-in` type an address into **Email**, click **Email me a sign-in link**, open the `url` that `/api/dev/outbox?email=<address>` answers. Where those tools are missing, approve `playwright` in `/mcp`, or drive the flow with a throwaway Playwright script against the same URL instead. Watch for console errors and failed requests while you drive it, as step 2 does for each page.
 
-For **each page**, in order:
-
-1. `browser_navigate` to it.
-2. `browser_snapshot`: the page **renders** when the snapshot shows the content you expect, not an empty root, an error boundary or a 404.
-3. `browser_console_messages` with `level: "error"`: any entry fails the page.
-4. `browser_network_requests` with `static: false` (failed static requests are still listed): any response with status ≥ 400, or a failed request, fails the page.
-
-A **not-found page** is the one exception to 2–4: a URL for a record that is missing or isn't the User's (such as `/boards/<another User's id>`), checked on purpose. It passes when the snapshot shows the app's own not-found content inside the shell, the page's document answers 404, and the only error entries are that 404 itself: one console "Failed to load resource … 404" for the page URL and one 404 network entry for it. Any other error entry or status ≥ 400 still fails it. Report it as `pass  404 not-found, as designed`.
-5. `browser_take_screenshot` with `scale: "css"`, `fullPage: true` and `filename: ".verify/<page>.png"`: `<page>` is `index` for `/`, else the path without its leading `/` and with each other `/` → `-` (`/boards/42` → `boards-42`). Report the path the tool says it saved to.
-
-Every listed page gets all five checks, even after one fails. Then `browser_close`.
-
-## 4. Stop and report
-
-Always run this step, whatever failed:
+Then always stop the server, whatever happened:
 
 ```bash
 node .claude/skills/verify/server.ts stop
 ```
 
-Then report one line per step, ending with the verdict:
+Skip this step when the change has no UI flow.
+
+## 4. Report
+
+Give the script's report unchanged, then one line for the flow, if there was one:
 
 ```text
 /verify: FAIL
 1. pnpm check        pass
 2. serve             pass  http://localhost:4391
-3. browser check     fail
-   /                 pass  .verify/index.png
-   /boards           fail  console error: TypeError: cannot read 'id' of undefined
-4. stop              pass
+3. browser check     fail  signed in as verify-…@example.test
+   /                 pass  .verify/index.png  h1 "Boards"
+   /boards/42        fail  .verify/boards-42.png
+                     - console error: TypeError: cannot read 'id' of undefined
+4. stop              pass  kept serving http://localhost:4391 (--keep-serving): …
+flow: archive a Board from its menu   pass  it moved to the Archived tab
 ```
 
-`PASS` only when every step passed.
+`PASS` only when the script says `PASS` and the flow passed.
+
+## Testing the script
+
+`node --test .claude/skills/verify/browser-check.test.ts` checks the page checks against a local server whose pages each break in one way (console error, failed request, status of 400 or more, blank page, unexpected and expected 404). `pnpm check` doesn't run it: run it after changing `browser-check.ts`.
