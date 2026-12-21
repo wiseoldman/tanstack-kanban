@@ -27,7 +27,10 @@ A kanban board with passwordless sign-in, built with TanStack Start and Postgres
 
 ## Tech stack
 
-[TanStack Start](https://tanstack.com/start) (React, Vite), Tailwind, Drizzle on Postgres ([Neon](https://neon.tech) hosted, [PGlite](https://pglite.dev) locally), Better Auth, Vercel. Biome, Vitest and Playwright.
+- [TanStack Start](https://tanstack.com/start) (React, Vite) and Tailwind
+- Drizzle on Postgres: [Neon](https://neon.tech) hosted, [PGlite](https://pglite.dev) locally
+- Better Auth for sign-in, Vercel for hosting
+- Biome, Vitest and Playwright for checks
 
 ## Quick start
 
