@@ -512,7 +512,8 @@ function ColumnPreview({
 					<GripVerticalIcon className="size-4" />
 				</span>
 				<div className="flex min-w-0 items-baseline">
-					<span className="min-w-0 truncate font-semibold text-sm">
+					{/* px-1, as InlineName's button gives the panel's name. */}
+					<span className="min-w-0 truncate px-1 font-semibold text-sm">
 						{column.name}
 					</span>
 					<CardCount count={cardCount} />
