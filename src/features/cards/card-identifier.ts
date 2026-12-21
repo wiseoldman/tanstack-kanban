@@ -3,18 +3,10 @@
 // its id. Pure, so the board view and its tests share one rule. How an
 // identifier is made stays in board-key.ts; this only reads it back.
 
-import {
-	BOARD_KEY_MAX_LENGTH,
-	BOARD_KEY_MIN_LENGTH,
-	cardIdentifier,
-} from "#/features/board/board-key";
+import { cardIdentifier, isBoardKey } from "#/features/board/board-key";
 
 /** What `findCard` and `cardRef` need of a Card. */
 type NamedCard = { id: string; identifier?: string | null };
-
-const IDENTIFIER = new RegExp(
-	`^([A-Z0-9]{${BOARD_KEY_MIN_LENGTH},${BOARD_KEY_MAX_LENGTH}})-([1-9][0-9]*)$`,
-);
 
 /**
  * The Board key and Card number in `text`, like `MAL-12`, ignoring case and
@@ -23,9 +15,10 @@ const IDENTIFIER = new RegExp(
 export function parseCardIdentifier(
 	text: string,
 ): { key: string; number: number } | null {
-	const match = IDENTIFIER.exec(text.trim().toUpperCase());
-	if (!match) return null;
-	const [, key = "", number = ""] = match;
+	const [key = "", number = "", ...rest] = text.trim().toUpperCase().split("-");
+	if (rest.length > 0 || !isBoardKey(key) || !/^[1-9][0-9]*$/.test(number)) {
+		return null;
+	}
 	return { key, number: Number(number) };
 }
 
