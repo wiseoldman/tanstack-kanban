@@ -4,7 +4,9 @@ import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
 
 // The app shell's navigation, at both viewports (playwright.config.ts runs
-// every spec in a desktop and a phone project). Read-only.
+// every spec in a desktop and a phone project). Each test signs in as its
+// own new User, so the ones that create or archive a Board (#238) touch no
+// one else's.
 
 const pages = [
 	{ link: "Templates", path: "/templates", heading: "Templates" },
@@ -61,7 +63,7 @@ async function expectOnlyCurrent(page: Page, name: string) {
 }
 
 /** Creates a Board from `/` and opens it. */
-async function openNewBoard(page: Page, name: string) {
+async function createAndOpenBoard(page: Page, name: string) {
 	await page.goto("/");
 	await waitForHydration(page);
 	const dialog = page.getByRole("dialog", { name: "New board" });
@@ -107,7 +109,7 @@ test("Boards is the one current item on a Board, archived or not, and on both Bo
 	isMobile,
 }) => {
 	const name = "Garden";
-	await openNewBoard(page, name);
+	await createAndOpenBoard(page, name);
 	await inSidebar(page, isMobile, () => expectOnlyCurrent(page, "Boards"));
 
 	await archiveOpenBoard(page);
@@ -221,7 +223,7 @@ test.describe("desktop sidebar collapse", () => {
 	test("in the icon rail, Boards is the one current item on a Board (#238)", async ({
 		page,
 	}) => {
-		await openNewBoard(page, "Garden");
+		await createAndOpenBoard(page, "Garden");
 		await collapse(page);
 		await expectOnlyCurrent(page, "Boards");
 	});

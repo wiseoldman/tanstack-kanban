@@ -62,12 +62,13 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 										{/* The tooltip shows only while collapsed. */}
 										<SidebarMenuButton asChild tooltip={label}>
 											{/* isCurrent decides both aria-current and the highlight
-											    (data-active), so they can't disagree. */}
+											    (data-active), so they can't disagree. The Link's own
+											    active check is left exact and adds nothing: it only
+											    matches where isCurrent already does. */}
 											<Link
 												to={to}
-												// The Link would also mark `/` current on every page
-												// under it, so isCurrent alone decides.
 												activeOptions={{ exact: true }}
+												activeProps={{}}
 												{...(isCurrent(to, pathname) && {
 													"aria-current": "page",
 													"data-active": true,
