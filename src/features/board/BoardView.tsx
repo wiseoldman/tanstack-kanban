@@ -27,7 +27,9 @@ import {
 	moveColumnFn,
 	renameColumnFn,
 } from "./boards.functions";
+import type { KeyOutcome } from "./EditKeyDialog";
 import type { Holder } from "./holder";
+import type { BoardKeyChange } from "./queries";
 
 /**
  * The board view's search params: `?card=MAL-12` opens the Card with that
@@ -65,7 +67,9 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * Template, puts Use template there. `archive`, on an active Board, puts
  * Archive board there; the caller leaves the page once it resolves. An
  * `archived` Board shows the Archived badge, and `unarchive` puts Unarchive
- * board in the menu; the page reloads once it resolves.
+ * board in the menu; the page reloads once it resolves. `changeKey`, on a
+ * Board, puts Edit key there, starting from `boardKey`; once a new key is
+ * saved the page reloads, so every Card shows it.
  */
 export function BoardView({
 	kind,
@@ -84,6 +88,8 @@ export function BoardView({
 	archive,
 	archived,
 	unarchive,
+	boardKey,
+	changeKey,
 }: {
 	kind: BoardKind;
 	holder: Holder;
@@ -105,6 +111,9 @@ export function BoardView({
 	archive?: () => Promise<void>;
 	archived?: boolean;
 	unarchive?: () => Promise<void>;
+	boardKey?: string | null;
+	/** Saves a new key: the Board, or why it wasn't saved. */
+	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
 	const router = useRouter();
 
@@ -159,6 +168,20 @@ export function BoardView({
 	};
 
 	/**
+	 * Saves the key with `change`, and reloads the page once it is saved, so
+	 * every Card shows it.
+	 */
+	async function editKey(
+		change: NonNullable<typeof changeKey>,
+		key: string,
+	): Promise<KeyOutcome> {
+		const result = await change(key);
+		if ("error" in result) return result.error;
+		await router.invalidate();
+		return "saved";
+	}
+
+	/**
 	 * Opening a Card writes its identifier (its id on a Template) and adds a
 	 * history entry, so Back closes it; closing replaces its entry, so Back
 	 * never opens the Card again.
@@ -187,7 +210,7 @@ export function BoardView({
 	return (
 		<BoardPage
 			kind={kind}
-			board={{ name }}
+			board={{ name, key: boardKey }}
 			columns={columns}
 			cards={cards}
 			labels={labels}
@@ -201,6 +224,7 @@ export function BoardView({
 			onArchive={archive}
 			archived={archived}
 			onUnarchive={unarchive && (() => saved(unarchive()))}
+			onEditKey={changeKey && ((key) => editKey(changeKey, key))}
 		/>
 	);
 }

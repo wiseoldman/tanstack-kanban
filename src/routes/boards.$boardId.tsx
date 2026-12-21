@@ -4,6 +4,7 @@ import { BoardNotFound } from "#/features/board/BoardPage";
 import { BoardView, validateBoardSearch } from "#/features/board/BoardView";
 import {
 	archiveBoardFn,
+	changeBoardKeyFn,
 	deleteBoardFn,
 	getBoard,
 	renameBoardFn,
@@ -79,6 +80,8 @@ function BoardRoute() {
 					? () => unarchiveBoardFn({ data: { boardId } })
 					: undefined
 			}
+			boardKey={board.key}
+			changeKey={(key) => changeBoardKeyFn({ data: { boardId, key } })}
 		/>
 	);
 }

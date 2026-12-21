@@ -25,7 +25,7 @@ A single piece of work on a **Board** or **Template**, placed in exactly one **C
 _Avoid_: Task, ticket, item
 
 **Board key**:
-A short code of 2 to 5 capital letters and digits that a **Board** gets from its name when it is made, for example `MAL` for "Mobile app launch". No two of a **User**'s **Boards** share one, archived ones included. Renaming the **Board** keeps it.
+A short code of 2 to 5 capital letters and digits that a **Board** gets from its name when it is made, for example `MAL` for "Mobile app launch". No two of a **User**'s **Boards** share one, archived ones included. Renaming the **Board** keeps it; the **User** can change it on purpose, and then every **Card identifier** on the **Board** follows (links with the old key stop working).
 _Avoid_: Prefix, project key, slug
 
 **Card identifier**:

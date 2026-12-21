@@ -14,7 +14,7 @@ import {
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
-import { boardKey } from "./board-key.ts";
+import { boardKey, isBoardKey, normalizeBoardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
 	type Holder,
@@ -128,7 +128,7 @@ export async function withNewBoardKey<T>(
 	name: string,
 	insert: (key: string) => Promise<T>,
 ): Promise<T> {
-	return retryOnUniqueClash(["board_owner_id_key_key"], async () => {
+	return retryOnUniqueClash([BOARD_KEY_CONSTRAINT], async () => {
 		const taken = await db
 			.select({ key: board.key })
 			.from(board)
@@ -160,6 +160,49 @@ export async function renameBoard(
 		.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
 		.returning();
 	return renamed;
+}
+
+/**
+ * What changing a Board's key gives: the Board with its new key, or why
+ * nothing was saved: the key isn't 2 to 5 of A-Z and 0-9 (`invalid`), or
+ * another of the User's Boards, archived ones included, has it (`taken`).
+ */
+export type BoardKeyChange = { board: Board } | { error: "invalid" | "taken" };
+
+/**
+ * Gives the User's Board the key `raw`, trimmed and uppercased, or says why
+ * it can't (`BoardKeyChange`); undefined when the Board is missing or not
+ * theirs. Card identifiers are the key plus the Card's number, so every
+ * Card on the Board takes the new key at once. Links with the old key stop
+ * working: no redirect is kept.
+ */
+export async function changeBoardKey(
+	db: Db,
+	ownerId: string,
+	boardId: string,
+	raw: string,
+): Promise<BoardKeyChange | undefined> {
+	if (!isUuid(boardId)) return undefined;
+	const key = normalizeBoardKey(raw);
+	if (!isBoardKey(key)) {
+		// Missing beats invalid, so another User learns nothing from the answer.
+		return (await findBoard(db, ownerId, boardId))
+			? { error: "invalid" }
+			: undefined;
+	}
+	try {
+		const [changed] = await db
+			.update(board)
+			.set({ key })
+			.where(and(eq(board.id, boardId), eq(board.ownerId, ownerId)))
+			.returning();
+		return changed && { board: changed };
+	} catch (error) {
+		// The unique key per owner is what spots a clash, also with a Board
+		// another tab is creating right now.
+		if (uniqueClash(error, [BOARD_KEY_CONSTRAINT])) return { error: "taken" };
+		throw error;
+	}
 }
 
 /**
@@ -361,14 +404,13 @@ export async function retryOnUniqueClash<T>(
 		try {
 			return await write();
 		} catch (error) {
-			if (attempt >= attempts || !positionTaken(error, constraints))
-				throw error;
+			if (attempt >= attempts || !uniqueClash(error, constraints)) throw error;
 		}
 	}
 }
 
 /** True for a unique violation of one of `constraints`. */
-function positionTaken(
+function uniqueClash(
 	error: unknown,
 	constraints: ReadonlyArray<string>,
 ): boolean {
@@ -384,6 +426,9 @@ function positionTaken(
 	}
 	return false;
 }
+
+/** Board keys are unique per owner. */
+const BOARD_KEY_CONSTRAINT = "board_owner_id_key_key";
 
 const POSITION_KEYS = [
 	"board_column_board_id_position_key",

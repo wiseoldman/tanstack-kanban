@@ -360,6 +360,54 @@ describe("BoardPage", () => {
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	});
 
+	it("edits the Board's key from the actions menu, given onEditKey", async () => {
+		const onEditKey = vi.fn(async () => "saved" as const);
+		const user = userEvent.setup();
+		render(
+			<BoardPage
+				board={{ ...board, key: "GAR" }}
+				columns={columns}
+				cards={cards}
+				labels={labels}
+				actions={actions()}
+				onOpenCard={() => {}}
+				onMakeTemplate={async () => {}}
+				onEditKey={onEditKey}
+			/>,
+		);
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		const menu = await screen.findByRole("menu", { name: "Board actions" });
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual(["Labels", "Edit key", "Make template", "Delete board"]);
+		await user.click(within(menu).getByRole("menuitem", { name: "Edit key" }));
+		const dialog = screen.getByRole("dialog", { name: "Edit key" });
+		const key = within(dialog).getByRole("textbox", { name: "Key" });
+		expect(key).toHaveValue("GAR");
+		await user.clear(key);
+		await user.type(key, "yard{Enter}");
+
+		expect(onEditKey).toHaveBeenCalledExactlyOnceWith("YARD");
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Board actions" })).toHaveFocus();
+	});
+
+	it("offers no Edit key without onEditKey, as on a Template", async () => {
+		const { user } = renderPage();
+
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+
+		expect(
+			await screen.findByRole("menu", { name: "Board actions" }),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("menuitem", { name: "Edit key" }),
+		).not.toBeInTheDocument();
+	});
+
 	it("says so when unarchiving fails", async () => {
 		const user = userEvent.setup();
 		render(

@@ -303,12 +303,14 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	}
 	expect(await pageScrollsSideways(page)).toBe(false);
 
-	// The menu holds Labels, Make template, Archive board (#209) and Delete board.
+	// The menu holds Labels, Edit key (#226), Make template, Archive board
+	// (#209) and Delete board.
 	const button = page.getByRole("button", { name: "Board actions" });
 	const menu = page.getByRole("menu", { name: "Board actions" });
 	await clickUntil(button, menu);
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"Labels",
+		"Edit key",
 		"Make template",
 		"Archive board",
 		"Delete board",
@@ -340,6 +342,8 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	// Make template opens its dialog from the menu, by keyboard too.
 	await page.keyboard.press("Enter");
 	await expect(menu.getByRole("menuitem", { name: "Labels" })).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(menu.getByRole("menuitem", { name: "Edit key" })).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(
 		menu.getByRole("menuitem", { name: "Make template" }),
