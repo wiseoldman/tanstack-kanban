@@ -78,6 +78,13 @@
 			"when": 1797833175719,
 			"tag": "0010_board_key_card_number",
 			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1797850337583,
+			"tag": "0011_board_key_card_number_required",
+			"breakpoints": true
 		}
 	]
 }

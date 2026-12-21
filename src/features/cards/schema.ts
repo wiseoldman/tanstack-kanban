@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+	check,
 	foreignKey,
 	integer,
 	pgTable,
@@ -40,8 +42,8 @@ export const card = pgTable(
 		boardId: uuid("board_id"),
 		/**
 		 * The Card's number on its Board (the N of its Card identifier,
-		 * `KEY-N`), from the Board's `lastCardNumber`. Null on a Template, and
-		 * on a Card added by code from before numbers (expand step of #224).
+		 * `KEY-N`), from the Board's `lastCardNumber`. Set exactly when
+		 * `boardId` is, so null only on a Template.
 		 */
 		number: integer("number"),
 		createdAt: timestamp("created_at", { withTimezone: true })
@@ -60,6 +62,10 @@ export const card = pgTable(
 			columns: [t.columnId, t.boardId],
 			foreignColumns: [boardColumn.id, boardColumn.boardId],
 		}).onDelete("cascade"),
+		check(
+			"card_board_id_number_check",
+			sql`(${t.boardId} IS NULL) = (${t.number} IS NULL)`,
+		),
 	],
 );
 

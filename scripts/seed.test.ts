@@ -144,6 +144,7 @@ describe("seed", () => {
 			id: "00000000-0000-4000-8000-000000000001",
 			name: "Getting started",
 			ownerId: SEED_USER.id,
+			key: "GS",
 		});
 
 		await seed(db);

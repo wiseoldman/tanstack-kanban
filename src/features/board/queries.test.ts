@@ -70,7 +70,9 @@ describe("Board queries", () => {
 		const names = Array.from({ length: 20 }, (_, i) => `Board ${i + 1}`);
 		await db
 			.insert(board)
-			.values(names.map((name) => ({ name, ownerId: ada })));
+			.values(
+				names.map((name, i) => ({ name, ownerId: ada, key: `B${i + 1}` })),
+			);
 
 		const boards = await listBoards(db, ada);
 
