@@ -5,6 +5,7 @@ import {
 	BookmarkPlusIcon,
 	CopyPlusIcon,
 	EllipsisIcon,
+	KeyRoundIcon,
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
@@ -42,6 +43,7 @@ import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
 import { ColumnList } from "./ColumnList";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
 import type { Board, Column } from "./schema";
 import { useColumnOrder } from "./use-column-order";
@@ -125,12 +127,13 @@ const WORDING = {
 } satisfies Record<BoardKind, unknown>;
 
 /** Which of the header's controlled dialogs is open, if any. */
-type MenuDialog = "labels" | "make-template" | "use-template" | "delete";
+type MenuDialog =
+	"labels" | "edit-key" | "make-template" | "use-template" | "delete";
 
 /**
  * `/boards/<id>` and `/templates/<id>`. The header is the name, which
  * renames on click, then Add column and an actions menu ("⋯") with the
- * Labels panel, Make template on a Board (given `onMakeTemplate`) or Use
+ * Labels panel, Edit key on a Board (given `onEditKey`), Make template on a Board (given `onMakeTemplate`) or Use
  * template on a Template (given `onUseTemplate`), Archive board (given
  * `onArchive`) or Unarchive board (given `onUnarchive`), both with no
  * confirmation since they can be undone, and Delete. An `archived` Board has
@@ -161,10 +164,11 @@ export function BoardPage({
 	onArchive,
 	archived = false,
 	onUnarchive,
+	onEditKey,
 }: {
 	kind?: BoardKind;
-	/** The Board, or the Template. */
-	board: Pick<Board, "name">;
+	/** The Board, or the Template; a Board's key starts the Edit key dialog. */
+	board: Pick<Board, "name"> & { key?: string | null };
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardOnBoard>;
@@ -186,6 +190,8 @@ export function BoardPage({
 	archived?: boolean;
 	/** Brings the Board back to the Active list; offered when given. */
 	onUnarchive?: () => Promise<void>;
+	/** Gives the Board a new key; offered when given. */
+	onEditKey?: (key: string) => Promise<KeyOutcome>;
 }) {
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
@@ -349,6 +355,12 @@ export function BoardPage({
 								<TagsIcon aria-hidden="true" />
 								Labels
 							</DropdownMenuItem>
+							{onEditKey && (
+								<DropdownMenuItem onSelect={() => setMenuDialog("edit-key")}>
+									<KeyRoundIcon aria-hidden="true" />
+									Edit key
+								</DropdownMenuItem>
+							)}
 							{onMakeTemplate && (
 								<DropdownMenuItem
 									onSelect={() => setMenuDialog("make-template")}
@@ -388,6 +400,13 @@ export function BoardPage({
 						</DropdownMenuContent>
 					</DropdownMenu>
 				</div>
+				{onEditKey && (
+					<EditKeyDialog
+						{...menuDialogProps("edit-key")}
+						currentKey={board.key ?? null}
+						onSave={onEditKey}
+					/>
+				)}
 				{onMakeTemplate && (
 					<MakeTemplateDialog
 						{...menuDialogProps("make-template")}
