@@ -47,9 +47,12 @@ pnpm dev
 | `pnpm check`       | Lint + format check, typecheck and unit tests. Run it before every commit. |
 | `pnpm lint:fix`    | Apply Biome fixes and formatting (`pnpm lint` only checks).                |
 | `pnpm test:e2e`    | Builds the app and runs the Playwright tests in `e2e/` against it.         |
+| `pnpm typecheck`   | `tsc --noEmit` in strict mode.                                             |
+| `pnpm test`        | Vitest unit tests (`src/**/*.test.ts(x)`, `scripts/**/*.test.ts`).         |
+| `pnpm build`       | Production build into `dist/`.                                             |
 | `pnpm screenshots` | Refreshes the screenshots above, from a throwaway database.                |
 
-Other scripts (`pnpm typecheck`, `pnpm test`, `pnpm build`) are in [`package.json`](package.json). To host your own copy on Neon and Vercel, run the setup wizard in [`docs/hosting.md`](docs/hosting.md).
+To host your own copy on Neon and Vercel, run the setup wizard in [`docs/hosting.md`](docs/hosting.md).
 
 ## How work happens here
 
