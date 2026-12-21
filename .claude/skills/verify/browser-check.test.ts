@@ -116,7 +116,7 @@ describe("checkPages", () => {
 		const [result] = await check(["/"]);
 		assert.equal(result.status, "pass");
 		assert.deepEqual(result.problems, []);
-		assert.equal(result.heading, "Deliberately wrong (#248 proof)");
+		assert.equal(result.heading, "Boards");
 		assert.equal(result.screenshot, join(screenshotDir, "index.png"));
 		assert.ok(result.screenshot && existsSync(result.screenshot));
 	});
