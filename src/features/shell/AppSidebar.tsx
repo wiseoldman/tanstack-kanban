@@ -61,14 +61,17 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 									<SidebarMenuItem key={to}>
 										{/* The tooltip shows only while collapsed. */}
 										<SidebarMenuButton asChild tooltip={label}>
-											{/* The Link decides what is current, for both aria-current
-											    and the highlight (data-active), so they can't disagree.
-											    Boards is current only on `/`; the others also on pages
-											    under them. */}
+											{/* isCurrent decides both aria-current and the highlight
+											    (data-active), so they can't disagree. */}
 											<Link
 												to={to}
-												activeOptions={{ exact: to === "/" }}
-												activeProps={{ "data-active": true }}
+												// The Link would also mark `/` current on every page
+												// under it, so isCurrent alone decides.
+												activeOptions={{ exact: true }}
+												{...(isCurrent(to, pathname) && {
+													"aria-current": "page",
+													"data-active": true,
+												})}
 											>
 												<Icon aria-hidden="true" />
 												<span>{label}</span>
@@ -84,6 +87,16 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 			<SidebarFooter>{userMenu}</SidebarFooter>
 		</Sidebar>
 	);
+}
+
+/**
+ * Whether the sidebar item linking to `to` is the current one at `pathname`.
+ * Boards is current on the Boards list (`/`) and on every Board under
+ * `/boards/` (#238); the others on their own page and the pages under it.
+ */
+function isCurrent(to: string, pathname: string): boolean {
+	if (to === "/") return pathname === "/" || pathname.startsWith("/boards/");
+	return pathname === to || pathname.startsWith(`${to}/`);
 }
 
 /** Collapses the desktop sidebar to icons, or expands it. Not on phones. */

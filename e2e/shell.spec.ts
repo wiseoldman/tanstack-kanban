@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { waitForHydration } from "./helpers/hydration";
 
 // The app shell's navigation, at both viewports (playwright.config.ts runs
 // every spec in a desktop and a phone project). Read-only.
@@ -46,6 +47,96 @@ async function expectEvenMenuGaps(page: Page) {
 		}
 	}).toPass({ timeout: 5_000 });
 }
+
+/**
+ * `name` is the one current item in the sidebar: it alone carries
+ * `aria-current` and the highlight (`data-active`), so no other item can.
+ */
+async function expectOnlyCurrent(page: Page, name: string) {
+	const link = nav(page).getByRole("link", { name });
+	await expect(link).toHaveAttribute("aria-current", "page");
+	await expect(link).toHaveAttribute("data-active", "true");
+	await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
+	await expect(nav(page).locator('[data-active="true"]')).toHaveCount(1);
+}
+
+/** Creates a Board from `/` and opens it. */
+async function openNewBoard(page: Page, name: string) {
+	await page.goto("/");
+	await waitForHydration(page);
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	// New in the header, or New board in the empty state: never both.
+	await page.getByRole("button", { name: /^New( board)?$/ }).click();
+	await dialog.getByLabel("Name").fill(name);
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(dialog).toBeHidden();
+	await page.getByRole("main").getByRole("link", { name }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	await waitForHydration(page);
+}
+
+/** Archives the open Board, which leads back to `/`. */
+async function archiveOpenBoard(page: Page) {
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await page
+		.getByRole("menuitem", { name: "Archive board", exact: true })
+		.click();
+	await expect(page).toHaveURL(/\/$/);
+	await waitForHydration(page);
+}
+
+/**
+ * On phones the sidebar is a sheet: open it, run `check`, and close it.
+ * On desktop the sidebar is always there, so `check` just runs.
+ */
+async function inSidebar(
+	page: Page,
+	isMobile: boolean,
+	check: () => Promise<void>,
+) {
+	if (!isMobile) return check();
+	await menuButton(page).click();
+	await expect(page.getByRole("dialog")).toBeVisible();
+	await check();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toBeHidden();
+}
+
+test("Boards is the one current item on a Board, archived or not, and on both Boards tabs (#238)", async ({
+	page,
+	isMobile,
+}) => {
+	const name = "Garden";
+	await openNewBoard(page, name);
+	await inSidebar(page, isMobile, () => expectOnlyCurrent(page, "Boards"));
+
+	await archiveOpenBoard(page);
+	await inSidebar(page, isMobile, () => expectOnlyCurrent(page, "Boards"));
+
+	await page.getByRole("tab", { name: "Archived" }).click();
+	await expect(page).toHaveURL(/\/\?tab=archived$/);
+	await inSidebar(page, isMobile, () => expectOnlyCurrent(page, "Boards"));
+
+	await page.getByRole("main").getByRole("link", { name }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	await inSidebar(page, isMobile, () => expectOnlyCurrent(page, "Boards"));
+});
+
+test("Templates and Settings are each the one current item on their pages (#238)", async ({
+	page,
+	isMobile,
+}) => {
+	for (const { link, path, heading } of pages.filter(
+		(p) => p.link !== "Boards",
+	)) {
+		await page.goto(path);
+		await expect(
+			page.getByRole("heading", { level: 1, name: heading }),
+		).toBeVisible();
+		await waitForHydration(page);
+		await inSidebar(page, isMobile, () => expectOnlyCurrent(page, link));
+	}
+});
 
 test.describe("desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout only");
@@ -125,6 +216,14 @@ test.describe("desktop sidebar collapse", () => {
 		await expandButton(page).click();
 		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
 		await expect(collapseButton(page)).toBeVisible();
+	});
+
+	test("in the icon rail, Boards is the one current item on a Board (#238)", async ({
+		page,
+	}) => {
+		await openNewBoard(page, "Garden");
+		await collapse(page);
+		await expectOnlyCurrent(page, "Boards");
 	});
 
 	test("the icon rail's menu items have a small, even gap between them (#208)", async ({
