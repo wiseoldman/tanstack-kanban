@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { AppMark } from "#/components/AppMark";
 import {
 	SidebarInset,
 	SidebarProvider,
@@ -37,8 +38,16 @@ export function AppShell({
 				    sideways instead of its own Columns list. The border makes
 				    the inset variant's rounded panel a frame. */}
 				<SidebarInset className="min-w-0 md:border md:border-border">
-					<header className="flex h-12 items-center border-border border-b px-2 md:hidden">
-						<SidebarTrigger aria-label="Open menu" />
+					{/* Phones only: the menu button (44px, its icon on the page's
+					    16px edge) and the app's name, so the bar says where you
+					    are. The name is plain text, not a second home link:
+					    Boards is one tap away in the menu. */}
+					<header className="flex h-12 items-center gap-1 border-border border-b pr-4 pl-0.5 md:hidden">
+						<SidebarTrigger aria-label="Open menu" className="size-11" />
+						<span className="flex min-w-0 items-center gap-2 font-semibold">
+							<AppMark className="size-5" />
+							<span className="truncate">TanStack Kanban</span>
+						</span>
 					</header>
 					{children}
 				</SidebarInset>
