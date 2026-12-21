@@ -371,7 +371,15 @@ test("reorders Columns by dragging with the mouse, and the order stays after a r
 	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
 		steps: 20,
 	});
+	// A lifted copy rides the pointer, outside the sideways-scrolling list,
+	// so neither the list nor the header or sidebar clips it.
+	const lifted = page.locator(".column-lifted");
+	await expect(lifted).toContainText("Done");
+	await expect(
+		page.getByRole("list", { name: "Columns" }).locator(".column-lifted"),
+	).toHaveCount(0);
 	await page.mouse.up();
+	await expect(lifted).toHaveCount(0);
 
 	await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
 	await page.reload();
@@ -464,13 +472,19 @@ for (const by of ["mouse", "keyboard"] as const) {
 		await addColumns(page, ["To do", "Doing", "Done"]);
 
 		// On every frame, note how see-through the moving Column is, or that it
-		// is gone from the page.
+		// is gone from the page. While it is lifted (or flying into place on
+		// the drop) its copy above the page is what shows, and its own place
+		// may be an empty slot.
 		await page.evaluate(() => {
 			const seen: string[] = [];
 			const watch = () => {
-				const column = document.querySelector<HTMLElement>(
-					'[aria-label="Columns"] > li[aria-label="Done"]',
-				);
+				const lifted = document.querySelector<HTMLElement>(".column-lifted");
+				const column =
+					lifted?.textContent?.includes("Done") === true
+						? lifted
+						: document.querySelector<HTMLElement>(
+								'[aria-label="Columns"] > li[aria-label="Done"]',
+							);
 				seen.push(column ? getComputedStyle(column).opacity : "removed");
 				requestAnimationFrame(watch);
 			};

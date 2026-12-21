@@ -200,6 +200,23 @@
 	}
 }
 
+/* A dragged Column (ColumnPreview), lifted the same way, a little less. */
+.column-lifted {
+	scale: 1.02;
+	box-shadow: var(--shadow-lift);
+	will-change: transform;
+	@media (prefers-reduced-motion: no-preference) {
+		animation: column-lift 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+}
+
+@keyframes column-lift {
+	from {
+		scale: 1;
+		box-shadow: none;
+	}
+}
+
 @keyframes card-lift {
 	from {
 		scale: 1;
@@ -209,7 +226,8 @@
 
 /* Set down (settleDrop): upright and back to the board's height while it
    flies into its slot. */
-.card-lifted.card-dropping {
+.card-lifted.card-dropping,
+.column-lifted.card-dropping {
 	scale: 1;
 	rotate: 0deg;
 	box-shadow: 0 1px 2px oklch(0 0 0 / 0.05);

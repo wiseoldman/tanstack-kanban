@@ -211,3 +211,23 @@ function useLean(ref: RefObject<HTMLElement | null>) {
 		return () => cancelAnimationFrame(m.frame);
 	}, [ref, keyboard]);
 }
+
+/** A Card as it sits in its Column, to draw it inside a dragged Column. */
+export function CardFace({
+	card,
+	labels = [],
+}: {
+	card: CardView;
+	labels?: ReadonlyArray<LabelView>;
+}) {
+	return (
+		<div className="break-words rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs">
+			{card.title}
+			<LabelChips
+				labels={labels}
+				ids={card.labelIds ?? []}
+				className="mt-1.5"
+			/>
+		</div>
+	);
+}
