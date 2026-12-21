@@ -22,10 +22,10 @@ import { type LabelView, Swatch } from "./LabelChip";
  * and Clear filter while any is chosen. `chosen` holds the chosen Labels'
  * ids; each change hands `onChange` a function from the chosen ids to the
  * new ones, so a second choice made before `chosen` catches up with the
- * first keeps both (#239). `inline` sizes it for
- * a Board's one-row header: as tall as its neighbours, and on a phone both
- * buttons show only their icons, to leave room for the Board's name (Clear
- * filter showing is what says a filter is on).
+ * first keeps both (#239). `inline` sizes it for a Board's one-row header:
+ * as tall as its neighbours, and on a phone both buttons show only their
+ * icons, to leave room for the Board's name (Clear filter showing is what
+ * says a filter is on).
  */
 export function LabelFilter({
 	labels,
