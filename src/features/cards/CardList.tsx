@@ -40,7 +40,7 @@ function CardIdentifier({ card }: { card: CardView }) {
 }
 
 /** What a Card shows, in its Column and under the pointer alike. */
-function CardContent({
+function CardBody({
 	card,
 	labels,
 }: {
@@ -156,7 +156,7 @@ function CardItem({
 				{...attributes}
 				{...listeners}
 			>
-				<CardContent card={card} labels={labels} />
+				<CardBody card={card} labels={labels} />
 			</button>
 		</li>
 	);
@@ -182,7 +182,7 @@ export function CardPreview({
 			ref={ref}
 			className="card-lifted w-full cursor-grabbing rounded-md border bg-card px-3 py-2 text-left text-sm"
 		>
-			<CardContent card={card} labels={labels} />
+			<CardBody card={card} labels={labels} />
 		</div>
 	);
 }
@@ -254,7 +254,7 @@ export function CardFace({
 }) {
 	return (
 		<div className="break-words rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs">
-			<CardContent card={card} labels={labels} />
+			<CardBody card={card} labels={labels} />
 		</div>
 	);
 }
