@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { waitForHydration } from "./helpers/hydration";
 
 // A User's own Templates (#117): New on /templates, editing one in the board
 // view, Make template from a Board, Use template, the New dialog's picker,
@@ -202,6 +203,9 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
 	templateURL.search = "";
 	await page.goto(templateURL.toString());
+	// A key pressed before hydration reaches nothing, so the drag below
+	// would never start (#239).
+	await waitForHydration(page);
 
 	if (!isMobile) {
 		// Columns drag like a Board's: Space, arrow, Space.

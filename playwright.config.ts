@@ -25,7 +25,10 @@ export default defineConfig({
 	testDir: "./e2e",
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
+	// CI retries a failed test to collect its trace, but a test that passes
+	// only on a retry still fails the run, so flaky specs can't hide (#239).
 	retries: process.env.CI ? 2 : 0,
+	failOnFlakyTests: !!process.env.CI,
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL,

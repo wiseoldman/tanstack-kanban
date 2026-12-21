@@ -196,12 +196,16 @@ export function BoardView({
 		);
 	}
 
-	/** A new filter replaces the old one in history: Back doesn't undo it. */
-	function filterByLabels(labelIds: string[]) {
+	/**
+	 * A new filter replaces the old one in history: Back doesn't undo it.
+	 * The change applies to the latest URL, not the one on screen, so quick
+	 * choices in a row all count.
+	 */
+	function filterByLabels(update: (labelIds: string[]) => string[]) {
 		onSearch(
 			(previous) => ({
 				...previous,
-				labels: serializeLabelFilter(labelIds),
+				labels: serializeLabelFilter(update(parseLabelFilter(previous.labels))),
 			}),
 			true,
 		);

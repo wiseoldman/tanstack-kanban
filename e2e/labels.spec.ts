@@ -265,6 +265,32 @@ test("labels Cards from the picker, shows chips, and filters the board by them",
 	]);
 });
 
+test("Labels chosen in quick succession all count, even while the server is slow (#239)", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["Dig beds"]);
+	const sheet = await openLabelsPanel(page);
+	await addLabel(sheet, "Weeds");
+	await addLabel(sheet, "Urgent");
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
+
+	// Each choice reloads the Board's data before the page shows it. Slow
+	// that down, so the second choice comes before the page shows the first.
+	await page.route("**/_serverFn/**", async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+		await route.continue();
+	});
+	const filter = page.getByRole("button", { name: "Filter by label" });
+	await filter.click();
+	await page.getByRole("option", { name: "Weeds" }).click();
+	await page.getByRole("option", { name: "Urgent" }).click();
+	await page.keyboard.press("Escape");
+
+	await expect(page).toHaveURL(/\?labels=[0-9a-f-]{36}(%2C|,)[0-9a-f-]{36}$/);
+	await expect(filter).toHaveText("Filter (2)");
+});
+
 /**
  * Throws unless `chip` is cut short with "…" inside `dialog`, and nothing
  * makes the page scroll sideways.

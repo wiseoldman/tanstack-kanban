@@ -180,7 +180,8 @@ export function BoardPage({
 	/** Opens a Card, or with null closes the one open. */
 	onOpenCard: (cardId: string | null) => void;
 	labelFilter?: ReadonlyArray<string>;
-	onLabelFilterChange?: (labelIds: string[]) => void;
+	/** Gets a function from the chosen Label ids to the new ones. */
+	onLabelFilterChange?: (update: (labelIds: string[]) => string[]) => void;
 	/** Makes a Template from the Board, with this name; offered when given. */
 	onMakeTemplate?: (name: string) => Promise<void>;
 	/** Makes a Board from the Template, with this name; offered when given. */

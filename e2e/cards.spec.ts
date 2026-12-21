@@ -223,7 +223,13 @@ test("the Card dialog's footer puts Move to first and Delete card last", async (
 	await addCards(page, "To do", ["Dig beds"]);
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await cards(page, "To do").first().click();
+	await expect(dialog).toBeVisible();
 
+	// The dialog zooms in as it opens: measure once it has stopped, or the two
+	// boxes come from different frames (#239).
+	await dialog.evaluate((el) =>
+		Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+	);
 	const [moveTo, deleteCard] = await Promise.all([
 		dialog.getByRole("button", { name: "Move to" }).boundingBox(),
 		dialog.getByRole("button", { name: "Delete card" }).boundingBox(),
