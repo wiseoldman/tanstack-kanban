@@ -27,6 +27,27 @@ const cards = (page: Page, columnName: string) =>
 const card = (page: Page, columnName: string, title: string) =>
 	cards(page, columnName).filter({ hasText: title });
 
+/** Checks a Card's identifier sits on its own line, above its title. */
+async function expectIdentifierAboveTitle(
+	face: Locator,
+	identifier: string,
+	title: string,
+) {
+	const above = await face.getByText(identifier, { exact: true }).boundingBox();
+	const below = await face.getByText(title, { exact: true }).boundingBox();
+	if (!above || !below) throw new Error("identifier or title is not shown");
+	expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+}
+
+/** Waits for the next paint, so a drag has measured what moved. */
+const nextFrame = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise((painted) =>
+				requestAnimationFrame(() => requestAnimationFrame(painted)),
+			),
+	);
+
 async function addCard(page: Page, columnName: string, title: string) {
 	const dialog = page.getByRole("dialog", { name: "New card" });
 	await clickUntil(
@@ -64,7 +85,12 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 	await addCard(page, "To do", "Offline mode");
 	await addCard(page, "To do", "Store listing");
 
-	// Quiet, under the title: the title still leads the Card's name.
+	// Above the title on the face, but the title still leads the Card's name.
+	await expectIdentifierAboveTitle(
+		card(page, "To do", "Offline mode"),
+		"MAL-1",
+		"Offline mode",
+	);
 	await expect(cards(page, "To do")).toHaveText([
 		"Offline modeMAL-1",
 		"Store listingMAL-2",
@@ -72,6 +98,22 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 	await expect(card(page, "To do", "Offline mode")).toHaveAccessibleName(
 		/^Offline mode/,
 	);
+
+	// The dragged Card, picked up with the keyboard, looks the same.
+	await card(page, "To do", "Offline mode").focus();
+	await page.keyboard.press("Space");
+	const lifted = page.locator(".card-lifted");
+	await expectIdentifierAboveTitle(lifted, "MAL-1", "Offline mode");
+	// dnd-kit is listening for keys once it has said where the Card is.
+	await expect(
+		page.getByText(
+			"Card Offline mode is over position 1 of 2 in column To do.",
+			{ exact: true },
+		),
+	).toBeAttached();
+	await nextFrame(page);
+	await page.keyboard.press("Escape");
+	await expect(lifted).toHaveCount(0);
 
 	await card(page, "To do", "Offline mode").click();
 	const dialog = page.getByRole("dialog", { name: "Offline mode" });
