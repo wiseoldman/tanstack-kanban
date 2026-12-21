@@ -205,3 +205,113 @@ describe("Card identifiers backfill", () => {
 		]);
 	});
 });
+
+describe("Board key and Card number", () => {
+	/** The migration that makes Board keys and Card numbers required. */
+	const CONTRACT = "0011_board_key_card_number_required";
+	/** Postgres `check_violation`, which Drizzle wraps as the error's cause. */
+	const CHECK = { cause: { code: "23514" } };
+
+	const ADA_COLUMN = "00000000-0000-4000-8000-000000000001";
+
+	/** A Board and Column with no key, the way code from before keys adds them. */
+	async function insertKeylessBoard(db: Db) {
+		const id = crypto.randomUUID();
+		await db.execute(
+			sql`INSERT INTO "user" ("id", "name", "email") VALUES ('ada', 'Ada', 'ada@example.test') ON CONFLICT DO NOTHING`,
+		);
+		await db.execute(
+			sql`INSERT INTO "board" ("id", "name", "owner_id") VALUES (${id}, 'Garden', 'ada')`,
+		);
+		return id;
+	}
+
+	it("are required: the database refuses a Board without a key", async () => {
+		const db = await openMemoryDb();
+
+		await expect(insertKeylessBoard(db)).rejects.toMatchObject(NOT_NULL);
+	});
+
+	it("are required: the database refuses a Board's Card without a number", async () => {
+		const db = await openMemoryDb();
+		await db.execute(
+			sql`INSERT INTO "user" ("id", "name", "email") VALUES ('ada', 'Ada', 'ada@example.test')`,
+		);
+		const boardId = crypto.randomUUID();
+		await db.execute(
+			sql`INSERT INTO "board" ("id", "name", "owner_id", "key") VALUES (${boardId}, 'Garden', 'ada', 'GAR')`,
+		);
+		await db.execute(
+			sql`INSERT INTO "board_column" ("id", "board_id", "name", "position") VALUES (${ADA_COLUMN}, ${boardId}, 'To do', 'a0')`,
+		);
+
+		await expect(
+			db.execute(
+				sql`INSERT INTO "card" ("column_id", "board_id", "title", "position") VALUES (${ADA_COLUMN}, ${boardId}, 'Water', 'a0')`,
+			),
+		).rejects.toMatchObject(CHECK);
+	});
+
+	it("are filled in for Boards and Cards that older code added after the expand step", async () => {
+		const client = drizzle();
+		opened.push(client);
+		const db = client as unknown as Db;
+		await migrate(client, { migrationsFolder: migrationsBefore(CONTRACT) });
+		// After 0010 ran, the release before it kept writing: a keyed Board with
+		// numbered Cards, then a Card, a Board and its Cards without them.
+		await db.execute(
+			sql`INSERT INTO "user" ("id", "name", "email") VALUES ('ada', 'Ada', 'ada@example.test')`,
+		);
+		const garden = crypto.randomUUID();
+		const mail = crypto.randomUUID();
+		const keyless = crypto.randomUUID();
+		await db.execute(sql`INSERT INTO "board" ("id", "name", "owner_id", "key", "last_card_number", "created_at") VALUES
+			(${garden}, 'Garden', 'ada', 'GAR', 3, '2026-01-01'),
+			(${mail}, 'Mobile app launch', 'ada', 'MAL', 0, '2026-01-02')`);
+		await db.execute(
+			sql`INSERT INTO "board" ("id", "name", "owner_id", "created_at") VALUES (${keyless}, 'Mobile app launch', 'ada', '2026-01-03')`,
+		);
+		await db.execute(sql`INSERT INTO "board_column" ("id", "board_id", "name", "position") VALUES
+			('00000000-0000-4000-8000-000000000001', ${garden}, 'To do', 'a0'),
+			('00000000-0000-4000-8000-000000000002', ${keyless}, 'To do', 'a0')`);
+		await db.execute(
+			sql`INSERT INTO "template" ("id", "name", "owner_id") VALUES ('00000000-0000-4000-8000-0000000000a0', 'Sprint', 'ada')`,
+		);
+		await db.execute(
+			sql`INSERT INTO "board_column" ("id", "template_id", "name", "position") VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-0000000000a0', 'To do', 'a0')`,
+		);
+		await db.execute(sql`INSERT INTO "card" ("column_id", "board_id", "number", "title", "position", "created_at") VALUES
+			('00000000-0000-4000-8000-000000000001', ${garden}, 1, 'Buy seeds', 'a0', '2026-01-01'),
+			('00000000-0000-4000-8000-000000000001', ${garden}, 3, 'Water', 'a1', '2026-01-02')`);
+		await db.execute(sql`INSERT INTO "card" ("column_id", "title", "position", "created_at") VALUES
+			('00000000-0000-4000-8000-000000000001', 'Weed', 'a3', '2026-01-04'),
+			('00000000-0000-4000-8000-000000000001', 'Mow', 'a2', '2026-01-03'),
+			('00000000-0000-4000-8000-000000000002', 'Design', 'a0', '2026-01-03'),
+			('00000000-0000-4000-8000-000000000003', 'Plan', 'a0', '2026-01-03')`);
+
+		await migrate(client, { migrationsFolder: MIGRATIONS_FOLDER });
+
+		const boards = await db
+			.select({ id: board.id, key: board.key, last: board.lastCardNumber })
+			.from(board)
+			.orderBy(board.createdAt);
+		expect(boards).toEqual([
+			{ id: garden, key: "GAR", last: 5 },
+			{ id: mail, key: "MAL", last: 0 },
+			{ id: keyless, key: "MAL2", last: 1 },
+		]);
+		const cards = await db
+			.select({ title: card.title, boardId: card.boardId, number: card.number })
+			.from(card)
+			.orderBy(card.title);
+		expect(cards).toEqual([
+			{ title: "Buy seeds", boardId: garden, number: 1 },
+			{ title: "Design", boardId: keyless, number: 1 },
+			{ title: "Mow", boardId: garden, number: 4 },
+			{ title: "Plan", boardId: null, number: null },
+			{ title: "Water", boardId: garden, number: 3 },
+			{ title: "Weed", boardId: garden, number: 5 },
+		]);
+		await expect(insertKeylessBoard(db)).rejects.toMatchObject(NOT_NULL);
+	});
+});
