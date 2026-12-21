@@ -6,7 +6,7 @@ interface Labelled {
 }
 
 /** The last tick or untick made of one box, shown over the server's. */
-interface Pick {
+interface LabelPick {
 	cardId: string;
 	labelId: string;
 	on: boolean;
@@ -15,7 +15,7 @@ interface Pick {
 /** Picks shown before the page holds them. */
 interface Optimistic<T> {
 	/** By Card and Label: a later pick of the same box replaces it. */
-	picks: ReadonlyMap<string, Pick>;
+	picks: ReadonlyMap<string, LabelPick>;
 	/**
 	 * Set once every save is done: the `cards` the page held then. The picks
 	 * stay on screen until `cards` changes from it, because the saved Labels
@@ -57,7 +57,7 @@ export function usePickedLabels<T extends Labelled>(
 
 	function pick(cardId: string, labelId: string, on: boolean): Promise<void> {
 		const key = `${cardId} ${labelId}`;
-		const made: Pick = { cardId, labelId, on };
+		const made: LabelPick = { cardId, labelId, on };
 		setOptimistic((previous) => {
 			// Picks the page has caught up with since are dropped.
 			const kept =
@@ -85,7 +85,7 @@ export function usePickedLabels<T extends Labelled>(
 				if (pending.current > 0) return;
 				const settledOn = latest.current;
 				setOptimistic((previous) =>
-					previous === null || holds(settledOn, previous.picks)
+					previous === null || alreadyHeld(settledOn, previous.picks)
 						? null
 						: { ...previous, settledOn },
 				);
@@ -98,9 +98,9 @@ export function usePickedLabels<T extends Labelled>(
 }
 
 /** Whether every pick is already so on `cards`. */
-function holds(
+function alreadyHeld(
 	cards: ReadonlyArray<Labelled>,
-	picks: ReadonlyMap<string, Pick>,
+	picks: ReadonlyMap<string, LabelPick>,
 ): boolean {
 	return [...picks.values()].every(
 		({ cardId, labelId, on }) =>
@@ -111,7 +111,7 @@ function holds(
 
 function withPicks<T extends Labelled>(
 	cards: ReadonlyArray<T>,
-	picks: ReadonlyMap<string, Pick>,
+	picks: ReadonlyMap<string, LabelPick>,
 ): ReadonlyArray<T> {
 	return cards.map((card) => {
 		let labelIds = card.labelIds;

@@ -225,11 +225,11 @@ export function BoardPage({
 			? actions.addCardLabel(cardId, labelId)
 			: actions.removeCardLabel(cardId, labelId),
 	);
+	const labelIdsByCard = new Map(picked.cards.map((c) => [c.id, c.labelIds]));
 	/** The Cards as shown: where they were moved, with the Labels ticked. */
-	const pickedIds = new Map(picked.cards.map((c) => [c.id, c.labelIds]));
 	const boardCards = cardOrder.cards.map((card) => ({
 		...card,
-		labelIds: pickedIds.get(card.id) ?? card.labelIds,
+		labelIds: labelIdsByCard.get(card.id) ?? card.labelIds,
 	}));
 	const openCard = boardCards.find((card) => card.id === openCardId);
 	/** The Column whose Add card opened the New card dialog, while it is open. */
