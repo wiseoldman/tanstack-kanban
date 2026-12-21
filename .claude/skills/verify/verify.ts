@@ -6,20 +6,21 @@
 //                                        [--email <address>] [--keep-serving]
 //
 // Exit 0 on PASS, 1 on FAIL, 2 on bad arguments. Screenshots go to .verify/.
+// `/sign-in` is checked signed out, in its own browser context.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { chromium } from "@playwright/test";
+import { type Browser, chromium } from "@playwright/test";
 
 import {
 	checkPages,
 	formatReport,
-	type PageResult,
 	type Step,
 	signIn,
+	verdict,
 } from "./browser-check.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -56,19 +57,28 @@ function parse() {
 	}
 }
 
-/** Runs a command with its output on this terminal; true when it exits 0. */
-function run(command: string, args: string[]): { ok: boolean; stdout: string } {
+/**
+ * `pnpm` is a .cmd shim on Windows, which only a shell can launch. Node wants
+ * one command string there (DEP0190), not args: these are plain words.
+ */
+function pnpm(args: string[]): boolean {
 	const result = spawnSync(
-		// `pnpm` is a .cmd shim on Windows, which only a shell can launch.
-		isWindows && command === "pnpm" ? ["pnpm", ...args].join(" ") : command,
-		isWindows && command === "pnpm" ? [] : args,
-		{
-			cwd: root,
-			shell: isWindows && command === "pnpm",
-			stdio: ["ignore", "pipe", "inherit"],
-			encoding: "utf8",
-		},
+		isWindows ? ["pnpm", ...args].join(" ") : "pnpm",
+		isWindows ? [] : args,
+		{ cwd: root, shell: isWindows, stdio: "inherit" },
 	);
+	return result.status === 0;
+}
+
+/** Runs `server.ts <command>`, echoing its output; returns its stdout. */
+function server(command: "start" | "stop"): { ok: boolean; stdout: string } {
+	const result = spawnSync(process.execPath, [serverScript, command], {
+		cwd: root,
+		// The build's output is long: room for it, so it isn't cut off.
+		maxBuffer: 64 * 1024 * 1024,
+		stdio: ["ignore", "pipe", "inherit"],
+		encoding: "utf8",
+	});
 	process.stdout.write(result.stdout ?? "");
 	return { ok: result.status === 0, stdout: result.stdout ?? "" };
 }
@@ -77,63 +87,83 @@ function skipped(name: string): Step {
 	return { name, status: "skipped", detail: "an earlier step failed" };
 }
 
+/** `.verify/index.png`, with `/` on every platform. */
+function reportPath(path: string | undefined): string | undefined {
+	return path && relative(root, path).split(sep).join("/");
+}
+
 async function browserCheck(
 	url: string,
 	options: ReturnType<typeof parse>,
 ): Promise<Step> {
-	const browser = await chromium.launch({
-		// Same override as playwright.config.ts.
-		executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
-	});
+	const step = "browser check";
+	let browser: Browser | undefined;
 	try {
-		const context = await browser.newContext();
+		browser = await chromium.launch({
+			// Same override as playwright.config.ts.
+			executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+		});
+		const signedIn = await browser.newContext();
 		try {
-			await signIn(context, url, options.email);
+			await signIn(signedIn, url, options.email);
 		} catch (error) {
 			return {
-				name: "browser check",
+				name: step,
 				status: "fail",
 				detail: `sign-in as ${options.email} failed: ${(error as Error).message}`,
 			};
 		}
-		const pages: PageResult[] = (
-			await checkPages(context, {
-				baseUrl: url,
-				pages: options.pages,
-				notFound: options.notFound,
-				screenshotDir,
-			})
-		).map((page) => ({
-			...page,
-			screenshot: page.screenshot && relative(root, page.screenshot),
-		}));
+		const pages = await checkPages(signedIn, {
+			baseUrl: url,
+			pages: options.pages.filter((path) => !isSignIn(path)),
+			notFound: options.notFound,
+			screenshotDir,
+		});
+		const signInPages = options.pages.filter(isSignIn);
+		if (signInPages.length > 0) {
+			const signedOut = await browser.newContext();
+			pages.push(
+				...(await checkPages(signedOut, {
+					baseUrl: url,
+					pages: signInPages,
+					screenshotDir,
+				})),
+			);
+		}
 		return {
-			name: "browser check",
+			name: step,
 			status: pages.every((page) => page.status === "pass") ? "pass" : "fail",
 			detail: `signed in as ${options.email}`,
-			pages,
+			pages: pages.map((page) => ({
+				...page,
+				screenshot: reportPath(page.screenshot),
+			})),
 		};
 	} catch (error) {
 		return {
-			name: "browser check",
+			name: step,
 			status: "fail",
 			detail: `the browser failed: ${(error as Error).message.split("\n")[0]} (set PLAYWRIGHT_CHROMIUM_PATH to use another Chromium)`,
 		};
 	} finally {
-		await browser.close();
+		await browser?.close();
 	}
+}
+
+function isSignIn(path: string): boolean {
+	return new URL(path, "http://x").pathname === "/sign-in";
 }
 
 async function main(): Promise<void> {
 	const options = parse();
 	const steps: Step[] = [];
 
-	const check = run("pnpm", ["check"]);
-	steps.push({ name: "pnpm check", status: check.ok ? "pass" : "fail" });
+	const checked = pnpm(["check"]);
+	steps.push({ name: "pnpm check", status: checked ? "pass" : "fail" });
 
 	let url: string | undefined;
-	if (check.ok) {
-		const serve = run(process.execPath, [serverScript, "start"]);
+	if (checked) {
+		const serve = server("start");
 		url = serve.stdout.match(/Serving the production build at (\S+)/)?.[1];
 		steps.push(
 			serve.ok && url
@@ -153,13 +183,12 @@ async function main(): Promise<void> {
 			detail: `kept serving ${url} (--keep-serving): run \`node .claude/skills/verify/server.ts stop\` when done`,
 		});
 	} else {
-		const stop = run(process.execPath, [serverScript, "stop"]);
+		const stop = server("stop");
 		steps.push({ name: "stop", status: stop.ok ? "pass" : "fail" });
 	}
 
-	const report = formatReport(steps);
-	console.log(`\n${report}`);
-	process.exitCode = report.startsWith("/verify: PASS") ? 0 : 1;
+	console.log(`\n${formatReport(steps)}`);
+	process.exitCode = verdict(steps) === "PASS" ? 0 : 1;
 }
 
 await main();

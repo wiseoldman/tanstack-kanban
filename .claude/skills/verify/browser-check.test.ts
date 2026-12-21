@@ -1,7 +1,7 @@
 // Tests for /verify's page checks, against a small local server whose pages
 // each break in one way. Run with:
 //
-//   node --test .claude/skills/verify/
+//   node --test .claude/skills/verify/browser-check.test.ts
 //
 // (Vitest's include covers src/ and scripts/ only, and runs in jsdom.)
 import assert from "node:assert/strict";
@@ -16,9 +16,9 @@ import { type Browser, chromium } from "@playwright/test";
 
 import { checkPages, formatReport, type PageResult } from "./browser-check.ts";
 
-/** A page the way the app renders one: hydrated, with a heading. */
-function page(heading: string, script = "", extra = ""): string {
-	return `<!doctype html><html data-hydrated><head><title>t</title></head><body><main><h1>${heading}</h1>${extra}</main><script>${script}</script></body></html>`;
+/** A page the way the app renders one: hydrated, in the shell, with a heading. */
+function page(heading: string, script = ""): string {
+	return `<!doctype html><html data-hydrated><head><title>t</title></head><body><nav aria-label="Main">Boards</nav><main><h1>${heading}</h1></main><script>${script}</script></body></html>`;
 }
 
 const routes: Record<string, { status: number; body: string }> = {
@@ -44,7 +44,15 @@ const routes: Record<string, { status: number; body: string }> = {
 		status: 200,
 		body: "<!doctype html><html data-hydrated><body><div id=root></div></body></html>",
 	},
+	"/error-boundary": {
+		status: 200,
+		body: page("Something went wrong!"),
+	},
 	"/boards/missing": { status: 404, body: page("Board not found") },
+	"/raw-404": {
+		status: 404,
+		body: "<!doctype html><html data-hydrated><body><h1>Not Found</h1></body></html>",
+	},
 	"/boards/missing-and-broken": {
 		status: 404,
 		body: page("Board not found", "console.error('also broken')"),
@@ -83,7 +91,7 @@ before(async () => {
 after(async () => {
 	await browser?.close();
 	server?.close();
-	rmSync(screenshotDir, { recursive: true, force: true });
+	if (screenshotDir) rmSync(screenshotDir, { recursive: true, force: true });
 });
 
 async function check(
@@ -149,6 +157,15 @@ describe("checkPages", () => {
 		assert.match(result.problems.join("\n"), /did not render/);
 	});
 
+	test("the router's error boundary fails the page", async () => {
+		const [result] = await check(["/error-boundary"]);
+		assert.equal(result.status, "fail");
+		assert.match(
+			result.problems.join("\n"),
+			/error boundary: .*Something went wrong!/,
+		);
+	});
+
 	test("a 404 page that wasn't expected fails", async () => {
 		const [result] = await check(["/boards/missing"]);
 		assert.equal(result.status, "fail");
@@ -160,6 +177,12 @@ describe("checkPages", () => {
 		assert.equal(result.status, "pass");
 		assert.equal(result.notFound, true);
 		assert.equal(result.screenshot, join(screenshotDir, "boards-missing.png"));
+	});
+
+	test("an expected not-found page outside the app shell fails", async () => {
+		const [result] = await check([], ["/raw-404"]);
+		assert.equal(result.status, "fail");
+		assert.match(result.problems.join("\n"), /not inside the app shell/);
 	});
 
 	test("an expected not-found page with another error still fails", async () => {

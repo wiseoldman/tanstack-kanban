@@ -84,6 +84,10 @@ export async function signIn(
 		if (landed.pathname !== "/") {
 			throw new Error(`the sign-in link landed on ${landed.pathname}, not /`);
 		}
+		const userMenu = page.getByRole("button", { name: /^User menu for / });
+		if ((await userMenu.count()) === 0) {
+			throw new Error("signed in, but the sidebar shows no User menu");
+		}
 	} finally {
 		await page.close();
 	}
@@ -92,15 +96,15 @@ export async function signIn(
 /** Checks every page in order, each in a fresh tab, even after one fails. */
 export async function checkPages(
 	context: BrowserContext,
-	{ baseUrl, pages, notFound = [], screenshotDir }: CheckOptions,
+	options: CheckOptions,
 ): Promise<PageResult[]> {
-	mkdirSync(screenshotDir, { recursive: true });
+	mkdirSync(options.screenshotDir, { recursive: true });
 	const results: PageResult[] = [];
-	for (const path of pages) {
-		results.push(await checkPage(context, baseUrl, path, false, screenshotDir));
+	for (const path of options.pages) {
+		results.push(await checkPage(context, options, path, false));
 	}
-	for (const path of notFound) {
-		results.push(await checkPage(context, baseUrl, path, true, screenshotDir));
+	for (const path of options.notFound ?? []) {
+		results.push(await checkPage(context, options, path, true));
 	}
 	return results;
 }
@@ -114,10 +118,9 @@ interface Seen {
 
 async function checkPage(
 	context: BrowserContext,
-	baseUrl: string,
+	{ baseUrl, screenshotDir }: CheckOptions,
 	path: string,
 	notFound: boolean,
-	screenshotDir: string,
 ): Promise<PageResult> {
 	const page = await context.newPage();
 	const seen: Seen = {
@@ -169,12 +172,18 @@ async function checkPage(
 			.waitForLoadState("networkidle", { timeout: SETTLE_TIMEOUT_MS })
 			.catch(() => {});
 		const text = (await page.locator("body").innerText()).trim();
-		if (!hydrated || text === "") {
+		if (!hydrated) problems.push("did not render: the app never hydrated");
+		else if (text === "") problems.push("did not render: the page has no text");
+		// TanStack Router's default error boundary (the app sets no other).
+		if (text.includes("Something went wrong")) {
 			problems.push(
-				hydrated
-					? "did not render: the page has no text"
-					: "did not render: the app never hydrated",
+				`error boundary: ${text.split("\n").slice(0, 3).join(" / ")}`,
 			);
+		}
+		// A not-found page must be the app's own, inside the shell.
+		const inShell = (await page.locator('nav[aria-label="Main"]').count()) > 0;
+		if (notFound && !inShell) {
+			problems.push("not-found page is not inside the app shell");
 		}
 		heading =
 			(
@@ -240,30 +249,31 @@ async function waitForHydration(page: Page): Promise<void> {
 const NAME_WIDTH = 18;
 const INDENT = " ".repeat(3 + NAME_WIDTH);
 
-/** The per-step report, verdict first. PASS only when every step passed. */
+/** PASS only when every step passed. */
+export function verdict(steps: Step[]): "PASS" | "FAIL" {
+	return steps.every((step) => step.status === "pass") ? "PASS" : "FAIL";
+}
+
+/** The per-step report, verdict first. */
 export function formatReport(steps: Step[]): string {
-	const verdict = steps.every((step) => step.status === "pass")
-		? "PASS"
-		: "FAIL";
-	const lines = [`/verify: ${verdict}`];
+	const lines = [`/verify: ${verdict(steps)}`];
 	steps.forEach((step, index) => {
 		const label = column(`${index + 1}. ${step.name}`, 3 + NAME_WIDTH);
-		lines.push(join2(label + step.status, step.detail));
+		lines.push(twoSpaced(label + step.status, step.detail));
 		for (const page of step.pages ?? []) {
-			const quoted = page.heading ? `h1 "${page.heading}"` : undefined;
-			const detail =
-				page.status === "pass"
-					? page.notFound
-						? ["404 not-found, as designed", page.screenshot]
-						: [page.screenshot, quoted]
-					: [page.screenshot];
-			lines.push(
-				join2(`   ${column(page.path, NAME_WIDTH)}${page.status}`, ...detail),
-			);
+			const label = `   ${column(page.path, NAME_WIDTH)}${page.status}`;
+			lines.push(twoSpaced(label, ...pageDetail(page)));
 			for (const problem of page.problems) lines.push(`${INDENT}- ${problem}`);
 		}
 	});
 	return lines.join("\n");
+}
+
+/** What the report says after a page's status. */
+function pageDetail(page: PageResult): (string | undefined)[] {
+	if (page.status === "fail") return [page.screenshot];
+	if (page.notFound) return ["404 not-found, as designed", page.screenshot];
+	return [page.screenshot, page.heading && `h1 "${page.heading}"`];
 }
 
 /** Pads `text` to `width`, keeping two spaces after text that's longer. */
@@ -271,7 +281,7 @@ function column(text: string, width: number): string {
 	return text.length + 2 > width ? `${text}  ` : text.padEnd(width);
 }
 
-/** Joins the parts that are set with two spaces. */
-function join2(...parts: (string | undefined)[]): string {
+/** Joins the parts that are set, two spaces apart. */
+function twoSpaced(...parts: (string | undefined)[]): string {
 	return parts.filter((part) => part).join("  ");
 }
