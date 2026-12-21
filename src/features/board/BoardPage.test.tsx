@@ -906,7 +906,9 @@ describe("BoardPage's Label filter", () => {
 
 		await user.click(screen.getByRole("button", { name: "Clear filter" }));
 
-		expect(onLabelFilterChange).toHaveBeenCalledWith([]);
+		expect(onLabelFilterChange).toHaveBeenCalledOnce();
+		const [update] = onLabelFilterChange.mock.calls[0];
+		expect(update(["weeds"])).toEqual([]);
 	});
 });
 
