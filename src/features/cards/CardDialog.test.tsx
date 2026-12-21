@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
 
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+
 const card = {
 	id: "dig",
 	columnId: "todo",
@@ -202,6 +205,66 @@ describe("CardDialog", () => {
 		await user.click(screen.getByRole("button", { name: "Close" }));
 
 		expect(actions.close).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("CardDialog's Copy link", () => {
+	function renderWithIdentifier() {
+		const user = userEvent.setup();
+		render(
+			<CardDialog
+				card={{ ...card, identifier: "GAR-7" }}
+				columns={columns}
+				actions={actions()}
+			/>,
+		);
+		return user;
+	}
+
+	it("copies the link to the Card, by its identifier, and confirms it", async () => {
+		window.history.replaceState(null, "", "/boards/b1?card=dig&labels=l1");
+		const user = renderWithIdentifier();
+
+		await user.click(screen.getByRole("button", { name: "Copy link" }));
+
+		expect(await navigator.clipboard.readText()).toBe(
+			`${window.location.origin}/boards/b1?card=GAR-7`,
+		);
+		expect(toast.success).toHaveBeenCalledWith("Link copied");
+	});
+
+	it("says so when the link can't be copied", async () => {
+		const user = renderWithIdentifier();
+		vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+			new Error("denied"),
+		);
+
+		await user.click(screen.getByRole("button", { name: "Copy link" }));
+
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't copy the link. Try again.",
+		);
+	});
+
+	it("sits between Move to and Delete card", () => {
+		renderWithIdentifier();
+
+		const footer = screen
+			.getByRole("button", { name: "Move to" })
+			.closest("[data-slot=dialog-footer]") as HTMLElement;
+		expect(
+			within(footer)
+				.getAllByRole("button")
+				.map((button) => button.textContent),
+		).toEqual(["Move to", "Copy link", "Delete card"]);
+	});
+
+	it("isn't offered for a Card without an identifier, like a Template's", () => {
+		renderDialog();
+
+		expect(
+			screen.queryByRole("button", { name: "Copy link" }),
+		).not.toBeInTheDocument();
 	});
 });
 

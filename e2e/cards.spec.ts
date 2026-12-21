@@ -351,7 +351,7 @@ test.describe("on a desktop", () => {
 		const dialog = page.getByRole("dialog");
 		await cards(page, "To do").filter({ hasText: "Dig beds" }).click();
 		await expect(dialog).toBeVisible();
-		await expect(page).toHaveURL(/\?card=[0-9a-f-]{36}$/);
+		await expect(page).toHaveURL(/\?card=[A-Z0-9]{2,5}-1$/);
 		const link = page.url();
 
 		// Edit the title and the description.

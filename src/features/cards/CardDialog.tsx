@@ -1,4 +1,4 @@
-import { ArrowRightIcon, Trash2Icon } from "lucide-react";
+import { ArrowRightIcon, LinkIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -28,6 +28,7 @@ import {
 	type LabelPickerActions,
 } from "#/features/labels/LabelPicker";
 
+import { cardLink } from "./card-identifier";
 import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
@@ -50,8 +51,8 @@ export interface CardActions {
  * One Card, over the board: its Card identifier and Column, its title and
  * plain-text description, each saved when the User leaves the box (Enter
  * too, for the title) or closes the dialog, its Labels as chips with Labels
- * to add, remove or create them, Move to another Column, and Delete after
- * confirming. A blank title is never saved; the old one comes back.
+ * to add, remove or create them, Move to another Column, Copy link (only
+ * with an identifier), and Delete after confirming. A blank title is never saved; the old one comes back.
  */
 export function CardDialog({
 	card,
@@ -159,11 +160,14 @@ export function CardDialog({
 				)}
 				{/* Phones stack Move to over Delete card, not reversed (#194). */}
 				<DialogFooter className="flex-col sm:justify-between">
-					<MoveTo
-						columnId={card.columnId}
-						columns={columns}
-						onMove={actions.moveTo}
-					/>
+					<div className="flex flex-col gap-2 sm:flex-row">
+						<MoveTo
+							columnId={card.columnId}
+							columns={columns}
+							onMove={actions.moveTo}
+						/>
+						{card.identifier && <CopyLink identifier={card.identifier} />}
+					</div>
 					<ConfirmDelete
 						title="Delete this card?"
 						description={`“${card.title}” is deleted for good. This can't be undone.`}
@@ -230,6 +234,30 @@ function useSavedField({
 	}
 
 	return { draft, setDraft, commit };
+}
+
+/**
+ * Copies the link to the Card on this page's Board, by its identifier, and
+ * confirms it with a toast.
+ */
+function CopyLink({ identifier }: { identifier: string }) {
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(
+				cardLink(window.location.href, identifier),
+			);
+			toast.success("Link copied");
+		} catch {
+			toast.error("Couldn't copy the link. Try again.");
+		}
+	}
+
+	return (
+		<Button variant="outline" onClick={() => void copy()}>
+			<LinkIcon aria-hidden="true" />
+			Copy link
+		</Button>
+	);
 }
 
 /** Lists the Board's Columns; picking another moves the Card to its bottom. */
