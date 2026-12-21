@@ -44,6 +44,7 @@ import { AddColumnDialog } from "./AddColumnDialog";
 import { BOARD_NAME_MAX_LENGTH } from "./board-name";
 import { ColumnList } from "./ColumnList";
 import { ConfirmDelete } from "./ConfirmDelete";
+import { FILLS_SCREEN } from "./column-classes";
 import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
 import type { Board, Column } from "./schema";
@@ -143,7 +144,8 @@ type MenuDialog =
  * up it is one row; on a phone the name has a row of its own, where it wraps
  * instead of being cut short, and the buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
- * Cards to add and drag. Clicking a Card asks `onOpenCard` to open it; the
+ * Cards to add and drag. The page fills the screen and doesn't scroll: the
+ * header stays put, and a Column too long for the rest scrolls its Cards. Clicking a Card asks `onOpenCard` to open it; the
  * open Card (`openCardId`) shows in the Card dialog, and an id that isn't
  * one of the Board's Cards is ignored. On a Board, `labelFilter` holds the
  * chosen Labels' ids: only Cards carrying any of them show, and ids that
@@ -332,7 +334,7 @@ export function BoardPage({
 	);
 
 	return (
-		<div className="flex min-h-0 w-full flex-1 flex-col">
+		<div {...FILLS_SCREEN} className="flex min-h-0 w-full flex-1 flex-col">
 			<header className="flex flex-col gap-3 px-4 py-6 md:flex-row md:items-center md:gap-4 md:px-8 md:py-8">
 				{name}
 				<div className="flex items-center gap-2 md:shrink-0">

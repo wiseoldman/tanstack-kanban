@@ -699,6 +699,93 @@ describe("BoardPage Cards", () => {
 	});
 });
 
+describe("BoardPage's scrolling Columns", () => {
+	/** Records each Column scroller that scrolls, by its Column's name. */
+	function watchScrolls() {
+		const scrolled: Array<{ column: string | null; top: unknown }> = [];
+		const original = Element.prototype.scrollTo;
+		Element.prototype.scrollTo = function (
+			this: Element,
+			options?: ScrollToOptions | number,
+		) {
+			scrolled.push({
+				column: this.closest("li")?.getAttribute("aria-label") ?? null,
+				top: typeof options === "object" ? options.top : options,
+			});
+		} as typeof Element.prototype.scrollTo;
+		onTestFinished(() => {
+			Element.prototype.scrollTo = original;
+		});
+		return scrolled;
+	}
+
+	function renderBoard(shownColumns = columns, shownCards = cards) {
+		const props = {
+			board,
+			labels,
+			actions: actions(),
+			onOpenCard: vi.fn(),
+		};
+		const view = render(
+			<BoardPage {...props} columns={shownColumns} cards={shownCards} />,
+		);
+		return {
+			rerender: (nextColumns: typeof columns, nextCards: typeof cards) =>
+				view.rerender(
+					<BoardPage {...props} columns={nextColumns} cards={nextCards} />,
+				),
+		};
+	}
+
+	const added = {
+		id: "weed",
+		columnId: "todo",
+		title: "Weed",
+		description: "",
+		labelIds: [] as string[],
+	};
+
+	it("scrolls a Column to its end when a Card is added to it", () => {
+		const scrolled = watchScrolls();
+		const { rerender } = renderBoard();
+		expect(scrolled).toEqual([]);
+
+		rerender(columns, [...cards.slice(0, 2), added, ...cards.slice(2)]);
+
+		expect(scrolled.map((s) => s.column)).toEqual(["To do"]);
+		const scroller = screen
+			.getByRole("listitem", { name: "To do" })
+			.querySelector('[data-slot="column-cards"]');
+		expect(scrolled[0]?.top).toBe(scroller?.scrollHeight);
+	});
+
+	it("doesn't scroll for a Card moved from another Column", () => {
+		const scrolled = watchScrolls();
+		const { rerender } = renderBoard();
+
+		rerender(
+			columns,
+			cards.map((card) =>
+				card.id === "buy" ? { ...card, columnId: "todo" } : card,
+			),
+		);
+
+		expect(scrolled).toEqual([]);
+	});
+
+	it("doesn't scroll when another Board's Columns and Cards come in", () => {
+		const scrolled = watchScrolls();
+		const { rerender } = renderBoard();
+
+		rerender(
+			[{ id: "other", name: "Other" }],
+			[{ ...added, columnId: "other" }],
+		);
+
+		expect(scrolled).toEqual([]);
+	});
+});
+
 describe("BoardPage for a Template", () => {
 	function renderTemplate(
 		given = actions(),
