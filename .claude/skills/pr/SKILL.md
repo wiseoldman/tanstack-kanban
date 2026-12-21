@@ -161,6 +161,32 @@ Concrete evidence that the change works. Show a before and after.
 
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 
+#### Screenshots (local change)
+
+For a visual change, take before and after shots at the desktop and phone viewports with `scripts/pr-screenshots.ts` (not `pnpm screenshots`, which refreshes the README images). Each page is `[name=]/path`, then optional `> role:Name` clicks on the first element with that role whose accessible name starts with Name. It signs in as the Seed User, who owns the demo Boards (`--new-user` for an empty account):
+
+```bash
+node scripts/pr-screenshots.ts --label after --issue <n> /settings \
+  "board-menu=/ > link:Mobile app launch > button:Board actions"
+```
+
+It saves `.pr-<n>/<label>-<desktop|phone>-<name>.png`, where `<n>` is the issue number. Without `--url` it seeds a throwaway database, builds and serves the app itself (set `PLAYWRIGHT_CHROMIUM_PATH` for a preinstalled Chromium).
+
+1. **Before:** take them before you change any code. If the change is already made, serve main from a separate worktree (`git worktree add <dir> origin/main`, `pnpm install`, `pnpm db:seed`, `pnpm build`, `pnpm preview --port <free port>` there) and run the script from your branch with `--label before --url http://localhost:<port>`.
+2. **After:** run it again with `--label after` once the change is done, with the same pages.
+3. **Commit** the `.pr-<n>/` folder on its own (`Add PR screenshots`), push, and note that commit's full SHA.
+4. **Remove** it in the next commit (`git rm -r .pr-<n>` and `Remove PR screenshots`), so `main` never gets the images. The squash merge drops both commits; the SHA keeps the images reachable.
+5. **Link** each image by that SHA, in a Before | After table per page and viewport. Show phone shots at `width="300"`:
+
+```markdown
+| Before | After |
+| --- | --- |
+| ![before desktop menu](https://raw.githubusercontent.com/<owner>/<repo>/<sha>/.pr-<n>/before-desktop-board-menu.png) | ![after desktop menu](https://raw.githubusercontent.com/<owner>/<repo>/<sha>/.pr-<n>/after-desktop-board-menu.png) |
+| <img src="https://raw.githubusercontent.com/<owner>/<repo>/<sha>/.pr-<n>/before-phone-board-menu.png" width="300"> | <img src="https://raw.githubusercontent.com/<owner>/<repo>/<sha>/.pr-<n>/after-phone-board-menu.png" width="300"> |
+```
+
+Look at every image before you link it: a shot of the wrong state is worse than none.
+
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 
 ### Merge Danger

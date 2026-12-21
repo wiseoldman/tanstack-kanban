@@ -52,6 +52,7 @@ The design checks (hooks that review UI edits and do a deeper pass when Claude s
 
 - `handoff`: saves to `.claude/handoffs/<branch>.md` (gitignored) instead of the OS temp folder, and points durable state at the GitHub issue.
 - `implement`: ends by pushing the branch and opening a PR whose body is written with `/pr`.
+- `pr`: an Evidence section on screenshots: take before and after shots with `scripts/pr-screenshots.ts`, commit them to `.pr-<n>/`, remove them in the next commit and link them by that commit's SHA.
 - `wizard`: `open_url` in `template.sh` ignores `explorer.exe`'s exit status, which is 1 even when the URL opened, so Windows no longer warns about a failed browser open. Wizards built from the template (such as `scripts/provision-hosting.sh`) carry the same library.
 
 ## Updating
