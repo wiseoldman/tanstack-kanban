@@ -2,20 +2,13 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { LABEL_NAME_MAX_LENGTH } from "../src/features/labels/label-text";
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Labels on the board view (#115): manage them in the Labels panel, put
 // them on Cards from the Card dialog's picker (creating one there too), see
 // them as chips, and filter the board by them through `?labels=`. Runs at
 // both viewports, except the phone-only layout check for long names (#183);
 // each test signs in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /** Signs in as a new User, creates a Board with one Column of Cards, opens it. */
 async function openNewBoard(page: Page, titles: string[]) {

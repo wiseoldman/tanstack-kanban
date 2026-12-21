@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
+import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 
 // A User's own Templates (#117): New on /templates, editing one in the board
@@ -10,14 +12,6 @@ import { waitForHydration } from "./helpers/hydration";
 
 const TEMPLATE_URL = /\/templates\/[0-9a-f-]{36}$/;
 const BOARD_URL = /\/boards\/[0-9a-f-]{36}$/;
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /** The header's actions menu button ("⋯"), on a Board or a Template. */
 const menuButton = (page: Page) =>
@@ -131,17 +125,6 @@ async function labelCard(page: Page, title: string, label: string) {
 	await expect(dialog).toBeHidden();
 }
 
-/** Presses an arrow key during a keyboard drag, once the page has painted. */
-async function arrow(page: Page, key: "ArrowLeft" | "ArrowRight") {
-	await page.evaluate(
-		() =>
-			new Promise((painted) =>
-				requestAnimationFrame(() => requestAnimationFrame(painted)),
-			),
-	);
-	await page.keyboard.press(key);
-}
-
 /** Creates an empty Template from New on /templates; it opens. */
 async function newTemplate(page: Page, name: string) {
 	await nameIt(page, "New", "New template", name, "Create");
@@ -210,10 +193,7 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	if (!isMobile) {
 		// Columns drag like a Board's: Space, arrow, Space.
 		await page.getByRole("button", { name: "Move column Done" }).focus();
-		await page.keyboard.press("Space");
-		await expect(
-			page.getByText("Column Done is over position 2 of 2.", { exact: true }),
-		).toBeAttached();
+		await pickUpWithKeyboard(page, "Column Done is over position 2 of 2.");
 		await arrow(page, "ArrowLeft");
 		await expect(
 			page.getByText("Column Done is over position 1 of 2.", { exact: true }),

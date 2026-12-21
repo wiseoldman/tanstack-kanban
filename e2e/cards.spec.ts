@@ -1,19 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
+import { nextFrame, pickUpWithKeyboard } from "./helpers/drag";
 
 // Cards on the board view (#113): add them, drag them within and across
 // Columns, and open one in the Card dialog (also from a `?card=` link) to
 // edit it, Move it to another Column or delete it. Each test signs in as its
 // own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /** Signs in as a new User, creates a Board with these Columns and opens it. */
 async function openNewBoard(page: Page, columns: string[]) {
@@ -316,9 +310,10 @@ test.describe("on a desktop", () => {
 		const announced = (text: string) =>
 			expect(page.getByText(text, { exact: true })).toBeAttached();
 		await cards(page, "To do").filter({ hasText: /^A/ }).focus();
-		await page.keyboard.press("Space");
-		await announced("Card A is over position 1 of 3 in column To do.");
-		await nextFrame(page);
+		await pickUpWithKeyboard(
+			page,
+			"Card A is over position 1 of 3 in column To do.",
+		);
 		await page.keyboard.press("ArrowDown");
 		await announced("Card A is over position 2 of 3 in column To do.");
 		await page.keyboard.press("Space");
@@ -327,9 +322,10 @@ test.describe("on a desktop", () => {
 
 		// C, at the bottom of To do, rightwards into Done.
 		await cards(page, "To do").filter({ hasText: /^C/ }).focus();
-		await page.keyboard.press("Space");
-		await announced("Card C is over position 3 of 3 in column To do.");
-		await nextFrame(page);
+		await pickUpWithKeyboard(
+			page,
+			"Card C is over position 3 of 3 in column To do.",
+		);
 		await page.keyboard.press("ArrowRight");
 		await expect(
 			page.getByText(/^Card C is over .*column Done\.$/),
@@ -487,16 +483,6 @@ function saved(page: Page) {
 		(response) =>
 			response.url().includes("/_serverFn/") &&
 			response.request().method() === "POST",
-	);
-}
-
-/** Waits two frames: dnd-kit measures after a pick-up, and ignores keys before. */
-function nextFrame(page: Page) {
-	return page.evaluate(
-		() =>
-			new Promise((painted) =>
-				requestAnimationFrame(() => requestAnimationFrame(painted)),
-			),
 	);
 }
 

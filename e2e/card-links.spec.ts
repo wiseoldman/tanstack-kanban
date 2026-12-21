@@ -1,20 +1,13 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Card links (#225): `?card=MAL-12` opens that Card over its Board, in any
 // case, and opening a Card from the Board writes its identifier there, so
 // the address bar is shareable. Old `?card=<id>` links still work. The Card
 // dialog's Copy link copies the link. Runs at both viewports; each test
 // signs in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 const column = (page: Page, name: string) =>
 	page.getByRole("listitem", { name, exact: true });

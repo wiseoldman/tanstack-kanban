@@ -1,6 +1,7 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Built-in Templates (#116): create a Board from one through New's "Use
 // template" switch, or from a Template's read-only preview on /templates.
@@ -13,14 +14,6 @@ const SOFTWARE_COLUMNS = [
 	"Code Review",
 	"Done",
 ];
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /** The Column names on the page, left to right. */
 const columnNames = (page: Page) =>

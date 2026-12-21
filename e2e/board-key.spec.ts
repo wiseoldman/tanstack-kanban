@@ -1,20 +1,13 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Changing a Board's key (#226): Board actions › Edit key opens a dialog
 // with the current key. A key that isn't 2 to 5 of A-Z and 0-9, or that
 // another of the User's Boards has, shows an error and saves nothing; a good
 // one renumbers every Card on the Board at once. Runs at both viewports;
 // each test signs in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 async function newBoard(page: Page, name: string) {
 	const dialog = page.getByRole("dialog", { name: "New board" });
