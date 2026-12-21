@@ -66,9 +66,12 @@ describe("findCard", () => {
 });
 
 describe("cardRef", () => {
-	it("names a Card by its identifier, or by its id when it has none", () => {
-		expect(cardRef(cards[1])).toBe("MAL-12");
-		expect(cardRef(cards[2])).toBe("template-card");
+	it("names a Card by its identifier, or by its id when it has none or isn't there", () => {
+		expect(cardRef(cards, "a1b2c3d4-0000-4000-8000-000000000012")).toBe(
+			"MAL-12",
+		);
+		expect(cardRef(cards, "template-card")).toBe("template-card");
+		expect(cardRef(cards, "gone")).toBe("gone");
 	});
 });
 

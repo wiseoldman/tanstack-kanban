@@ -1,11 +1,16 @@
 // Finding a Card from the `?card=` search param, which holds its Card
 // identifier (`MAL-12`, GLOSSARY.md) or, for older links and Template Cards,
-// its id. Pure, so the board view and its tests share one rule.
+// its id. Pure, so the board view and its tests share one rule. How an
+// identifier is made stays in board-key.ts; this only reads it back.
 
 import {
 	BOARD_KEY_MAX_LENGTH,
 	BOARD_KEY_MIN_LENGTH,
+	cardIdentifier,
 } from "#/features/board/board-key";
+
+/** What `findCard` and `cardRef` need of a Card. */
+type NamedCard = { id: string; identifier?: string | null };
 
 const IDENTIFIER = new RegExp(
 	`^([A-Z0-9]{${BOARD_KEY_MIN_LENGTH},${BOARD_KEY_MAX_LENGTH}})-([1-9][0-9]*)$`,
@@ -28,7 +33,7 @@ export function parseCardIdentifier(
  * The Card that `ref` names, by id or by Card identifier (any case), or
  * undefined when none does.
  */
-export function findCard<T extends { id: string; identifier?: string | null }>(
+export function findCard<T extends NamedCard>(
 	cards: ReadonlyArray<T>,
 	ref: string | undefined,
 ): T | undefined {
@@ -37,13 +42,19 @@ export function findCard<T extends { id: string; identifier?: string | null }>(
 	if (byId) return byId;
 	const parsed = parseCardIdentifier(ref);
 	if (!parsed) return undefined;
-	const wanted = `${parsed.key}-${parsed.number}`;
-	return cards.find((card) => card.identifier?.toUpperCase() === wanted);
+	const wanted = cardIdentifier(parsed.key, parsed.number);
+	return cards.find((card) => card.identifier === wanted);
 }
 
-/** What `?card=` holds for `card`: its identifier, or its id when it has none. */
-export function cardRef(card: { id: string; identifier?: string | null }) {
-	return card.identifier ?? card.id;
+/**
+ * What `?card=` holds for the Card `cardId` among `cards`: its identifier,
+ * or its id when it has none (a Template's) or isn't there.
+ */
+export function cardRef(
+	cards: ReadonlyArray<NamedCard>,
+	cardId: string,
+): string {
+	return cards.find((card) => card.id === cardId)?.identifier ?? cardId;
 }
 
 /**

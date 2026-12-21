@@ -52,7 +52,8 @@ export interface CardActions {
  * plain-text description, each saved when the User leaves the box (Enter
  * too, for the title) or closes the dialog, its Labels as chips with Labels
  * to add, remove or create them, Move to another Column, Copy link (only
- * with an identifier), and Delete after confirming. A blank title is never saved; the old one comes back.
+ * with an identifier), and Delete after confirming. A blank title is never
+ * saved; the old one comes back.
  */
 export function CardDialog({
 	card,
@@ -158,7 +159,7 @@ export function CardDialog({
 						<LabelChips labels={labels} ids={labelIds} />
 					</div>
 				)}
-				{/* Phones stack Move to over Delete card, not reversed (#194). */}
+				{/* Phones stack Move to, Copy link, then Delete card, not reversed (#194). */}
 				<DialogFooter className="flex-col sm:justify-between">
 					<div className="flex flex-col gap-2 sm:flex-row">
 						<MoveTo

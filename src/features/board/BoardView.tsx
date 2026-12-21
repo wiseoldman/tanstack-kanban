@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
+
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
 	addCardFn,
@@ -163,11 +164,10 @@ export function BoardView({
 	 * never opens the Card again.
 	 */
 	function openCard(cardId: string | null) {
-		const opened = cards.find((card) => card.id === cardId);
 		onSearch(
 			(previous) => ({
 				...previous,
-				card: opened ? cardRef(opened) : (cardId ?? undefined),
+				card: cardId === null ? undefined : cardRef(cards, cardId),
 			}),
 			cardId === null,
 		);
