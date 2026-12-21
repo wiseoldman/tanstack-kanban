@@ -1,20 +1,13 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Each Column's number of Cards next to its name (#172): in the Column's
 // header on wider screens, in its tab on a phone. The counts follow adding,
 // moving and deleting at once, count every Card while a Label filter hides
 // some, and show on Templates too. Runs at both viewports; each test signs
 // in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 const column = (page: Page, name: string) =>
 	page.getByRole("listitem", { name, exact: true });

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // The board view on a phone (#114): each Column takes most of the screen and
 // snaps into place, with the next one peeking in; Column tabs jump to a
@@ -9,14 +10,6 @@ import { signIn } from "./helpers/auth";
 // keep their layout. Below tablet width the header puts the Board's or
 // Template's name on its own row, above its buttons (#195). Each test signs
 // in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /**
  * Signs in as a new User, creates a Board (or, with `template`, a Template)

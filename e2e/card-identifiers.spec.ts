@@ -1,19 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
+import { pickUpWithKeyboard } from "./helpers/drag";
 
 // Card identifiers (#224): each Card on a Board shows its Board key and
 // number, like `MAL-1`, on its face and in the Card dialog. Numbers count up
 // as Cards are added and are never reused. Runs at both viewports; each test
 // signs in as its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 const column = (page: Page, name: string) =>
 	page.getByRole("listitem", { name, exact: true });
@@ -38,15 +32,6 @@ async function expectIdentifierAboveTitle(
 	if (!above || !below) throw new Error("identifier or title is not shown");
 	expect(above.y + above.height).toBeLessThanOrEqual(below.y);
 }
-
-/** Waits for the next paint, so a drag has measured what moved. */
-const nextFrame = (page: Page) =>
-	page.evaluate(
-		() =>
-			new Promise((painted) =>
-				requestAnimationFrame(() => requestAnimationFrame(painted)),
-			),
-	);
 
 async function addCard(page: Page, columnName: string, title: string) {
 	const dialog = page.getByRole("dialog", { name: "New card" });
@@ -101,17 +86,12 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 
 	// The dragged Card, picked up with the keyboard, looks the same.
 	await card(page, "To do", "Offline mode").focus();
-	await page.keyboard.press("Space");
+	await pickUpWithKeyboard(
+		page,
+		"Card Offline mode is over position 1 of 2 in column To do.",
+	);
 	const lifted = page.locator(".card-lifted");
 	await expectIdentifierAboveTitle(lifted, "MAL-1", "Offline mode");
-	// dnd-kit is listening for keys once it has said where the Card is.
-	await expect(
-		page.getByText(
-			"Card Offline mode is over position 1 of 2 in column To do.",
-			{ exact: true },
-		),
-	).toBeAttached();
-	await nextFrame(page);
 	await page.keyboard.press("Escape");
 	await expect(lifted).toHaveCount(0);
 

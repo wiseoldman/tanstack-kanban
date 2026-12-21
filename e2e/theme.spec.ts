@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Theme choice in the User menu (#156), the theme's grey borders and
@@ -265,14 +266,6 @@ const textContrast = (element: Locator) =>
 
 const color = (element: Locator) =>
 	element.evaluate((el) => getComputedStyle(el).color);
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /** Creates a Board called Garden and opens it. */
 async function openNewBoard(page: Page) {

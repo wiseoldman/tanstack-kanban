@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
+import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 
 // The board view (#112): rename and delete the Board, and add, rename,
 // delete and reorder its Columns. Each test signs in as its own new User.
@@ -21,20 +23,6 @@ const opacityOf = (element: ReturnType<Page["getByRole"]>) =>
 /** Whether the whole page scrolls sideways. */
 const pageScrollsSideways = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-
-/**
- * Clicks `button` until `opened` shows: a click on the server-rendered page
- * before React hydrates is lost.
- */
-async function clickUntil(
-	button: ReturnType<Page["getByRole"]>,
-	opened: ReturnType<Page["getByRole"]>,
-) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 /**
  * Picks `item` from the board header's actions menu ("⋯") and waits for
@@ -122,21 +110,6 @@ async function gripOf(page: Page, columnName: string) {
 	const box = await handle.boundingBox();
 	if (!box) throw new Error(`handle of ${columnName} not on screen`);
 	return box;
-}
-
-/**
- * Presses an arrow key during a keyboard drag, once the page has painted.
- * dnd-kit measures the Columns in the frames after a pick-up or a move, and
- * ignores an arrow that comes before: a person is never that quick.
- */
-async function arrow(page: Page, key: "ArrowLeft" | "ArrowRight") {
-	await page.evaluate(
-		() =>
-			new Promise((painted) =>
-				requestAnimationFrame(() => requestAnimationFrame(painted)),
-			),
-	);
-	await page.keyboard.press(key);
 }
 
 test("renames the Board by clicking its name, and deletes it after confirming", async ({
@@ -403,10 +376,9 @@ test("reorders Columns with the keyboard, and the order stays after a reload", a
 	const announced = (text: string) =>
 		expect(page.getByText(text, { exact: true })).toBeAttached();
 	await page.getByRole("button", { name: "Move column To do" }).focus();
-	await page.keyboard.press("Space");
 	// Picking up is at once "over" its own place, which replaces the
 	// pick-up announcement.
-	await announced("Column To do is over position 1 of 3.");
+	await pickUpWithKeyboard(page, "Column To do is over position 1 of 3.");
 	await arrow(page, "ArrowRight");
 	await announced("Column To do is over position 2 of 3.");
 	await arrow(page, "ArrowRight");
@@ -448,10 +420,7 @@ test("a dropped Column stays where it was dropped while the move saves", async (
 	const { saved } = await slowSaves(page);
 
 	await page.getByRole("button", { name: "Move column To do" }).focus();
-	await page.keyboard.press("Space");
-	await expect(
-		page.getByText("Column To do is over position 1 of 3.", { exact: true }),
-	).toBeAttached();
+	await pickUpWithKeyboard(page, "Column To do is over position 1 of 3.");
 	await arrow(page, "ArrowRight");
 	await expect(
 		page.getByText("Column To do is over position 2 of 3.", { exact: true }),
@@ -512,8 +481,7 @@ for (const by of ["mouse", "keyboard"] as const) {
 			const announced = (text: string) =>
 				expect(page.getByText(text, { exact: true })).toBeAttached();
 			await handle.focus();
-			await page.keyboard.press("Space");
-			await announced("Column Done is over position 3 of 3.");
+			await pickUpWithKeyboard(page, "Column Done is over position 3 of 3.");
 			await arrow(page, "ArrowLeft");
 			await announced("Column Done is over position 2 of 3.");
 			await arrow(page, "ArrowLeft");

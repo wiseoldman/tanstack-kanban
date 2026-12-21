@@ -1,19 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 
 // Drag-to-pan on the board view (#234): on a desktop, when the Columns
 // don't fit, the mouse drags the Board sideways from empty space, while
 // Cards, handles and buttons do what they always did. Each test signs in as
 // its own new User.
-
-/** Clicks `button` until `opened` shows: a click before hydration is lost. */
-async function clickUntil(button: Locator, opened: Locator) {
-	await expect(async () => {
-		await button.click();
-		await expect(opened).toBeVisible({ timeout: 1_000 });
-	}).toPass();
-}
 
 const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
 
