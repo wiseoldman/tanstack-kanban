@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
+import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
 	addCardFn,
 	deleteCardFn,
@@ -31,9 +32,10 @@ import type { Holder } from "./holder";
 import type { BoardKeyChange } from "./queries";
 
 /**
- * The board view's search params: `?card=<id>` opens that Card over the
- * board; `?labels=<id>,<id>` shows only the Cards carrying any of those
- * Labels. Unknown ids are ignored.
+ * The board view's search params: `?card=MAL-12` opens the Card with that
+ * Card identifier (any case) over the board, and so does `?card=<id>`, for
+ * older links and Template Cards; `?labels=<id>,<id>` shows only the Cards
+ * carrying any of those Labels. Unknown identifiers and ids are ignored.
  */
 export interface BoardSearch {
 	card?: string;
@@ -180,12 +182,16 @@ export function BoardView({
 	}
 
 	/**
-	 * Opening a Card adds a history entry, so Back closes it; closing replaces
-	 * its entry, so Back never opens the Card again.
+	 * Opening a Card writes its identifier (its id on a Template) and adds a
+	 * history entry, so Back closes it; closing replaces its entry, so Back
+	 * never opens the Card again.
 	 */
 	function openCard(cardId: string | null) {
 		onSearch(
-			(previous) => ({ ...previous, card: cardId ?? undefined }),
+			(previous) => ({
+				...previous,
+				card: cardId === null ? undefined : cardRef(cards, cardId),
+			}),
 			cardId === null,
 		);
 	}
@@ -209,7 +215,7 @@ export function BoardView({
 			cards={cards}
 			labels={labels}
 			actions={actions}
-			openCardId={search.card}
+			openCardId={findCard(cards, search.card)?.id}
 			onOpenCard={openCard}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
