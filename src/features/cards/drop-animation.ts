@@ -18,10 +18,27 @@ const SETTLE_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
 export const settleDrop: DropAnimation = {
 	duration: SETTLE_MS,
 	easing: SETTLE_EASING,
-	keyframes: ({ transform }) => [
-		{ transform: CSS.Transform.toString(transform.initial) },
-		{ transform: CSS.Transform.toString(transform.final) },
-	],
+	keyframes: ({ transform, dragOverlay }) => {
+		// dnd-kit aims the drop by the lifted Card's on-screen box, which its
+		// scale (and any lean) makes bigger than the Card, so the drop would
+		// land half the difference off and then jump. Aim by the Card's own
+		// size instead: its box shrinks back around its centre as it settles.
+		const card = dragOverlay.node.firstElementChild;
+		const { width, height } = dragOverlay.rect;
+		const dx = card instanceof HTMLElement ? (width - card.offsetWidth) / 2 : 0;
+		const dy =
+			card instanceof HTMLElement ? (height - card.offsetHeight) / 2 : 0;
+		return [
+			{ transform: CSS.Transform.toString(transform.initial) },
+			{
+				transform: CSS.Transform.toString({
+					...transform.final,
+					x: transform.final.x - dx,
+					y: transform.final.y - dy,
+				}),
+			},
+		];
+	},
 	sideEffects: ({ active, dragOverlay }) => {
 		const card = dragOverlay.node.firstElementChild;
 		if (card instanceof HTMLElement) {
