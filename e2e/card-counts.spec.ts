@@ -30,6 +30,10 @@ const cards = (page: Page, columnName: string) =>
 		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
 		.getByRole("button");
 
+/** Their titles, without the Card identifier under each (#224). */
+const cardTitles = (page: Page, columnName: string) =>
+	cards(page, columnName).locator('[data-slot="card-title"]');
+
 /**
  * Expects each Column to show its number of Cards: in its tab on a phone,
  * read out as the tab's description, and in its header otherwise.
@@ -74,7 +78,7 @@ async function addCard(page: Page, columnName: string, title: string) {
 	await titleBox.fill(title);
 	await titleBox.press("Enter");
 	await expect(dialog).toBeHidden();
-	await expect(cards(page, columnName).last()).toHaveText(title);
+	await expect(cardTitles(page, columnName).last()).toHaveText(title);
 }
 
 /** Signs in as a new User, creates a Board with these Columns and opens it. */

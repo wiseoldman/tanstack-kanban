@@ -1,4 +1,12 @@
-import { pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+	foreignKey,
+	integer,
+	pgTable,
+	text,
+	timestamp,
+	unique,
+	uuid,
+} from "drizzle-orm/pg-core";
 
 // Relative `.ts` import so Node can load this file directly (the seed script).
 import { boardColumn } from "../board/schema.ts";
@@ -24,6 +32,18 @@ export const card = pgTable(
 		 * of leaving an order the database can't tell apart.
 		 */
 		position: text("position").notNull(),
+		/**
+		 * The Board the Card's Column is on, or null on a Template. The
+		 * foreign key below keeps it equal to the Column's Board, and with it
+		 * `number` is unique per Board.
+		 */
+		boardId: uuid("board_id"),
+		/**
+		 * The Card's number on its Board (the N of its Card identifier,
+		 * `KEY-N`), from the Board's `lastCardNumber`. Null on a Template, and
+		 * on a Card added by code from before numbers (expand step of #224).
+		 */
+		number: integer("number"),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -32,7 +52,15 @@ export const card = pgTable(
 			.defaultNow()
 			.$onUpdate(() => new Date()),
 	},
-	(t) => [unique("card_column_id_position_key").on(t.columnId, t.position)],
+	(t) => [
+		unique("card_column_id_position_key").on(t.columnId, t.position),
+		unique("card_board_id_number_key").on(t.boardId, t.number),
+		foreignKey({
+			name: "card_column_id_board_id_fk",
+			columns: [t.columnId, t.boardId],
+			foreignColumns: [boardColumn.id, boardColumn.boardId],
+		}).onDelete("cascade"),
+	],
 );
 
 export type Card = typeof card.$inferSelect;

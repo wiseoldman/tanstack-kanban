@@ -47,6 +47,10 @@ const cards = (page: Page, columnName: string) =>
 		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
 		.getByRole("button");
 
+/** Their titles, without the Card identifier under each (#224). */
+const cardTitles = (page: Page, columnName: string) =>
+	cards(page, columnName).locator('[data-slot="card-title"]');
+
 /** Adds each Card from the Column's Add card, through the New card dialog. */
 async function addCards(page: Page, columnName: string, titles: string[]) {
 	const dialog = page.getByRole("dialog", { name: "New card" });
@@ -59,7 +63,7 @@ async function addCards(page: Page, columnName: string, titles: string[]) {
 		await titleBox.fill(title);
 		await titleBox.press("Enter");
 		await expect(dialog).toBeHidden();
-		await expect(cards(page, columnName).last()).toHaveText(title);
+		await expect(cardTitles(page, columnName).last()).toHaveText(title);
 	}
 }
 
@@ -118,7 +122,7 @@ test("creates a Card with a description and Labels in another Column, from the N
 	const created = cards(page, "Done").last();
 	// At the bottom of Done, below the Card already there.
 	await expect(cards(page, "Done")).toHaveCount(2);
-	await expect(cards(page, "Done").first()).toHaveText("Buy seeds");
+	await expect(cardTitles(page, "Done").first()).toHaveText("Buy seeds");
 	await expect(created).toContainText("Dig beds");
 	await expect(created).toContainText("Weeds");
 	await expect(created).toContainText("Slugs");
@@ -247,8 +251,11 @@ test.describe("on a desktop", () => {
 		await addCards(page, "Done", ["Buy seeds"]);
 
 		await page.reload();
-		await expect(cards(page, "To do")).toHaveText(["Dig beds", "Sow peas"]);
-		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+		await expect(cardTitles(page, "To do")).toHaveText([
+			"Dig beds",
+			"Sow peas",
+		]);
+		await expect(cardTitles(page, "Done")).toHaveText(["Buy seeds"]);
 	});
 
 	test("drags Cards within a Column and into another, and the order stays after a reload", async ({
@@ -261,36 +268,36 @@ test.describe("on a desktop", () => {
 		// Within the Column: C to the top.
 		await drag(
 			page,
-			cards(page, "To do").filter({ hasText: "C" }),
-			cards(page, "To do").filter({ hasText: "A" }),
+			cards(page, "To do").filter({ hasText: /^C/ }),
+			cards(page, "To do").filter({ hasText: /^A/ }),
 		);
-		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["C", "A", "B"]);
 
 		// Into another Column with Cards: A onto X.
 		await drag(
 			page,
-			cards(page, "To do").filter({ hasText: "A" }),
-			cards(page, "Done").filter({ hasText: "X" }),
+			cards(page, "To do").filter({ hasText: /^A/ }),
+			cards(page, "Done").filter({ hasText: /^X/ }),
 		);
-		await expect(cards(page, "To do")).toHaveText(["C", "B"]);
-		await expect(cards(page, "Done")).toHaveText(["A", "X"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["C", "B"]);
+		await expect(cardTitles(page, "Done")).toHaveText(["A", "X"]);
 
 		// Into an empty Column.
 		await drag(
 			page,
-			cards(page, "To do").filter({ hasText: "B" }),
+			cards(page, "To do").filter({ hasText: /^B/ }),
 			column(page, "Doing"),
 		);
-		await expect(cards(page, "Doing")).toHaveText(["B"]);
+		await expect(cardTitles(page, "Doing")).toHaveText(["B"]);
 
 		const after = {
-			todo: await cards(page, "To do").allTextContents(),
-			done: await cards(page, "Done").allTextContents(),
+			todo: await cardTitles(page, "To do").allTextContents(),
+			done: await cardTitles(page, "Done").allTextContents(),
 		};
 		await page.reload();
-		await expect(cards(page, "To do")).toHaveText(after.todo);
-		await expect(cards(page, "Doing")).toHaveText(["B"]);
-		await expect(cards(page, "Done")).toHaveText(after.done);
+		await expect(cardTitles(page, "To do")).toHaveText(after.todo);
+		await expect(cardTitles(page, "Doing")).toHaveText(["B"]);
+		await expect(cardTitles(page, "Done")).toHaveText(after.done);
 	});
 
 	test("moves Cards with the keyboard, within a Column and into the next", async ({
@@ -302,7 +309,7 @@ test.describe("on a desktop", () => {
 
 		const announced = (text: string) =>
 			expect(page.getByText(text, { exact: true })).toBeAttached();
-		await cards(page, "To do").filter({ hasText: "A" }).focus();
+		await cards(page, "To do").filter({ hasText: /^A/ }).focus();
 		await page.keyboard.press("Space");
 		await announced("Card A is over position 1 of 3 in column To do.");
 		await nextFrame(page);
@@ -310,10 +317,10 @@ test.describe("on a desktop", () => {
 		await announced("Card A is over position 2 of 3 in column To do.");
 		await page.keyboard.press("Space");
 
-		await expect(cards(page, "To do")).toHaveText(["B", "A", "C"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["B", "A", "C"]);
 
 		// C, at the bottom of To do, rightwards into Done.
-		await cards(page, "To do").filter({ hasText: "C" }).focus();
+		await cards(page, "To do").filter({ hasText: /^C/ }).focus();
 		await page.keyboard.press("Space");
 		await announced("Card C is over position 3 of 3 in column To do.");
 		await nextFrame(page);
@@ -324,13 +331,13 @@ test.describe("on a desktop", () => {
 		await nextFrame(page);
 		await page.keyboard.press("Space");
 
-		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["B", "A"]);
 		await expect(cards(page, "Done")).toContainText(["C"]);
-		const done = await cards(page, "Done").allTextContents();
+		const done = await cardTitles(page, "Done").allTextContents();
 		await page.waitForLoadState("networkidle");
 		await page.reload();
-		await expect(cards(page, "To do")).toHaveText(["B", "A"]);
-		await expect(cards(page, "Done")).toHaveText(done);
+		await expect(cardTitles(page, "To do")).toHaveText(["B", "A"]);
+		await expect(cardTitles(page, "Done")).toHaveText(done);
 	});
 
 	test("opens a Card from its link, edits it, moves it and deletes it", async ({
@@ -379,8 +386,11 @@ test.describe("on a desktop", () => {
 		await moved;
 		await expect(dialog).toContainText("In Done");
 		await dialog.getByRole("button", { name: "Close" }).click();
-		await expect(cards(page, "Done")).toHaveText(["Buy seeds", "Dig two beds"]);
-		await expect(cards(page, "To do")).toHaveText(["Sow peas"]);
+		await expect(cardTitles(page, "Done")).toHaveText([
+			"Buy seeds",
+			"Dig two beds",
+		]);
+		await expect(cardTitles(page, "To do")).toHaveText(["Sow peas"]);
 
 		// Delete, after confirming.
 		await page.goto(link);
@@ -390,11 +400,11 @@ test.describe("on a desktop", () => {
 			.getByRole("button", { name: "Delete" })
 			.click();
 		await expect(dialog).toBeHidden();
-		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+		await expect(cardTitles(page, "Done")).toHaveText(["Buy seeds"]);
 
 		// The deleted Card's link now opens nothing.
 		await page.goto(link);
-		await expect(cards(page, "Done")).toHaveText(["Buy seeds"]);
+		await expect(cardTitles(page, "Done")).toHaveText(["Buy seeds"]);
 		await expect(dialog).toBeHidden();
 	});
 
@@ -403,7 +413,7 @@ test.describe("on a desktop", () => {
 		await addCards(page, "To do", ["Dig beds"]);
 
 		await page.goto(`${page.url()}?card=00000000-0000-4000-8000-00000000abcd`);
-		await expect(cards(page, "To do")).toHaveText(["Dig beds"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["Dig beds"]);
 		await expect(page.getByRole("dialog")).toBeHidden();
 	});
 
@@ -418,14 +428,14 @@ test.describe("on a desktop", () => {
 		);
 		await drag(
 			page,
-			cards(page, "To do").filter({ hasText: "B" }),
-			cards(page, "To do").filter({ hasText: "A" }),
+			cards(page, "To do").filter({ hasText: /^B/ }),
+			cards(page, "To do").filter({ hasText: /^A/ }),
 		);
 
 		await expect(
 			page.getByText("Couldn't move the card, so it's back where it was."),
 		).toBeVisible();
-		await expect(cards(page, "To do")).toHaveText(["A", "B"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["A", "B"]);
 	});
 });
 
@@ -457,7 +467,7 @@ test.describe("on a phone", () => {
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toContainText("In Done");
 		await dialog.getByRole("button", { name: "Close" }).tap();
-		await expect(cards(page, "Done")).toHaveText(["Dig deep"]);
+		await expect(cardTitles(page, "Done")).toHaveText(["Dig deep"]);
 		await expect(cards(page, "To do")).toHaveCount(0);
 	});
 });
@@ -532,7 +542,9 @@ test("a dragged Card lifts off the board, lights up the Column it would land in,
 	// Lifted under the pointer, over the Column it would land in, while its
 	// slot waits there.
 	const lifted = page.locator(".card-lifted");
-	await expect(lifted).toHaveText("Buy seeds");
+	await expect(lifted.locator('[data-slot="card-title"]')).toHaveText(
+		"Buy seeds",
+	);
 	await expect(lifted).toHaveCSS("scale", "1.04");
 	await expect(column(page, "Done")).toHaveAttribute("data-landing", "true");
 	await expect(column(page, "To do")).not.toHaveAttribute("data-landing");

@@ -384,6 +384,57 @@ describe("Board rename and delete", () => {
 	});
 });
 
+describe("Board keys", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+	});
+
+	it("gives a new Board a key from its name", async () => {
+		const created = await createBoard(db, ada, { name: "Mobile app launch" });
+
+		expect(created.key).toBe("MAL");
+		expect((await findBoard(db, ada, created.id))?.key).toBe("MAL");
+	});
+
+	it("adds a digit when the User already has the key, archived Boards included", async () => {
+		const first = await createBoard(db, ada, { name: "Mobile app launch" });
+		await archiveBoard(db, ada, first.id);
+
+		const second = await createBoard(db, ada, { name: "Mail and letters" });
+		const third = await createBoard(db, ada, { name: "Mobile app launch" });
+
+		expect([second.key, third.key]).toEqual(["MAL2", "MAL3"]);
+	});
+
+	it("only keeps keys unique per User", async () => {
+		await createBoard(db, ada, { name: "Garden" });
+
+		expect((await createBoard(db, bob, { name: "Garden" })).key).toBe("GAR");
+	});
+
+	it("gives Boards made at the same time different keys", async () => {
+		const made = await Promise.all(
+			[1, 2, 3].map(() => createBoard(db, ada, { name: "Garden" })),
+		);
+
+		expect(made.map((b) => b.key).sort()).toEqual(["GAR", "GAR2", "GAR3"]);
+	});
+
+	it("keeps the key when the Board is renamed", async () => {
+		const created = await createBoard(db, ada, { name: "Garden" });
+
+		const renamed = await renameBoard(db, ada, created.id, { name: "Home" });
+
+		expect(renamed?.key).toBe("GAR");
+	});
+});
+
 describe("Board list with Card counts", () => {
 	let db: Db;
 	let ada: string;
@@ -424,7 +475,7 @@ describe("Board list with Card counts", () => {
 			["Home", 1],
 			["Garden", 3],
 		]);
-		expect(boards[1]).toEqual({ ...garden, cardCount: 3 });
+		expect(boards[1]).toEqual({ ...garden, lastCardNumber: 3, cardCount: 3 });
 	});
 
 	it("counts 0 for a Board with no Columns, and for one with only empty Columns", async () => {

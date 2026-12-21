@@ -97,7 +97,10 @@ async function addCard(page: Page, column: string, title: string) {
 	await titleBox.fill(title);
 	await titleBox.press("Enter");
 	await expect(dialog).toBeHidden();
-	await expect(cardsIn(page, column).last()).toHaveText(title);
+	// Only the title: a Card on a Board also shows its identifier (#224).
+	await expect(
+		cardsIn(page, column).last().locator('[data-slot="card-title"]'),
+	).toHaveText(title);
 }
 
 async function addLabel(page: Page, name: string) {
@@ -245,7 +248,8 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	await expect(page).toHaveURL(BOARD_URL);
 	await expect(heading(page)).toHaveText("Week 1");
 	await expect(columnNames(page)).toHaveText(columns);
-	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
+	// Numbered in Template order, under the Board key from "Week 1" (#224).
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBugW1-1", "ShipW1-2"]);
 });
 
 test("Make template copies a Board into a new Template that the New dialog offers", async ({
@@ -289,7 +293,7 @@ test("Make template copies a Board into a new Template that the New dialog offer
 	await expect(newBoard).toBeHidden();
 	await page.getByRole("main").getByRole("link", { name: "App 2" }).click();
 	await expect(columnNames(page)).toHaveText(["Doing"]);
-	await expect(cardsIn(page, "Doing")).toHaveText(["LoginBug"]);
+	await expect(cardsIn(page, "Doing")).toHaveText(["LoginBugA2-1"]);
 });
 
 test("deletes a Template after confirming, leaving Boards made from it", async ({

@@ -14,6 +14,7 @@ import {
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
+import { boardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
 	type Holder,
@@ -93,8 +94,9 @@ export async function findBoard(
 }
 
 /**
- * A new, blank Board owned by the User. Names are trimmed and may repeat;
- * blank ones, and ones over BOARD_NAME_MAX_LENGTH, throw.
+ * A new, blank Board owned by the User, with a Board key from its name
+ * (`withNewBoardKey`). Names are trimmed and may repeat; blank ones, and
+ * ones over BOARD_NAME_MAX_LENGTH, throw.
  */
 export async function createBoard(
 	db: Db,
@@ -102,12 +104,42 @@ export async function createBoard(
 	values: Pick<NewBoard, "name">,
 ): Promise<Board> {
 	const name = boardName(values.name);
-	const [created] = await db
-		.insert(board)
-		.values({ name, ownerId })
-		.returning();
+	const created = await withNewBoardKey(db, ownerId, name, async (key) => {
+		const [inserted] = await db
+			.insert(board)
+			.values({ name, ownerId, key })
+			.returning();
+		return inserted;
+	});
 	if (!created) throw new Error("Inserting a Board returned no row");
 	return created;
+}
+
+/**
+ * Runs `insert`, which inserts a Board of the User's named `name` with the
+ * key it is given: a key from `boardKey` that none of their Boards has,
+ * archived ones included. When another insert takes that key in between
+ * (two tabs), the unique key per owner refuses it, and it runs again with a
+ * fresh one. Renaming a Board never changes its key.
+ */
+export async function withNewBoardKey<T>(
+	db: Db,
+	ownerId: string,
+	name: string,
+	insert: (key: string) => Promise<T>,
+): Promise<T> {
+	return retryOnUniqueClash(["board_owner_id_key_key"], async () => {
+		const taken = await db
+			.select({ key: board.key })
+			.from(board)
+			.where(and(eq(board.ownerId, ownerId), isNotNull(board.key)));
+		return insert(
+			boardKey(
+				name,
+				taken.map((row) => row.key as string),
+			),
+		);
+	});
 }
 
 /**
@@ -214,7 +246,7 @@ export async function addColumn(
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
 	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: boardColumn.position })
 			.from(boardColumn)
@@ -283,7 +315,7 @@ export async function moveColumn(
 	toIndex: number,
 ): Promise<Column | undefined> {
 	if (!isUuid(columnId)) return undefined;
-	return retryOnTakenPosition(POSITION_KEYS, async () => {
+	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [moved] = await db
 			.select()
 			.from(boardColumn)
@@ -313,13 +345,14 @@ export async function moveColumn(
 }
 
 /**
- * Runs `write`, a read of the neighbours' positions then a write of one,
- * again when another write took that position in between (two tabs, two
- * quick adds): with no transactions, a unique `(parent, position)`
- * constraint, one of `constraints`, is what catches the race, and a fresh
- * read picks a free key. Cards use it too.
+ * Runs `write`, a read of what is taken then a write of a free value,
+ * again when another write took that value in between (two tabs, two quick
+ * adds): with no transactions, a unique constraint, one of `constraints`,
+ * is what catches the race, and a fresh read picks a free value. Column
+ * and Card positions use it (a unique `(parent, position)`), and so do
+ * Board keys (unique per owner).
  */
-export async function retryOnTakenPosition<T>(
+export async function retryOnUniqueClash<T>(
 	constraints: ReadonlyArray<string>,
 	write: () => Promise<T>,
 ): Promise<T> {

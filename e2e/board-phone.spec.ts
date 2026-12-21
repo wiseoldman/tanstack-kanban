@@ -81,6 +81,10 @@ const cards = (page: Page, columnName: string) =>
 		.getByRole("list", { name: `Cards in ${columnName}`, exact: true })
 		.getByRole("button");
 
+/** Their titles, without the Card identifier under each (#224). */
+const cardTitles = (page: Page, columnName: string) =>
+	cards(page, columnName).locator('[data-slot="card-title"]');
+
 /** Adds each Card from the Column's Add card, through the New card dialog. */
 async function addCards(page: Page, columnName: string, titles: string[]) {
 	const dialog = page.getByRole("dialog", { name: "New card" });
@@ -93,7 +97,7 @@ async function addCards(page: Page, columnName: string, titles: string[]) {
 		await titleBox.fill(title);
 		await titleBox.press("Enter");
 		await expect(dialog).toBeHidden();
-		await expect(cards(page, columnName).last()).toHaveText(title);
+		await expect(cardTitles(page, columnName).last()).toHaveText(title);
 	}
 }
 
@@ -311,14 +315,14 @@ test.describe("on a phone", () => {
 		const moved = saved(page);
 		await pressHoldAndDrag(
 			page,
-			cards(page, "To do").filter({ hasText: "C" }),
-			cards(page, "To do").filter({ hasText: "A" }),
+			cards(page, "To do").filter({ hasText: /^C/ }),
+			cards(page, "To do").filter({ hasText: /^A/ }),
 		);
-		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["C", "A", "B"]);
 		await moved;
 
 		await page.reload();
-		await expect(cards(page, "To do")).toHaveText(["C", "A", "B"]);
+		await expect(cardTitles(page, "To do")).toHaveText(["C", "A", "B"]);
 	});
 });
 

@@ -47,11 +47,11 @@ export interface CardActions {
 }
 
 /**
- * One Card, over the board: its title and plain-text description, each
- * saved when the User leaves the box (Enter too, for the title) or closes
- * the dialog, its Labels as chips with Labels to add, remove or create
- * them, Move to another Column, and Delete after confirming. A blank title
- * is never saved; the old one comes back.
+ * One Card, over the board: its Card identifier and Column, its title and
+ * plain-text description, each saved when the User leaves the box (Enter
+ * too, for the title) or closes the dialog, its Labels as chips with Labels
+ * to add, remove or create them, Move to another Column, and Delete after
+ * confirming. A blank title is never saved; the old one comes back.
  */
 export function CardDialog({
 	card,
@@ -63,6 +63,8 @@ export function CardDialog({
 	card: Pick<Card, "id" | "columnId" | "title" | "description"> & {
 		/** The ids of the Labels it carries. */
 		labelIds?: ReadonlyArray<string>;
+		/** Its Card identifier, like `MAL-12`; none on a Template. */
+		identifier?: string | null;
 	};
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	/** The Board's Labels. */
@@ -106,7 +108,17 @@ export function CardDialog({
 			>
 				<DialogHeader>
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>
-					<DialogDescription>In {column?.name ?? "a column"}</DialogDescription>
+					<DialogDescription>
+						{card.identifier && (
+							<>
+								<span className="font-mono tabular-nums">
+									{card.identifier}
+								</span>
+								<span aria-hidden="true"> · </span>
+							</>
+						)}
+						<span>In {column?.name ?? "a column"}</span>
+					</DialogDescription>
 				</DialogHeader>
 				<form
 					onSubmit={(event) => {
