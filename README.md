@@ -20,18 +20,14 @@ A kanban board with passwordless sign-in, built with TanStack Start and Postgres
 
 ## Features
 
-- **Boards from Templates:** start blank or from a built-in or your own Template.
-- **Columns:** add, rename, reorder and delete them.
-- **Cards:** a title and a description, opened in a dialog.
-- **Labels:** coloured, per Board, with a filter.
-- **Drag and drop:** move Cards and Columns, on desktop and phone.
-- **Archiving:** hide finished Boards and bring them back.
-- **Light and dark theme**, or follow the system.
-- **Passwordless sign-in** with an email link.
+- Boards, from a blank start or a built-in or your own Template
+- Columns and Cards (title and description), with coloured Labels and a filter
+- Drag and drop for Cards and Columns, on desktop and phone
+- Archiving, light and dark theme, passwordless sign-in with an email link
 
 ## Tech stack
 
-[TanStack Start](https://tanstack.com/start) (React, TanStack Router, Vite), Tailwind and shadcn/ui, Drizzle on Postgres ([Neon](https://neon.tech) hosted, [PGlite](https://pglite.dev) locally), Better Auth with Resend, hosted on Vercel. Biome, Vitest and Playwright for checks.
+[TanStack Start](https://tanstack.com/start) (React, Vite), Tailwind, Drizzle on Postgres ([Neon](https://neon.tech) hosted, [PGlite](https://pglite.dev) locally), Better Auth, Vercel. Biome, Vitest and Playwright.
 
 ## Quick start
 
@@ -43,7 +39,7 @@ pnpm exec playwright install chromium   # once, for e2e tests
 pnpm dev
 ```
 
-`pnpm dev` migrates and seeds a local PGlite database (no Neon account needed), including two demo Boards for `seed@example.test`, one of them shown above. It prints its URL; each worktree gets its own ports and database folder. `.env.local` is optional: copy [`.env.example`](.env.example) only to override a port or the database folder.
+`pnpm dev` migrates and seeds a local PGlite database (no Neon account needed), including two demo Boards for `seed@example.test`, one of them shown above. It serves on port 3000 in the main checkout (each worktree gets its own ports and database folder). `.env.local` is optional: copy [`.env.example`](.env.example) only to override a port or the database folder.
 
 | Command            | What it does                                                               |
 | ------------------ | -------------------------------------------------------------------------- |
@@ -57,7 +53,7 @@ Other scripts (`pnpm typecheck`, `pnpm test`, `pnpm build`) are in [`package.jso
 
 ## How work happens here
 
-Trunk-based: each task is a GitHub issue, claimed with `/claim`, done on a short-lived branch and merged into `main` as one PR. Agents open and review pull requests; only a human merges. Ask `@claude` on an issue or PR to answer a question or implement a `ready-for-agent` issue ([rules](docs/agents/claude-mention.md)). The whole flow, from ticket to production: [`docs/agentic-workflow.md`](docs/agentic-workflow.md).
+Trunk-based: each task is a GitHub issue, claimed with `/claim` (stay within its Scope), done on a short-lived branch and merged into `main` as one PR. Agents open and review pull requests; only a human merges. Ask `@claude` on an issue or PR to answer a question or implement a `ready-for-agent` issue ([rules](docs/agents/claude-mention.md)). The whole flow, from ticket to production: [`docs/agentic-workflow.md`](docs/agentic-workflow.md).
 
 ## Docs
 
@@ -65,7 +61,6 @@ Trunk-based: each task is a GitHub issue, claimed with `/claim`, done on a short
 - [Hosting](docs/hosting.md): Neon, Vercel and GitHub setup.
 - [Releases](docs/release.md): shipping to production.
 - [Agents](docs/agents/): skills, issue tracker and labels; agent instructions in [`CLAUDE.md`](CLAUDE.md).
-- [Decisions](docs/adr/) and the [glossary](GLOSSARY.md).
 
 ## License
 

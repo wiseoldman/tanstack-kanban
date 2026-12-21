@@ -85,9 +85,16 @@ async function waitUntilServing(url: string, server: ChildProcess) {
 	while (Date.now() < deadline) {
 		if (server.exitCode !== null) break;
 		try {
-			await fetch(url, { signal: AbortSignal.timeout(2_000) });
-			return;
-		} catch {
+			const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+			if (response.status < 500) return;
+			throw new Error(`The server answered ${response.status} at ${url}`);
+		} catch (error) {
+			if (
+				error instanceof Error &&
+				error.message.startsWith("The server answered")
+			) {
+				throw error;
+			}
 			await new Promise((resolve) => setTimeout(resolve, 500));
 		}
 	}
@@ -158,6 +165,22 @@ async function main() {
 	const baseURL = `http://localhost:${port}`;
 	let server: ChildProcess | undefined;
 	let browser: Browser | undefined;
+	const cleanUp = () => {
+		if (server) killTree(server);
+		try {
+			// PGlite may still hold files for a moment after the server stops.
+			rmSync(dbDir, { recursive: true, force: true, maxRetries: 5 });
+		} catch (error) {
+			console.warn(`Could not remove ${dbDir}: ${(error as Error).message}`);
+		}
+	};
+	// The server runs in its own process group, so Ctrl-C needs this to stop it.
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		process.once(signal, () => {
+			cleanUp();
+			process.exit(1);
+		});
+	}
 	try {
 		pnpm(["db:seed"], env);
 		pnpm(["build"], env);
@@ -179,9 +202,7 @@ async function main() {
 		await capture(browser, baseURL);
 	} finally {
 		await browser?.close();
-		if (server) killTree(server);
-		// PGlite may still hold files for a moment after the server stops.
-		rmSync(dbDir, { recursive: true, force: true, maxRetries: 5 });
+		cleanUp();
 	}
 }
 
