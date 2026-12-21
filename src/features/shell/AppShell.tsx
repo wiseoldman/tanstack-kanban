@@ -36,13 +36,18 @@ export function AppShell({
 				{/* min-w-0: as a flex item the page would otherwise grow to its
 				    widest content, so a wide Board scrolls the whole document
 				    sideways instead of its own Columns list. The border makes
-				    the inset variant's rounded panel a frame. */}
-				<SidebarInset className="min-w-0 md:border md:border-border">
+				    the inset variant's rounded panel a frame. A page marked
+				    FILLS_SCREEN (board/column-classes.ts: the board view and the
+				    Template preview) gets exactly the screen's
+				    height, less the frame's 0.5rem margins on desktop, so the
+				    document never scrolls and its Columns scroll instead;
+				    every other page grows and scrolls the document. */}
+				<SidebarInset className="min-w-0 has-data-fills-screen:h-dvh md:border md:border-border md:has-data-fills-screen:h-[calc(100dvh-1rem)]">
 					{/* Phones only: the menu button (44px, its icon on the page's
 					    16px edge) and the app's name, so the bar says where you
 					    are. The name is plain text, not a second home link:
 					    Boards is one tap away in the menu. */}
-					<header className="flex h-12 items-center gap-1 border-border border-b pr-4 pl-0.5 md:hidden">
+					<header className="flex h-12 shrink-0 items-center gap-1 border-border border-b pr-4 pl-0.5 md:hidden">
 						<SidebarTrigger aria-label="Open menu" className="size-11" />
 						<span className="flex min-w-0 items-center gap-2 font-semibold">
 							<AppMark className="size-5" />

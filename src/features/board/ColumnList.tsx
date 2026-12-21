@@ -24,7 +24,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { AddCard } from "#/features/cards/AddCard";
@@ -42,13 +42,20 @@ import { useIsMobile } from "#/lib/hooks/use-mobile";
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
 import { CardCount, ColumnTabs } from "./ColumnTabs";
 import { ConfirmDelete } from "./ConfirmDelete";
-import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
+import {
+	COLUMN_CARDS_CLASSES,
+	COLUMN_CLASSES,
+	COLUMNS_CLASSES,
+} from "./column-classes";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 import { useColumnInView } from "./use-column-in-view";
 import { useDragToPan } from "./use-drag-to-pan";
 
 type ColumnView = Pick<Column, "id" | "name">;
+
+/** Where a Card is: all the counts and the added-Card scrolling need. */
+type CardPlace = Pick<CardView, "id" | "columnId">;
 
 /** What a Column's drag carries, so the board can tell it from a Card. */
 const COLUMN_DATA = { type: "column" } as const;
@@ -79,6 +86,12 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * On a desktop, when the Columns don't fit, the mouse drags the Board
  * sideways from empty space between or inside Columns (`useDragToPan`).
  *
+ * The list takes the height it is given, and each Column is as tall as its
+ * Cards up to that height: a longer Column scrolls its Cards between its
+ * header and Add card, which stay put. A Card dragged near a Column's top or
+ * bottom edge scrolls it, and a Card added to a Column scrolls into view
+ * (`useRevealAddedCards`).
+ *
  * Each Column shows its number of Cards after its name, in its header and
  * its tab, counting `allCards`, while `cards` may be only those a Label
  * filter leaves.
@@ -99,7 +112,7 @@ export function ColumnList({
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardView>;
 	/** All of the Board's Cards, unfiltered, which the counts count. */
-	allCards: ReadonlyArray<Pick<CardView, "columnId">>;
+	allCards: ReadonlyArray<CardPlace>;
 	/** The Board's Labels, for the Cards' chips. */
 	labels?: ReadonlyArray<LabelView>;
 	onMove: (columnId: string, toIndex: number) => void;
@@ -151,6 +164,7 @@ export function ColumnList({
 	// On a phone a swipe scrolls the Columns, and they snap into place.
 	const pan = useDragToPan(inView.listProps.ref, { enabled: !isMobile });
 	const cardCounts = countByColumn(allCards);
+	const cardScrollers = useRevealAddedCards(columns, allCards, cards);
 	const panelId = (columnId: string) => `${id}-column-${columnId}`;
 
 	const nameOf = (columnId: string | number) =>
@@ -308,7 +322,7 @@ export function ColumnList({
 			onDragEnd={onDragEnd}
 			onDragCancel={onDragCancel}
 			// On a phone a Card stays in its Column, so its drag scrolls the
-			// page up and down but never the Columns sideways.
+			// Column's Cards up and down but never the Columns sideways.
 			autoScroll={
 				isMobile && lastDragWasCard ? CARD_AUTO_SCROLL_ON_PHONE : true
 			}
@@ -351,12 +365,18 @@ export function ColumnList({
 							onRename={(name) => onRename(column.id, name)}
 							onDelete={() => onDelete(column.id)}
 						>
-							<CardList
-								columnName={column.name}
-								cards={cardsIn(column.id)}
-								labels={labels}
-								onOpen={onOpenCard}
-							/>
+							<div
+								ref={cardScrollers.ref(column.id)}
+								data-slot="column-cards"
+								className={COLUMN_CARDS_CLASSES}
+							>
+								<CardList
+									columnName={column.name}
+									cards={cardsIn(column.id)}
+									labels={labels}
+									onOpen={onOpenCard}
+								/>
+							</div>
 							{/* mt-auto: at the bottom of a Column shorter than the
 							    panel's minimum height (COLUMN_CLASSES, a flex column),
 							    right below the Cards otherwise. */}
@@ -383,6 +403,67 @@ export function ColumnList({
 			</DragOverlay>
 		</DndContext>
 	);
+}
+
+/**
+ * Scrolls a Column's Cards to the end when a Card is added to it, since a
+ * new Card goes at the bottom: the User sees what they just added, also in
+ * a Column too long for the screen. Give each Column's scrolling element
+ * `ref(columnId)`.
+ *
+ * Added means a Card that wasn't among `allCards` before, in a Column that
+ * was: a Card moved from another Column, or a whole other Board coming in,
+ * scrolls nothing. Only a Card that `shown` holds, so not one a Label filter
+ * hides.
+ */
+function useRevealAddedCards(
+	columns: ReadonlyArray<Pick<ColumnView, "id">>,
+	allCards: ReadonlyArray<CardPlace>,
+	shown: ReadonlyArray<CardPlace>,
+) {
+	const scrollers = useRef(new Map<string, HTMLElement>());
+	/** The Card and Column ids as last rendered; none before the first. */
+	const known = useRef<{
+		cardIds: ReadonlySet<string>;
+		columnIds: ReadonlySet<string>;
+	}>(null);
+
+	useEffect(() => {
+		const before = known.current;
+		known.current = {
+			cardIds: new Set(allCards.map((card) => card.id)),
+			columnIds: new Set(columns.map((column) => column.id)),
+		};
+		if (!before) return;
+		const shownIds = new Set(shown.map((card) => card.id));
+		const grown = new Set(
+			allCards
+				.filter(
+					(card) =>
+						!before.cardIds.has(card.id) &&
+						before.columnIds.has(card.columnId) &&
+						shownIds.has(card.id),
+				)
+				.map((card) => card.columnId),
+		);
+		const reduceMotion = window.matchMedia(
+			"(prefers-reduced-motion: reduce)",
+		).matches;
+		for (const columnId of grown) {
+			const scroller = scrollers.current.get(columnId);
+			scroller?.scrollTo({
+				top: scroller.scrollHeight,
+				behavior: reduceMotion ? "auto" : "smooth",
+			});
+		}
+	}, [columns, allCards, shown]);
+
+	return {
+		ref: (columnId: string) => (element: HTMLElement | null) => {
+			if (element) scrollers.current.set(columnId, element);
+			else scrollers.current.delete(columnId);
+		},
+	};
 }
 
 /** How many of `cards` each Column holds, by the Column's id. */

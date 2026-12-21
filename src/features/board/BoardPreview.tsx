@@ -6,7 +6,12 @@ import {
 	type LabelView,
 } from "#/features/labels/LabelChip";
 
-import { COLUMN_CLASSES, COLUMNS_CLASSES } from "./column-classes";
+import {
+	COLUMN_CARDS_CLASSES,
+	COLUMN_CLASSES,
+	COLUMNS_CLASSES,
+	FILLS_SCREEN,
+} from "./column-classes";
 
 /** A Column as the preview shows it, with its Cards in order. */
 export interface PreviewColumn {
@@ -18,7 +23,8 @@ export interface PreviewColumn {
  * The board view, read-only, for a Template that can't be edited: its name,
  * `actions` (such as Use template) in the header, its Labels, then its
  * Columns side by side with their Cards. Nothing renames, drags, adds,
- * deletes or opens.
+ * deletes or opens. Like the board view, it fills the screen, and a Column
+ * too long for it scrolls its Cards.
  */
 export function BoardPreview({
 	name,
@@ -32,7 +38,7 @@ export function BoardPreview({
 	actions?: ReactNode;
 }) {
 	return (
-		<div className="flex min-h-0 w-full flex-1 flex-col">
+		<div {...FILLS_SCREEN} className="flex min-h-0 w-full flex-1 flex-col">
 			<header className="flex flex-col gap-3 px-4 py-6 md:px-8 md:py-8">
 				<div className="flex items-center gap-4">
 					<h1 className="min-w-0 flex-1 truncate font-bold text-2xl tracking-tight md:text-3xl">
@@ -60,25 +66,27 @@ export function BoardPreview({
 						className={COLUMN_CLASSES}
 					>
 						<h2 className="p-2 px-3 font-semibold text-sm">{column.name}</h2>
-						<ol
-							aria-label={`Cards in ${column.name}`}
-							className="flex flex-col gap-2 px-2 pb-2"
-						>
-							{column.cards.map((card, cardIndex) => (
-								<li
-									// biome-ignore lint/suspicious/noArrayIndexKey: as above
-									key={cardIndex}
-									className="list-none break-words rounded-md border bg-card px-3 py-2 text-sm shadow-xs"
-								>
-									{card.title}
-									<LabelChips
-										labels={labels}
-										ids={card.labelIds ?? []}
-										className="mt-1.5"
-									/>
-								</li>
-							))}
-						</ol>
+						<div data-slot="column-cards" className={COLUMN_CARDS_CLASSES}>
+							<ol
+								aria-label={`Cards in ${column.name}`}
+								className="flex flex-col gap-2 px-2 pb-2"
+							>
+								{column.cards.map((card, cardIndex) => (
+									<li
+										// biome-ignore lint/suspicious/noArrayIndexKey: as above
+										key={cardIndex}
+										className="list-none break-words rounded-md border bg-card px-3 py-2 text-sm shadow-xs"
+									>
+										{card.title}
+										<LabelChips
+											labels={labels}
+											ids={card.labelIds ?? []}
+											className="mt-1.5"
+										/>
+									</li>
+								))}
+							</ol>
+						</div>
 					</li>
 				))}
 			</ol>
