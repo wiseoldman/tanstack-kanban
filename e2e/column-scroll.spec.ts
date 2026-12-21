@@ -93,7 +93,7 @@ const scrollTopOf = (locator: Locator) =>
 	locator.evaluate((element) => element.scrollTop);
 
 /** How far the element can still scroll down. */
-const scrollLeftToGo = (locator: Locator) =>
+const distanceToBottom = (locator: Locator) =>
 	locator.evaluate(
 		(element) =>
 			element.scrollHeight - element.clientHeight - element.scrollTop,
@@ -271,7 +271,7 @@ test("a Card dragged to the bottom edge of a long Column scrolls it and drops la
 		await page.waitForTimeout(16);
 	}
 	// Held at the edge, the Column scrolls to its end.
-	await expect.poll(() => scrollLeftToGo(scroller)).toBeLessThan(2);
+	await expect.poll(() => distanceToBottom(scroller)).toBeLessThan(2);
 	await pointer.move(edgeY - 4);
 	await page.waitForTimeout(100);
 	await pointer.up(edgeY - 4);
