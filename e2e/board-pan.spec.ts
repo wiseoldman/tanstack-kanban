@@ -193,9 +193,9 @@ test("on a phone, Columns that overflow keep swiping, with no grab hand", async 
 	test.skip(!isMobile, "phone layout only");
 	await openNewBoard(page, ["To do", "Doing", "Done"]);
 	const list = columnList(page);
-	expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
-		true,
-	);
+	expect(
+		await list.evaluate((element) => element.scrollWidth > element.clientWidth),
+	).toBe(true);
 
 	await expect(list).not.toHaveAttribute("data-pan");
 	expect(await cursorOf(list)).not.toBe("grab");

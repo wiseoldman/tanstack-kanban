@@ -127,7 +127,7 @@ function press(
 
 const moveTo = (x: number) =>
 	act(() => {
-		fireEvent.pointerMove(window, { clientX: x, pointerId: 1 });
+		fireEvent.pointerMove(window, { clientX: x, pointerId: 1, buttons: 1 });
 	});
 
 const release = (x: number) =>
@@ -220,6 +220,58 @@ describe("useDragToPan", () => {
 		release(200);
 		fireEvent.click(byTestId("card"));
 		expect(clicked).toEqual(["click"]);
+	});
+
+	it("ends a pan whose mouse-up never reached the page", () => {
+		const { list } = columnsList();
+		const props = panOn(list);
+
+		press(props(), list, { x: 300 });
+		moveTo(200);
+		expect(list.scrollLeft).toBe(100);
+		// Back over the page with the button already up.
+		act(() => {
+			fireEvent.pointerMove(window, { clientX: 100, pointerId: 1, buttons: 0 });
+		});
+		moveTo(50);
+
+		expect(list.scrollLeft).toBe(100);
+		expect(props()["data-pan"]).toBe("ready");
+	});
+
+	it("ends a pan when a context menu or another window takes the mouse", () => {
+		const { list } = columnsList();
+		const props = panOn(list);
+
+		press(props(), list, { x: 300 });
+		moveTo(250);
+		act(() => {
+			fireEvent.contextMenu(window);
+		});
+		moveTo(200);
+		press(props(), list, { x: 300 });
+		moveTo(280);
+		act(() => {
+			fireEvent.blur(window);
+		});
+		moveTo(200);
+
+		// 50 from the first pan, then 20 more from the second.
+		expect(list.scrollLeft).toBe(70);
+	});
+
+	it("leaves text selection alone on a press that doesn't pan", () => {
+		const { list } = columnsList();
+		const props = panOn(list);
+
+		press(props(), list, { x: 300 });
+		const selecting = fireEvent(
+			list,
+			new Event("selectstart", { bubbles: true, cancelable: true }),
+		);
+		release(300);
+
+		expect(selecting).toBe(true);
 	});
 
 	it("doesn't select text while panning", () => {

@@ -7,7 +7,7 @@ import {
 } from "react";
 
 /**
- * What a press on keeps doing what it does today instead of panning: Cards
+ * What a press keeps doing what it does today on, instead of panning: Cards
  * and Column handles (buttons), the inline Column name (a button, then a
  * text field), links and other controls.
  */
@@ -96,9 +96,12 @@ export function useDragToPan(
 
 	useEffect(() => () => endPan.current?.(), []);
 
+	/** Notes whether the list overflows now, and returns it. */
 	function checkOverflow() {
 		const list = ref.current;
-		if (list) setOverflowing(overflows(list));
+		const overflowingNow = list !== null && overflows(list);
+		setOverflowing(overflowingNow);
+		return overflowingNow;
 	}
 
 	function onPointerDown(press: Press) {
@@ -106,9 +109,7 @@ export function useDragToPan(
 		if (!enabled || !list) return;
 		if (press.pointerType !== "mouse" || press.button !== 0) return;
 		if (!startsPan(press.target, list)) return;
-		const canPan = overflows(list);
-		setOverflowing(canPan);
-		if (!canPan) return;
+		if (!checkOverflow()) return;
 
 		endPan.current?.();
 		const startX = press.clientX;
@@ -117,11 +118,18 @@ export function useDragToPan(
 
 		const onMove = (event: globalThis.PointerEvent) => {
 			if (event.pointerId !== press.pointerId) return;
+			// The button came up where no up event reached the page (outside
+			// the window before the pan began, or after a context menu).
+			if ((event.buttons & 1) === 0) {
+				stop();
+				return;
+			}
 			if (!moved) {
 				if (Math.abs(event.clientX - startX) < PAN_THRESHOLD) return;
 				moved = true;
 				setPanning(true);
 				window.getSelection()?.removeAllRanges();
+				document.addEventListener("selectstart", noSelecting);
 				// The list keeps the pointer, and with it the grabbing cursor,
 				// wherever it goes, over Cards or outside the window.
 				try {
@@ -147,6 +155,8 @@ export function useDragToPan(
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
 			document.removeEventListener("selectstart", noSelecting);
+			window.removeEventListener("contextmenu", stop);
+			window.removeEventListener("blur", stop);
 			endPan.current = undefined;
 			setPanning(false);
 		}
@@ -154,17 +164,19 @@ export function useDragToPan(
 		window.addEventListener("pointermove", onMove);
 		window.addEventListener("pointerup", onUp);
 		window.addEventListener("pointercancel", onUp);
-		document.addEventListener("selectstart", noSelecting);
+		// A context menu or another window takes the mouse-up for itself.
+		window.addEventListener("contextmenu", stop);
+		window.addEventListener("blur", stop);
 		endPan.current = stop;
 	}
 
-	const state =
+	const panState =
 		!enabled || !overflowing ? undefined : panning ? "panning" : "ready";
 
 	return {
 		onPointerDown,
-		onPointerEnter: checkOverflow,
-		"data-pan": state,
+		onPointerEnter: () => void checkOverflow(),
+		"data-pan": panState,
 	} as const;
 }
 

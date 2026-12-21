@@ -338,7 +338,7 @@ export function ColumnList({
 					className={cn(
 						COLUMNS_CLASSES,
 						"data-[pan=ready]:cursor-grab data-[pan=panning]:cursor-grabbing data-[pan=panning]:select-none",
-						"[:where(&[data-pan])_:where(button,a,input,textarea,select,label)]:cursor-auto",
+						"[:where(&[data-pan])_:where(button,input,textarea,select)]:cursor-auto",
 					)}
 				>
 					{columns.map((column) => (
