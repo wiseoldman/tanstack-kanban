@@ -5,6 +5,8 @@
  * Marks the root of a page that fills the screen instead of scrolling it:
  * the board view and the preview. The app shell (AppShell) sees it and takes
  * the screen's height, so the page's Columns can take the rest of it.
+ * AppShell's `has-data-fills-screen:` classes name this attribute: rename
+ * both together.
  */
 export const FILLS_SCREEN = { "data-fills-screen": "" } as const;
 

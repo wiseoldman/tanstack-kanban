@@ -54,6 +54,9 @@ import { useDragToPan } from "./use-drag-to-pan";
 
 type ColumnView = Pick<Column, "id" | "name">;
 
+/** Where a Card is: all the counts and the added-Card scrolling need. */
+type CardPlace = Pick<CardView, "id" | "columnId">;
+
 /** What a Column's drag carries, so the board can tell it from a Card. */
 const COLUMN_DATA = { type: "column" } as const;
 
@@ -109,7 +112,7 @@ export function ColumnList({
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardView>;
 	/** All of the Board's Cards, unfiltered, which the counts count. */
-	allCards: ReadonlyArray<Pick<CardView, "id" | "columnId">>;
+	allCards: ReadonlyArray<CardPlace>;
 	/** The Board's Labels, for the Cards' chips. */
 	labels?: ReadonlyArray<LabelView>;
 	onMove: (columnId: string, toIndex: number) => void;
@@ -415,8 +418,8 @@ export function ColumnList({
  */
 function useRevealAddedCards(
 	columns: ReadonlyArray<Pick<ColumnView, "id">>,
-	allCards: ReadonlyArray<Pick<CardView, "id" | "columnId">>,
-	shown: ReadonlyArray<Pick<CardView, "id" | "columnId">>,
+	allCards: ReadonlyArray<CardPlace>,
+	shown: ReadonlyArray<CardPlace>,
 ) {
 	const scrollers = useRef(new Map<string, HTMLElement>());
 	/** The Card and Column ids as last rendered; none before the first. */

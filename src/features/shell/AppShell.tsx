@@ -37,7 +37,8 @@ export function AppShell({
 				    widest content, so a wide Board scrolls the whole document
 				    sideways instead of its own Columns list. The border makes
 				    the inset variant's rounded panel a frame. A page marked
-				    FILLS_SCREEN (the board view) gets exactly the screen's
+				    FILLS_SCREEN (board/column-classes.ts: the board view and the
+				    Template preview) gets exactly the screen's
 				    height, less the frame's 0.5rem margins on desktop, so the
 				    document never scrolls and its Columns scroll instead;
 				    every other page grows and scrolls the document. */}

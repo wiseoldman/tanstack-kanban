@@ -105,6 +105,45 @@ async function boxOf(locator: Locator) {
 	return box;
 }
 
+/** A mouse that drags up and down at `x`. */
+function mousePointer(page: Page, x: number) {
+	return {
+		down: async (y: number) => {
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+		},
+		move: (y: number) => page.mouse.move(x, y),
+		up: async (_y: number) => {
+			await page.mouse.up();
+		},
+	};
+}
+
+/**
+ * A finger that presses, holds past the board's press-and-hold delay, then
+ * drags up and down at `x`. Playwright can only tap, so the touches go
+ * through Chrome's DevTools protocol, as a phone's touchscreen would.
+ */
+async function touchPointer(page: Page, x: number) {
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+		cdp.send("Input.dispatchTouchEvent", {
+			type,
+			touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+		});
+	return {
+		down: async (y: number) => {
+			await touch("touchStart", y);
+			await page.waitForTimeout(500);
+		},
+		move: (y: number) => touch("touchMove", y),
+		up: async (y: number) => {
+			await touch("touchEnd", y);
+			await cdp.detach();
+		},
+	};
+}
+
 test("a long Column scrolls its Cards by itself, under a fixed header", async ({
 	page,
 	isMobile,
@@ -189,6 +228,20 @@ test("the keyboard moves a Card to the bottom of a long Column, scrolling it", a
 	await expect(cardsIn(page, "To do").last()).toContainText(longTitle(1));
 	await expect(cardsIn(page, "To do").last()).toBeInViewport();
 	expect(await pageScrolls(page)).toBe(false);
+
+	// And back up to the top, scrolling the other way.
+	await pickUpWithKeyboard(page, /^(Picked up card|Card) Card 1:/);
+	for (let at = 8; at >= 1; at--) {
+		await arrow(page, "ArrowUp");
+		await expect(
+			page.getByText(new RegExp(`over position ${at} of 9`)),
+		).toBeAttached();
+	}
+	await nextFrame(page);
+	await page.keyboard.press("Space");
+	await expect(cardsIn(page, "To do").first()).toContainText(longTitle(1));
+	await expect(cardsIn(page, "To do").first()).toBeInViewport();
+	await expect.poll(() => scrollTopOf(scroller)).toBeLessThan(8);
 });
 
 test("a Card dragged to the bottom edge of a long Column scrolls it and drops last", async ({
@@ -227,45 +280,6 @@ test("a Card dragged to the bottom edge of a long Column scrolls it and drops la
 	await expect(cardsIn(page, "To do").last()).toBeInViewport();
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
-
-/** A mouse that drags up and down at `x`. */
-function mousePointer(page: Page, x: number) {
-	return {
-		down: async (y: number) => {
-			await page.mouse.move(x, y);
-			await page.mouse.down();
-		},
-		move: (y: number) => page.mouse.move(x, y),
-		up: async (_y: number) => {
-			await page.mouse.up();
-		},
-	};
-}
-
-/**
- * A finger that presses, holds past the board's press-and-hold delay, then
- * drags up and down at `x`. Playwright can only tap, so the touches go
- * through Chrome's DevTools protocol, as a phone's touchscreen would.
- */
-async function touchPointer(page: Page, x: number) {
-	const cdp = await page.context().newCDPSession(page);
-	const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
-		cdp.send("Input.dispatchTouchEvent", {
-			type,
-			touchPoints: type === "touchEnd" ? [] : [{ x, y }],
-		});
-	return {
-		down: async (y: number) => {
-			await touch("touchStart", y);
-			await page.waitForTimeout(500);
-		},
-		move: (y: number) => touch("touchMove", y),
-		up: async (y: number) => {
-			await touch("touchEnd", y);
-			await cdp.detach();
-		},
-	};
-}
 
 test("an own Template scrolls a long Column the same way", async ({ page }) => {
 	await signIn(page, { path: "/templates" });

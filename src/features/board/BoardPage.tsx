@@ -145,8 +145,9 @@ type MenuDialog =
  * instead of being cut short, and the buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
  * Cards to add and drag. The page fills the screen and doesn't scroll: the
- * header stays put, and a Column too long for the rest scrolls its Cards. Clicking a Card asks `onOpenCard` to open it; the
- * open Card (`openCardId`) shows in the Card dialog, and an id that isn't
+ * header stays put, and a Column too long for the rest scrolls its Cards.
+ * Clicking a Card asks `onOpenCard` to open it; the open Card
+ * (`openCardId`) shows in the Card dialog, and an id that isn't
  * one of the Board's Cards is ignored. On a Board, `labelFilter` holds the
  * chosen Labels' ids: only Cards carrying any of them show, and ids that
  * aren't the Board's Labels are ignored. A Template ignores it.
