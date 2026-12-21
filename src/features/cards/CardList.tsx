@@ -26,14 +26,36 @@ function CardTitle({ card }: { card: CardView }) {
 }
 
 /**
- * A Card's identifier on its face: quiet, under the title and Labels, so the
- * title still leads (and opens its accessible name). Nothing without one.
+ * A Card's identifier on its face: quiet, on its own line above the title.
+ * Drawn there by `order-first` only: it comes last in the markup, so the
+ * title still opens the Card's accessible name. Nothing without one.
  */
 function CardIdentifier({ card }: { card: CardView }) {
 	if (!card.identifier) return null;
 	return (
-		<span className="mt-1 block font-mono text-muted-foreground text-xs tabular-nums">
+		<span className="order-first mb-1 block font-mono text-muted-foreground text-xs tabular-nums">
 			{card.identifier}
+		</span>
+	);
+}
+
+/** What a Card shows, in its Column and under the pointer alike. */
+function CardContent({
+	card,
+	labels,
+}: {
+	card: CardView;
+	labels: ReadonlyArray<LabelView>;
+}) {
+	return (
+		<span className="flex flex-col">
+			<CardTitle card={card} />
+			<LabelChips
+				labels={labels}
+				ids={card.labelIds ?? []}
+				className="mt-1.5"
+			/>
+			<CardIdentifier card={card} />
 		</span>
 	);
 }
@@ -134,13 +156,7 @@ function CardItem({
 				{...attributes}
 				{...listeners}
 			>
-				<CardTitle card={card} />
-				<LabelChips
-					labels={labels}
-					ids={card.labelIds ?? []}
-					className="mt-1.5"
-				/>
-				<CardIdentifier card={card} />
+				<CardContent card={card} labels={labels} />
 			</button>
 		</li>
 	);
@@ -166,13 +182,7 @@ export function CardPreview({
 			ref={ref}
 			className="card-lifted w-full cursor-grabbing rounded-md border bg-card px-3 py-2 text-left text-sm"
 		>
-			<CardTitle card={card} />
-			<LabelChips
-				labels={labels}
-				ids={card.labelIds ?? []}
-				className="mt-1.5"
-			/>
-			<CardIdentifier card={card} />
+			<CardContent card={card} labels={labels} />
 		</div>
 	);
 }
@@ -244,13 +254,7 @@ export function CardFace({
 }) {
 	return (
 		<div className="break-words rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs">
-			<CardTitle card={card} />
-			<LabelChips
-				labels={labels}
-				ids={card.labelIds ?? []}
-				className="mt-1.5"
-			/>
-			<CardIdentifier card={card} />
+			<CardContent card={card} labels={labels} />
 		</div>
 	);
 }
