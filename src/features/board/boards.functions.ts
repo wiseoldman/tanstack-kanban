@@ -7,6 +7,7 @@ import { type Holder, holderInput } from "./holder";
 import {
 	addColumn,
 	archiveBoard,
+	changeBoardKey,
 	createBoard,
 	deleteBoard,
 	deleteColumn,
@@ -80,6 +81,28 @@ export const renameBoardFn = createServerFn({ method: "POST" })
 			await renameBoard(await getDb(), context.user.id, data.boardId, {
 				name: data.name,
 			}),
+		),
+	);
+
+/**
+ * Gives the Board a new key, which every Card identifier on it takes. A key
+ * that isn't 2 to 5 of A-Z and 0-9, or that another of the User's Boards
+ * has, saves nothing and comes back as `{ error }` for the dialog to show.
+ */
+export const changeBoardKeyFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { boardId: string; key: string }) => ({
+		boardId: String(input.boardId),
+		key: String(input.key),
+	}))
+	.handler(async ({ context, data }) =>
+		found(
+			await changeBoardKey(
+				await getDb(),
+				context.user.id,
+				data.boardId,
+				data.key,
+			),
 		),
 	);
 

@@ -46,6 +46,23 @@ function baseKey(name: string): string {
 	return key.slice(0, BOARD_KEY_MAX_LENGTH);
 }
 
+/**
+ * A key as typed, the way it is stored: trimmed and uppercased. `i` becomes
+ * `I`; `é` becomes `É`, which `isBoardKey` then refuses.
+ */
+export function normalizeBoardKey(raw: string): string {
+	return raw.trim().toUpperCase();
+}
+
+/** True for a key made of BOARD_KEY_MIN_LENGTH to BOARD_KEY_MAX_LENGTH of A-Z and 0-9. */
+export function isBoardKey(key: string): boolean {
+	return (
+		key.length >= BOARD_KEY_MIN_LENGTH &&
+		key.length <= BOARD_KEY_MAX_LENGTH &&
+		/^[A-Z0-9]+$/.test(key)
+	);
+}
+
 /** A Card's identifier, like `MAL-12`, or null while its Board has no key or it has no number. */
 export function cardIdentifier(
 	key: string | null,

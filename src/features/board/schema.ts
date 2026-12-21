@@ -48,10 +48,9 @@ export const board = pgTable(
 		/**
 		 * The Board key (GLOSSARY.md), like `MAL`, from `boardKey` in
 		 * board-key.ts when the Board is made; renaming keeps it. Unique among
-		 * the owner's Boards. Null only on a Board made by code from before
-		 * keys (expand step of #224).
+		 * the owner's Boards.
 		 */
-		key: text("key"),
+		key: text("key").notNull(),
 		/**
 		 * The number the Board's last Card got: the next Card added takes one
 		 * more, so numbers are never reused, even after a Card is deleted.

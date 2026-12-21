@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
-import { addCard } from "#/features/cards/queries";
+import { addCard, listCards } from "#/features/cards/queries";
 import { createTemplate } from "#/features/templates/queries";
 import type { Holder } from "./holder";
 import {
 	addColumn,
 	archiveBoard,
+	changeBoardKey,
 	createBoard,
 	deleteBoard,
 	deleteColumn,
@@ -69,7 +70,9 @@ describe("Board queries", () => {
 		const names = Array.from({ length: 20 }, (_, i) => `Board ${i + 1}`);
 		await db
 			.insert(board)
-			.values(names.map((name) => ({ name, ownerId: ada })));
+			.values(
+				names.map((name, i) => ({ name, ownerId: ada, key: `B${i + 1}` })),
+			);
 
 		const boards = await listBoards(db, ada);
 
@@ -432,6 +435,110 @@ describe("Board keys", () => {
 		const renamed = await renameBoard(db, ada, created.id, { name: "Home" });
 
 		expect(renamed?.key).toBe("GAR");
+	});
+});
+
+describe("Changing a Board's key", () => {
+	let db: Db;
+	let ada: string;
+	let bob: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		bob = await addUser(db, "bob");
+	});
+
+	it("changes the key, and with it every Card identifier on the Board", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		const column = await addColumn(
+			db,
+			ada,
+			{ boardId: garden.id },
+			{ name: "To do" },
+		);
+		await addCard(db, ada, column?.id ?? "", { title: "Dig" });
+		await addCard(db, ada, column?.id ?? "", { title: "Plant" });
+
+		const changed = await changeBoardKey(db, ada, garden.id, "YARD");
+
+		expect(changed).toMatchObject({ board: { id: garden.id, key: "YARD" } });
+		const cards = await listCards(db, ada, { boardId: garden.id });
+		expect(cards.map((c) => c.identifier)).toEqual(["YARD-1", "YARD-2"]);
+	});
+
+	it("uppercases and trims the key it is given", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		const changed = await changeBoardKey(db, ada, garden.id, " yd2 ");
+
+		expect(changed).toMatchObject({ board: { key: "YD2" } });
+	});
+
+	it.each([
+		["too short", "Y"],
+		["too long", "GARDEN"],
+		["not A-Z or a digit", "GA-R"],
+		["accented", "GÅR"],
+		["blank", "  "],
+	])("refuses a key that is %s, and keeps the old one", async (_, key) => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await changeBoardKey(db, ada, garden.id, key)).toEqual({
+			error: "invalid",
+		});
+		expect((await findBoard(db, ada, garden.id))?.key).toBe("GAR");
+	});
+
+	it("refuses a key another of the User's Boards has, archived ones included", async () => {
+		const mail = await createBoard(db, ada, { name: "Mail" });
+		await archiveBoard(db, ada, mail.id);
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await changeBoardKey(db, ada, garden.id, "mai")).toEqual({
+			error: "taken",
+		});
+		expect((await findBoard(db, ada, garden.id))?.key).toBe("GAR");
+	});
+
+	it("allows a key another User's Board has", async () => {
+		await createBoard(db, bob, { name: "Yard" });
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await changeBoardKey(db, ada, garden.id, "YAR")).toMatchObject({
+			board: { key: "YAR" },
+		});
+	});
+
+	it("saves the Board's own key again without a clash", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await changeBoardKey(db, ada, garden.id, "GAR")).toMatchObject({
+			board: { key: "GAR" },
+		});
+	});
+
+	it("changes an archived Board's key too", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+		await archiveBoard(db, ada, garden.id);
+
+		expect(await changeBoardKey(db, ada, garden.id, "YARD")).toMatchObject({
+			board: { key: "YARD" },
+		});
+	});
+
+	it("never changes another User's Board, which looks missing", async () => {
+		const garden = await createBoard(db, ada, { name: "Garden" });
+
+		expect(await changeBoardKey(db, bob, garden.id, "YARD")).toBeUndefined();
+		expect(await changeBoardKey(db, bob, "not-a-uuid", "YARD")).toBeUndefined();
+		expect((await findBoard(db, ada, garden.id))?.key).toBe("GAR");
+	});
+
+	it("leaves Templates alone: a Template's id is no Board", async () => {
+		const template = await createTemplate(db, ada, { name: "Sprint" });
+
+		expect(await changeBoardKey(db, ada, template.id, "SPR")).toBeUndefined();
 	});
 });
 
