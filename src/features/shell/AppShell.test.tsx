@@ -58,6 +58,7 @@ async function renderShellAt(
 	const router = createRouter({
 		routeTree: rootRoute.addChildren([
 			page("/", "Boards page"),
+			page("/boards/$boardId", "Board page"),
 			page("/templates", "Templates page"),
 			page("/settings", "Settings page"),
 		]),
@@ -95,6 +96,20 @@ describe("AppShell", () => {
 			"data-active",
 			"false",
 		);
+	});
+
+	it("marks Boards current on a Board page, and only Boards (#238)", async () => {
+		stubViewport(1280);
+		await renderShellAt("/boards/b1");
+
+		const boards = within(nav()).getByRole("link", { name: "Boards" });
+		expect(boards).toHaveAttribute("aria-current", "page");
+		expect(boards).toHaveAttribute("data-active", "true");
+		for (const name of ["Templates", "Settings"]) {
+			const link = within(nav()).getByRole("link", { name });
+			expect(link).not.toHaveAttribute("aria-current");
+			expect(link).toHaveAttribute("data-active", "false");
+		}
 	});
 
 	it("moves the current mark when navigating", async () => {
