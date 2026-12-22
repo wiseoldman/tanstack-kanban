@@ -78,8 +78,8 @@ export function DueDatePicker({
 				{dueOn && (
 					<Button
 						type="button"
-						variant="ghost"
-						className="shrink-0 border-t-border"
+						variant="outline"
+						className="shrink-0"
 						onClick={() => pick(null)}
 					>
 						Clear due date
