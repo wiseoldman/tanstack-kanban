@@ -50,16 +50,15 @@ function actions(overrides: Partial<BoardActions> = {}): BoardActions {
 		addColumn: vi.fn(async () => {}),
 		renameColumn: vi.fn(async () => {}),
 		deleteColumn: vi.fn(async () => {}),
-		moveColumn: vi.fn(async () => {}),
+		moveColumn: vi.fn(),
 		addCard: vi.fn(async () => {}),
 		updateCard: vi.fn(async () => {}),
-		moveCard: vi.fn(async () => {}),
+		moveCard: vi.fn(),
 		deleteCard: vi.fn(async () => {}),
 		createLabel: vi.fn(async () => "new-label"),
 		updateLabel: vi.fn(async () => {}),
 		deleteLabel: vi.fn(async () => {}),
-		addCardLabel: vi.fn(async () => {}),
-		removeCardLabel: vi.fn(async () => {}),
+		tickLabel: vi.fn(async () => {}),
 		...overrides,
 	};
 }
@@ -656,19 +655,14 @@ describe("BoardPage Cards", () => {
 		});
 	});
 
-	it("moves the open Card to the bottom of the Column picked in Move to, at once", async () => {
-		const given = actions({
-			moveCard: vi.fn(() => new Promise<void>(() => {})),
-		});
+	it("moves the open Card to the bottom of the Column picked in Move to", async () => {
+		const given = actions();
 		const { user } = renderPage(given, columns, { openCardId: "dig" });
 
 		await user.click(screen.getByRole("button", { name: "Move to" }));
 		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
 
 		expect(given.moveCard).toHaveBeenCalledWith("dig", "done", 1);
-		expect(cardTitles("Done")).toEqual(["Buy seeds", "Dig beds"]);
-		expect(cardTitles("To do")).toEqual(["Sow peas"]);
-		expect(screen.getByRole("dialog")).toHaveTextContent("In Done");
 	});
 
 	it("deletes the open Card after confirming, and closes the dialog", async () => {
@@ -1035,19 +1029,6 @@ describe("BoardPage's Card counts", () => {
 		expect(countIn("To do")).toBe("2 cards");
 		expect(countIn("Done")).toBe("1 card");
 		expect(tabCount("Done")).toHaveAccessibleDescription("1 card");
-	});
-
-	it("updates the counts at once when a Card moves to another Column", async () => {
-		const given = actions({
-			moveCard: vi.fn(() => new Promise<void>(() => {})),
-		});
-		const { user } = renderPage(given, columns, { openCardId: "dig" });
-
-		await user.click(screen.getByRole("button", { name: "Move to" }));
-		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
-
-		expect(countIn("To do")).toBe("1 card");
-		expect(countIn("Done")).toBe("2 cards");
 	});
 });
 

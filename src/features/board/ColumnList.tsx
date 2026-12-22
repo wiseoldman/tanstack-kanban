@@ -34,8 +34,8 @@ import {
 	CardPreview,
 	type CardView,
 } from "#/features/cards/CardList";
+import { withCardMoved } from "#/features/cards/card-order";
 import { settleDrop } from "#/features/cards/drop-animation";
-import { withCardMoved } from "#/features/cards/use-card-order";
 import type { LabelView } from "#/features/labels/LabelChip";
 import { useIsMobile } from "#/lib/hooks/use-mobile";
 
@@ -47,6 +47,7 @@ import {
 	COLUMN_CLASSES,
 	COLUMNS_CLASSES,
 } from "./column-classes";
+import { indexAmongLatest } from "./column-order";
 import { InlineName } from "./InlineName";
 import type { Column } from "./schema";
 import { useColumnInView } from "./use-column-in-view";
@@ -97,9 +98,9 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * filter leaves.
  */
 export function ColumnList({
-	columns,
-	cards,
-	allCards,
+	columns: latestColumns,
+	cards: latestCards,
+	allCards: latestAllCards,
 	labels = [],
 	onMove,
 	onMoveCard,
@@ -144,6 +145,20 @@ export function ColumnList({
 			},
 		}),
 	);
+	/**
+	 * The board as it was when a drag started, which shows until the drop: a
+	 * refresh that lands meanwhile doesn't move anything under the pointer.
+	 */
+	const [held, setHeld] = useState<{
+		columns: ReadonlyArray<ColumnView>;
+		cards: ReadonlyArray<CardView>;
+		allCards: ReadonlyArray<CardPlace>;
+	} | null>(null);
+	const { columns, cards, allCards } = held ?? {
+		columns: latestColumns,
+		cards: latestCards,
+		allCards: latestAllCards,
+	};
 	/**
 	 * The Cards as they are while one is dragged: a Card dragged over
 	 * another Column moves into it here, so that Column makes room for it.
@@ -248,6 +263,7 @@ export function ColumnList({
 
 	function onDragStart({ active, activatorEvent }: DragStartEvent) {
 		setLastDragWasCard(isCard(active));
+		setHeld({ columns, cards, allCards });
 		setReduceMotion(
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 		);
@@ -287,6 +303,7 @@ export function ColumnList({
 	}
 
 	function onDragEnd({ active, over }: DragEndEvent) {
+		setHeld(null);
 		setActiveColumn(null);
 		if (isCard(active)) {
 			const placed = dragged ?? cards;
@@ -298,15 +315,27 @@ export function ColumnList({
 			const from = inColumn.findIndex((card) => card.id === active.id);
 			const overIndex = inColumn.findIndex((card) => card.id === over.id);
 			if (columnId === undefined || from < 0) return;
-			onMoveCard(String(active.id), columnId, overIndex < 0 ? from : overIndex);
+			const toIndex = indexAmongLatest(
+				inColumn,
+				latestCards.filter((card) => card.columnId === columnId),
+				String(active.id),
+				overIndex < 0 ? from : overIndex,
+			);
+			onMoveCard(String(active.id), columnId, toIndex);
 			return;
 		}
 		if (!over || active.id === over.id) return;
 		const toIndex = columns.findIndex((column) => column.id === over.id);
-		if (toIndex >= 0) onMove(String(active.id), toIndex);
+		if (toIndex < 0) return;
+		const columnId = String(active.id);
+		onMove(
+			columnId,
+			indexAmongLatest(columns, latestColumns, columnId, toIndex),
+		);
 	}
 
 	function onDragCancel() {
+		setHeld(null);
 		setActiveColumn(null);
 		setDragged(null);
 		setActiveCard(null);

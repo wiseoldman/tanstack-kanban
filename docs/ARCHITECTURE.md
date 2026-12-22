@@ -33,7 +33,7 @@ A feature folder owns its components, server functions, database queries and tes
 
 ## Data flow
 
-React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Settings and the Boards and Templates lists (`/` and `/templates`) work this way today; the Board and Template pages still load through the router alone (below) and follow later.
+React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Loaders only start the fetching, so pages are server-rendered.
 
 ```mermaid
 sequenceDiagram
@@ -57,29 +57,31 @@ sequenceDiagram
 
 `boardsQuery` (`src/features/board/board-queries.ts`) caches Active and Archived apart, and `templatesQuery` (`src/features/templates/template-queries.ts`) the User's own Templates, for `/templates` and the New board dialog. New on either page is a mutation that refreshes its list.
 
-Changes made on other pages show in these lists too: a Board's name and Card count, a Template's name and counts. So every change on the Board and Template pages calls `refreshBoardLists` or `refreshTemplateList`, which marks the list out of date. The next visit then waits for the new list instead of opening on the old one: the loaders use `loadBoards` and `loadTemplates`, which fetch a list that is missing or marked, with `staleReloadMode: "blocking"`, because the router otherwise shows a page it has loaded before while its loader runs. A list that is only older than 30 seconds opens at once and refreshes in the background.
+Changes made on other pages show in these lists too: a Board's name and Card count, a Template's name and counts. So every change on the Board and Template pages that can show there calls `refreshBoardLists` or `refreshTemplateList`, which marks the list out of date. The next visit then waits for the new list instead of opening on the old one: the loaders use `loadBoards` and `loadTemplates`, which fetch a list that is missing or marked, with `staleReloadMode: "blocking"` (as the Board and Template pages do), because the router otherwise shows a page it has loaded before while its loader runs. A list that is only older than 30 seconds opens at once and refreshes in the background.
 
 ### The Board and Template pages
 
+A Board, or an own Template, is one cache entry with its Columns, Cards and Labels: `boardQuery` and `templateQuery`, keyed by its own id (`viewKey`). `/boards/<id>` loads it through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists. An open Board that is deleted elsewhere turns into the same page at the next refresh.
+
+Most changes are plain mutations (`BoardView`): save, refresh the entry and the list, then show. Card moves, Column moves and Label ticks are instant (`src/features/board/instant-changes.ts`):
+
 ```mermaid
 sequenceDiagram
-    participant Browser
-    participant Route as Route (src/routes)
-    participant Feature as Feature component
+    participant Page as Board page (useView)
+    participant Pending as Unsaved changes (mutations)
+    participant Cache as Query client
     participant ServerFn as Server function
     participant DB as Postgres (Drizzle)
-    Browser->>Route: navigate
-    Route->>ServerFn: loader calls server function
-    ServerFn->>DB: query
-    DB-->>ServerFn: rows
-    ServerFn-->>Route: typed data
-    Route->>Feature: render with data
-    Feature->>ServerFn: mutation (e.g. move Card)
+    Page->>Pending: move a Card
+    Pending-->>Page: show the cache with the unsaved changes on top
+    Pending->>ServerFn: save, one at a time in order
     ServerFn->>DB: write
-    Feature->>Route: invalidate, loader re-runs
+    ServerFn-->>Pending: saved
+    Pending->>Cache: write the change, then refresh
+    Cache-->>Page: show
 ```
 
-`/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists. A change there saves, marks the list out of date (above), then runs `router.invalidate()`, so the loader runs again.
+The cache holds only what the server has saved, so a refresh can land at any time: the page makes the unsaved changes again on top of it. A failed move is dropped with the later moves of its kind, which were made on top of it; a failed tick is dropped alone. While something is being dragged, `ColumnList` shows the board as it was at pick-up.
 
 Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` start with `pnpm db:seed`, which migrates and then adds the known fake data from `scripts/seed.ts` if it is missing: the seed User (`seed@example.test`) and the Boards they own. Hosted environments never migrate on boot: each deploy workflow runs `pnpm db:migrate` against its own Neon branch just before deploying, and a failed migration means no deploy. Test is seeded when it is reset (a manual run of `deploy-test.yml`), and previews inherit its data. Each preview deploy also runs `pnpm db:seed --preview-tester` after migrating, which makes the preview tester (the User that "Sign in as preview tester" signs in as, from `PREVIEW_TESTER_EMAIL` on the GitHub `preview` environment) if they aren't there yet and gives them the demo Boards. A tester who is already there gets nothing, so a redeploy never undoes their edits. Without the variable it logs that it skipped seeding and the deploy carries on. Production is never seeded: a hosted seed without one of those two opt-ins is refused. On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
 

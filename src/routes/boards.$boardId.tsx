@@ -1,65 +1,67 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 
 import { BoardNotFound } from "#/features/board/BoardPage";
 import { BoardView, validateBoardSearch } from "#/features/board/BoardView";
-import { refreshBoardLists } from "#/features/board/board-queries";
+import { boardQuery, loadQuery } from "#/features/board/board-queries";
 import {
 	archiveBoardFn,
 	changeBoardKeyFn,
 	deleteBoardFn,
-	getBoard,
 	renameBoardFn,
 	unarchiveBoardFn,
 } from "#/features/board/boards.functions";
+import { useView } from "#/features/board/instant-changes";
+import { usePageTitle } from "#/features/board/use-page-title";
 import { refreshTemplateList } from "#/features/templates/template-queries";
 import { makeTemplateFn } from "#/features/templates/templates.functions";
 
+/** The page's title, by the Board's name; without one, it wasn't found. */
+const titleOf = (name: string | undefined) =>
+	`${name ?? "Board not found"} · TanStack Kanban`;
+
 export const Route = createFileRoute("/boards/$boardId")({
 	validateSearch: validateBoardSearch,
-	loader: async ({ params }) => {
-		const view = await getBoard({ data: { boardId: params.boardId } });
-		// Another User's Board comes back null too, so it is a 404 just like a
-		// missing one, never a 403 that would give away that it exists.
-		if (!view) throw notFound();
-		return view;
+	loader: {
+		handler: async ({ context: { queryClient }, params: { boardId } }) => {
+			const view = await loadQuery(queryClient, boardQuery(boardId));
+			// Another User's Board comes back null too, so it is a 404 just like a
+			// missing one, never a 403 that would give away that it exists.
+			if (!view) throw notFound();
+			return { name: view.board.name };
+		},
+		// As on `/`: never show the Board from before a change.
+		staleReloadMode: "blocking",
 	},
-	head: ({ loaderData }) => ({
-		meta: [
-			{
-				title: loaderData
-					? `${loaderData.board.name} · TanStack Kanban`
-					: "Board not found · TanStack Kanban",
-			},
-		],
-	}),
+	head: ({ loaderData }) => ({ meta: [{ title: titleOf(loaderData?.name) }] }),
 	component: BoardRoute,
 	notFoundComponent: BoardNotFound,
 });
 
 function BoardRoute() {
-	const { board, columns, cards, labels } = Route.useLoaderData();
+	const { boardId } = Route.useParams();
+	const view = useView(boardQuery(boardId));
+	const search = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const router = useRouter();
 	const queryClient = useQueryClient();
-	const boardId = board.id;
+	usePageTitle(titleOf(view?.board.name));
 
 	/** Make template opens the new Template. */
-	async function makeTemplate(name: string) {
-		const template = await makeTemplateFn({ data: { boardId, name } });
-		await refreshTemplateList(queryClient);
-		await router.navigate({
-			to: "/templates/$templateId",
-			params: { templateId: template.id },
-		});
-	}
+	const makeTemplate = useMutation({
+		mutationFn: (name: string) => makeTemplateFn({ data: { boardId, name } }),
+		onSuccess: async (template) => {
+			await refreshTemplateList(queryClient);
+			await router.navigate({
+				to: "/templates/$templateId",
+				params: { templateId: template.id },
+			});
+		},
+	});
 
-	/** Archive board takes the User back to the Boards page. */
-	async function archive() {
-		await archiveBoardFn({ data: { boardId } });
-		await refreshBoardLists(queryClient);
-		await router.navigate({ to: "/" });
-	}
+	// Deleted since it was opened, in another tab or on another device.
+	if (!view) return <BoardNotFound />;
+	const { board, columns, cards, labels } = view;
 
 	return (
 		<BoardView
@@ -69,17 +71,23 @@ function BoardRoute() {
 			columns={columns}
 			cards={cards}
 			labels={labels}
-			search={Route.useSearch()}
+			search={search}
 			onSearch={(update, replace) =>
 				void navigate({ search: update, replace, resetScroll: false })
 			}
 			rename={(name) => renameBoardFn({ data: { boardId, name } })}
 			remove={() => deleteBoardFn({ data: { boardId } })}
-			afterDelete={() => router.navigate({ to: "/" })}
-			makeTemplate={makeTemplate}
+			leave={() => router.navigate({ to: "/" })}
+			makeTemplate={async (name) => {
+				await makeTemplate.mutateAsync(name);
+			}}
 			// An archived Board offers Unarchive instead of Archive, and stays
 			// open when unarchived.
-			archive={board.archivedAt ? undefined : archive}
+			archive={
+				board.archivedAt
+					? undefined
+					: () => archiveBoardFn({ data: { boardId } })
+			}
 			archived={board.archivedAt !== null}
 			unarchive={
 				board.archivedAt

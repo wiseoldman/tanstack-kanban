@@ -2,6 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
+import { returnToTab } from "./helpers/navigation";
+import { serverFnCalls } from "./helpers/server-calls";
 
 // The Settings page at both viewports (playwright.config.ts runs every spec
 // in a desktop and a phone project). e2e serves the app without Google or
@@ -72,22 +74,6 @@ test("a new display name shows in the User menu, and stays after a reload", asyn
 		"User menu for Ada Lovelace",
 	);
 });
-
-/** Every server function the page calls from now on, by URL. */
-function serverFnCalls(page: Page): string[] {
-	const calls: string[] = [];
-	page.on("request", (request) => {
-		if (request.url().includes("/_serverFn/")) calls.push(request.url());
-	});
-	return calls;
-}
-
-/** What the browser does when the User comes back to the tab. */
-async function returnToTab(page: Page) {
-	await page.evaluate(() =>
-		document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
-	);
-}
 
 test("the settings are in the server's HTML, and aren't fetched again on load", async ({
 	page,

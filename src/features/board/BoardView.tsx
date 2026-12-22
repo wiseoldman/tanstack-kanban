@@ -1,12 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
 	addCardFn,
 	deleteCardFn,
-	moveCardFn,
 	updateCardFn,
 } from "#/features/cards/cards.functions";
 import {
@@ -14,24 +12,22 @@ import {
 	serializeLabelFilter,
 } from "#/features/labels/filter";
 import {
-	addCardLabelFn,
 	createLabelFn,
 	deleteLabelFn,
-	removeCardLabelFn,
 	updateLabelFn,
 } from "#/features/labels/labels.functions";
 import { refreshTemplateList } from "#/features/templates/template-queries";
 
 import { type BoardActions, type BoardKind, BoardPage } from "./BoardPage";
-import { refreshBoardLists } from "./board-queries";
+import { expireView, refreshBoardLists, refreshView } from "./board-queries";
 import {
 	addColumnFn,
 	deleteColumnFn,
-	moveColumnFn,
 	renameColumnFn,
 } from "./boards.functions";
 import type { KeyOutcome } from "./EditKeyDialog";
 import type { Holder } from "./holder";
+import { useInstantChanges } from "./instant-changes";
 import type { BoardKeyChange } from "./queries";
 
 /**
@@ -61,19 +57,20 @@ export function validateBoardSearch(
 type PageProps = ComponentProps<typeof BoardPage>;
 
 /**
- * The board view of a Board or an own Template, wired to the server: every
- * change saves, then reloads the route's data and marks the Boards or
- * Templates list out of date. `rename` and `remove` save
- * the Board's or Template's own name and deletion; after a delete,
- * `afterDelete` leaves the page. The open Card and the Label filter live in
- * the URL: `onSearch` writes them there. `makeTemplate`, on a Board, puts
- * Make template in the header's actions menu; `makeBoard`, on a
- * Template, puts Use template there. `archive`, on an active Board, puts
- * Archive board there; the caller leaves the page once it resolves. An
- * `archived` Board shows the Archived badge, and `unarchive` puts Unarchive
- * board in the menu; the page reloads once it resolves. `changeKey`, on a
- * Board, puts Edit key there, starting from `boardKey`; once a new key is
- * saved the page reloads, so every Card shows it.
+ * The board view of a Board or an own Template, wired to the server.
+ * `columns`, `cards` and `labels` come from `useView`, so moves and Label
+ * ticks show in them at once; every other change shows once it is saved and
+ * the cache refreshed. Each change also refreshes the Boards or Templates
+ * list if it can show there.
+ *
+ * `rename` and `remove` save the Board's or Template's own name and deletion;
+ * `leave` goes to the list it was on, after a delete or an archive. The open
+ * Card and the Label filter live in the URL: `onSearch` writes them there.
+ * `makeTemplate`, on a Board, puts Make template in the header's actions
+ * menu; `makeBoard`, on a Template, puts Use template there. `archive`, on an
+ * active Board, puts Archive board there. An `archived` Board shows the
+ * Archived badge, and `unarchive` puts Unarchive board in the menu.
+ * `changeKey`, on a Board, puts Edit key there, starting from `boardKey`.
  */
 export function BoardView({
 	kind,
@@ -86,7 +83,7 @@ export function BoardView({
 	onSearch,
 	rename,
 	remove,
-	afterDelete,
+	leave,
 	makeTemplate,
 	makeBoard,
 	archive,
@@ -109,98 +106,85 @@ export function BoardView({
 	) => void;
 	rename: (name: string) => Promise<unknown>;
 	remove: () => Promise<unknown>;
-	afterDelete: () => Promise<void>;
+	leave: () => Promise<void>;
 	makeTemplate?: (name: string) => Promise<void>;
 	makeBoard?: (name: string) => Promise<void>;
-	archive?: () => Promise<void>;
+	archive?: () => Promise<unknown>;
 	archived?: boolean;
-	unarchive?: () => Promise<void>;
+	unarchive?: () => Promise<unknown>;
 	boardKey?: string | null;
 	/** Saves a new key: the Board, or why it wasn't saved. */
 	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
-	const router = useRouter();
 	const queryClient = useQueryClient();
+	const instant = useInstantChanges(holder);
 
-	/**
-	 * The list this Board or Template is on shows its name and counts. Every
-	 * change refreshes it, even one that doesn't show there: it only costs a
-	 * fetch on the next visit.
-	 */
+	/** The list this Board or Template is on shows its name and counts. */
 	const refreshList = () =>
 		kind === "board"
 			? refreshBoardLists(queryClient)
 			: refreshTemplateList(queryClient);
+	const refreshAll = () =>
+		Promise.all([refreshView(queryClient, holder), refreshList()]);
 
-	/**
-	 * Saves, then reloads the page's data before resolving. A failed save
-	 * rejects at once, so a moved Column rolls back without waiting, and
-	 * reloads in the background in case the server changed anyway.
-	 */
-	async function saved(save: Promise<unknown>) {
-		try {
-			await save;
-		} catch (error) {
-			void reload();
-			throw error;
-		}
-		await reload();
-	}
+	/** A change to what is on the page, shown once it is saved. */
+	const change = useMutation({
+		mutationFn: (save: () => Promise<unknown>) => save(),
+		onSuccess: refreshAll,
+		// Not waited for: the failure shows at once. In case the server changed
+		// anyway, or the Board is gone.
+		onError: () => void refreshAll(),
+	});
+	const saved = async (save: () => Promise<unknown>) => {
+		await change.mutateAsync(save);
+	};
 
-	/** The list first: on a Template, reloading the page reloads it too. */
-	async function reload() {
-		await refreshList();
-		await router.invalidate();
-	}
+	/** A change that takes the User back to the list. */
+	const departure = useMutation({
+		mutationFn: (save: () => Promise<unknown>) => save(),
+		onSuccess: async () => {
+			await Promise.all([expireView(queryClient, holder), refreshList()]);
+			await leave();
+		},
+	});
 
 	const actions: BoardActions = {
-		renameBoard: (next) => saved(rename(next)),
+		...instant,
+		renameBoard: (next) => saved(() => rename(next)),
 		deleteBoard: async () => {
-			await remove();
-			await refreshList();
-			await afterDelete();
+			await departure.mutateAsync(remove);
 		},
 		addColumn: (columnName) =>
-			saved(addColumnFn({ data: { ...holder, name: columnName } })),
+			saved(() => addColumnFn({ data: { ...holder, name: columnName } })),
 		renameColumn: (columnId, columnName) =>
-			saved(renameColumnFn({ data: { columnId, name: columnName } })),
-		deleteColumn: (columnId) => saved(deleteColumnFn({ data: { columnId } })),
-		moveColumn: (columnId, toIndex) =>
-			saved(moveColumnFn({ data: { columnId, toIndex } })),
-		addCard: (card) => saved(addCardFn({ data: card })),
+			saved(() => renameColumnFn({ data: { columnId, name: columnName } })),
+		deleteColumn: (columnId) =>
+			saved(() => deleteColumnFn({ data: { columnId } })),
+		addCard: (card) => saved(() => addCardFn({ data: card })),
 		updateCard: (cardId, changes) =>
-			saved(updateCardFn({ data: { cardId, ...changes } })),
-		moveCard: (cardId, columnId, toIndex) =>
-			saved(moveCardFn({ data: { cardId, columnId, toIndex } })),
-		deleteCard: (cardId) => saved(deleteCardFn({ data: { cardId } })),
+			saved(() => updateCardFn({ data: { cardId, ...changes } })),
+		deleteCard: (cardId) => saved(() => deleteCardFn({ data: { cardId } })),
 		createLabel: async (labelName, color, cardId) => {
 			const created = createLabelFn({
 				data: { ...holder, name: labelName, color, cardId },
 			});
-			await saved(created);
+			await saved(() => created);
 			return (await created).id;
 		},
 		updateLabel: (labelId, changes) =>
-			saved(updateLabelFn({ data: { labelId, ...changes } })),
-		deleteLabel: (labelId) => saved(deleteLabelFn({ data: { labelId } })),
-		addCardLabel: (cardId, labelId) =>
-			saved(addCardLabelFn({ data: { cardId, labelId } })),
-		removeCardLabel: (cardId, labelId) =>
-			saved(removeCardLabelFn({ data: { cardId, labelId } })),
+			saved(() => updateLabelFn({ data: { labelId, ...changes } })),
+		deleteLabel: (labelId) => saved(() => deleteLabelFn({ data: { labelId } })),
 	};
 
-	/**
-	 * Saves the key with `change`, and reloads the page once it is saved, so
-	 * every Card shows it.
-	 */
+	/** A key that can't be used isn't a failed save: it comes back as why. */
 	async function editKey(
-		change: NonNullable<typeof changeKey>,
+		save: NonNullable<typeof changeKey>,
 		key: string,
 	): Promise<KeyOutcome> {
-		const result = await change(key);
-		if ("error" in result) return result.error;
-		await reload();
-		return "saved";
+		const result = save(key);
+		await saved(() => result);
+		const outcome = await result;
+		return "error" in outcome ? outcome.error : "saved";
 	}
 
 	/**
@@ -247,9 +231,14 @@ export function BoardView({
 			onLabelFilterChange={filterByLabels}
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
-			onArchive={archive}
+			onArchive={
+				archive &&
+				(async () => {
+					await departure.mutateAsync(archive);
+				})
+			}
 			archived={archived}
-			onUnarchive={unarchive && (() => saved(unarchive()))}
+			onUnarchive={unarchive && (() => saved(unarchive))}
 			onEditKey={changeKey && ((key) => editKey(changeKey, key))}
 		/>
 	);

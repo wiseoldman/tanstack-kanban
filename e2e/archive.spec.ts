@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
+import { goTo } from "./helpers/navigation";
 
 // Archiving a Board (#209), at both viewports: it leaves the Active tab of
 // `/` for the Archived one, which is kept in the URL, and stays editable.
@@ -89,22 +90,6 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	await expect(boardLinks(page)).toHaveText(["Home 0 cards"]);
 });
 
-/** Goes to the Boards page from the sidebar, without loading a new page. */
-async function goToBoards(page: Page) {
-	const openMenu = page.getByRole("button", { name: "Open menu" });
-	const link = page.getByRole("link", { name: "Boards", exact: true });
-	// Neither can be reached until a dialog that is closing has gone.
-	await expect(openMenu.or(link)).toBeVisible();
-	const inMenu = await openMenu.isVisible();
-	if (inMenu) await openMenu.click();
-	await link.click();
-	// The menu slides away; the next call must not find its link still there.
-	if (inMenu) await expect(link).toBeHidden();
-	await expect(
-		page.getByRole("heading", { level: 1, name: "Boards" }),
-	).toBeVisible();
-}
-
 test("archiving and unarchiving show in both tabs at once, though both were already open", async ({
 	page,
 }) => {
@@ -131,7 +116,7 @@ test("archiving and unarchiving show in both tabs at once, though both were alre
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await menuItem(page, "Unarchive board").click();
 	await expect(archivedBadge(page)).toHaveCount(0);
-	await goToBoards(page);
+	await goTo(page, "Boards");
 	expect(await boardLinks(page).allTextContents()).toEqual([
 		"Home 0 cards",
 		"Garden 0 cards",

@@ -1,8 +1,6 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-
-import { usePickedLabels } from "#/features/labels/use-picked-labels";
 
 import { type CardActions, CardDialog } from "./CardDialog";
 
@@ -402,73 +400,81 @@ describe("CardDialog's Labels", () => {
 	});
 });
 
-type Persist = Parameters<typeof usePickedLabels>[1];
-
-const pickingCards = [{ ...card, labelIds: ["weeds"] }];
-
-/** The dialog with its ticks saved by `persist`, as the board view does. */
-function Picking({ persist }: { persist: Persist }) {
-	const picked = usePickedLabels(pickingCards, persist);
-	return (
-		<CardDialog
-			card={picked.cards[0] ?? card}
-			columns={columns}
-			labels={[
-				{ id: "bugs", name: "Bugs", color: "red" },
-				{ id: "weeds", name: "Weeds", color: "green" },
-			]}
-			actions={actions()}
-			labelActions={{
-				add: (id) => picked.pick(card.id, id, true),
-				remove: (id) => picked.pick(card.id, id, false),
-				create: async () => {},
-				update: async () => {},
-				delete: async () => {},
-			}}
-		/>
-	);
-}
-
-describe("CardDialog's Labels while they save", () => {
-	async function renderPicking(persist: Persist) {
-		render(<Picking persist={persist} />);
-		const user = userEvent.setup();
-		await user.click(screen.getByRole("button", { name: "Labels" }));
-		const dialog = screen.getByRole("dialog", { name: "Labels" });
-		const box = (name: string) =>
-			within(dialog).getByRole("checkbox", { name });
-		return { user, box };
+describe("CardDialog when fresh data arrives", () => {
+	function open() {
+		const given = actions();
+		const dialog = (now: Partial<typeof card>) => (
+			<CardDialog
+				card={{ ...card, ...now }}
+				columns={columns}
+				actions={given}
+			/>
+		);
+		const { rerender } = render(dialog({}));
+		return {
+			actions: given,
+			user: userEvent.setup(),
+			arrives: (now: Partial<typeof card>) => rerender(dialog(now)),
+		};
 	}
 
-	it("keeps the ticks the User left after quick clicks on slow saves", async () => {
-		const persist = vi.fn(() => new Promise<void>(() => {}));
-		const { user, box } = await renderPicking(persist);
+	it("shows it in the boxes the User hasn't changed", () => {
+		const { arrives } = open();
 
-		await user.click(box("Bugs"));
-		await user.click(box("Bugs"));
-		await user.click(box("Bugs"));
-		await user.click(box("Weeds"));
+		arrives({ title: "Dig three beds", description: "Back only." });
 
-		expect(box("Bugs")).toBeChecked();
-		expect(box("Weeds")).not.toBeChecked();
+		expect(titleBox()).toHaveValue("Dig three beds");
+		expect(descriptionBox()).toHaveValue("Back only.");
 	});
 
-	it("unticks a box whose save fails, and says so", async () => {
-		let fail = (_: unknown) => {};
-		const { user, box } = await renderPicking(
-			() =>
-				new Promise<void>((_, reject) => {
-					fail = reject;
-				}),
-		);
+	it("keeps unsaved text, which wins when it is saved", async () => {
+		const { actions, user, arrives } = open();
+		await user.type(descriptionBox(), " Soon.");
 
-		await user.click(box("Bugs"));
-		expect(box("Bugs")).toBeChecked();
-		await act(async () => fail(new Error("down")));
+		arrives({ title: "Dig three beds", description: "Back only." });
+		expect(titleBox()).toHaveValue("Dig three beds");
+		expect(descriptionBox()).toHaveValue("Front and back. Soon.");
+		await user.type(descriptionBox(), "!");
+		await user.tab();
 
-		expect(box("Bugs")).not.toBeChecked();
+		expect(actions.update).toHaveBeenCalledExactlyOnceWith({
+			description: "Front and back. Soon.!",
+		});
+	});
+
+	it("keeps what is typed while an earlier save comes back", async () => {
+		const { actions, user, arrives } = open();
+		await user.type(titleBox(), "!{Enter}");
+		await user.type(titleBox(), "?");
+
+		arrives({ title: "Dig beds!" });
+
+		expect(titleBox()).toHaveValue("Dig beds!?");
+		await user.tab();
+		expect(actions.update).toHaveBeenLastCalledWith({ title: "Dig beds!?" });
+	});
+
+	it("brings back the fresh title when the box was left blank", async () => {
+		const { actions, user, arrives } = open();
+		await user.clear(titleBox());
+
+		arrives({ title: "Dig three beds" });
+		await user.tab();
+
+		expect(titleBox()).toHaveValue("Dig three beds");
+		expect(actions.update).not.toHaveBeenCalled();
+	});
+
+	it("saves again after a failed save", async () => {
+		const { actions, user } = open();
+		vi.mocked(actions.update).mockRejectedValueOnce(new Error("down"));
+
+		await user.type(titleBox(), "!{Enter}");
+		await user.type(titleBox(), "{Enter}");
+
+		expect(actions.update).toHaveBeenCalledTimes(2);
 		expect(toast.error).toHaveBeenCalledWith(
-			"Couldn't change the card's labels. Try again.",
+			"Couldn't save the title. Try again.",
 		);
 	});
 });
