@@ -360,6 +360,8 @@ function cardDueDate(raw: string | null): string | null {
 	// `Date` would move into the next month.
 	const real =
 		/^\d{4}-\d{2}-\d{2}$/.test(raw) &&
+		// Postgres has no year 0, which `Date` accepts.
+		!raw.startsWith("0000-") &&
 		!Number.isNaN(day.getTime()) &&
 		day.toISOString().startsWith(raw);
 	if (!real) throw new Error("A due date must be a valid date");

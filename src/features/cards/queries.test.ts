@@ -519,7 +519,13 @@ describe("Card queries", () => {
 		it("must be a real day", async () => {
 			const id = await card(todo, "Dig beds");
 
-			for (const invalid of ["tomorrow-ish", "2027-04-31", "2027-1-2", ""]) {
+			for (const invalid of [
+				"tomorrow-ish",
+				"2027-04-31",
+				"2027-1-2",
+				"0000-01-01",
+				"",
+			]) {
 				await expect(
 					updateCard(db, ada, id, { dueOn: invalid }),
 				).rejects.toThrow("A due date must be a valid date");
