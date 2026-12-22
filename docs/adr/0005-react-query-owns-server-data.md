@@ -1,0 +1,12 @@
+# React Query owns the User's server data
+
+React Query (TanStack Query) fetches, caches and saves the User's server data: Settings first, then Boards and Templates. The router keeps session and display state: the signed-in User, the Theme and the sidebar. Loaders still start the fetching, by filling the query cache, so pages stay server-rendered. We chose this because Teams will have several Users changing the same Board, and that needs data that is shared between pages, refreshes in the background and can be updated one Board at a time.
+
+- **One query client per router**, so one per server request. A shared one would hand one User's data to another.
+- **Boards are cached by their own id, not their owner's**, so a Board can later belong to a team without changing how it is cached. Because the keys don't name the User, signing out and deleting the account clear the whole cache.
+- **Fresh for 30 seconds**, then refreshed when the page is opened or the User returns to the tab. There is no polling: live updates belong with Teams.
+- **Offline, reads and changes fail at once** (`networkMode: "always"`). React Query would otherwise hold a change and send it when the connection returns, by which time the User has moved on.
+
+## Considered Options
+
+- **Stay on loaders with `router.invalidate()`**: rejected because every change re-runs every loader on the page, nothing refreshes when the User comes back to a tab, and instant changes need hand-written state beside the loader's data (`useOptimisticMoves`, `usePickedLabels`).

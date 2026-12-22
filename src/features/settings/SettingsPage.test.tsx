@@ -133,6 +133,37 @@ describe("SettingsPage profile", () => {
 		);
 	});
 
+	describe("when the name is changed elsewhere", () => {
+		const page = (name: string) => (
+			<SettingsPage
+				settings={{ name, email: "ada@example.com", providers: [] }}
+				configured={[]}
+				onRename={async () => {}}
+				onLink={async () => {}}
+				onUnlink={async () => {}}
+				onDelete={async () => {}}
+			/>
+		);
+
+		it("shows the new name", () => {
+			const { rerender } = render(page("Ada"));
+
+			rerender(page("Grace"));
+
+			expect(screen.getByLabelText("Display name")).toHaveValue("Grace");
+			expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+		});
+
+		it("keeps what was typed but not saved", async () => {
+			const { rerender } = render(page("Ada"));
+			await userEvent.type(screen.getByLabelText("Display name"), " L");
+
+			rerender(page("Grace"));
+
+			expect(screen.getByLabelText("Display name")).toHaveValue("Ada L");
+		});
+	});
+
 	it("shows why a save failed and keeps what was typed", async () => {
 		const { onRename } = renderPage();
 		onRename.mockRejectedValueOnce(new Error("Couldn't save. Try again."));

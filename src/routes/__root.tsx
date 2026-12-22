@@ -1,6 +1,8 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
+import type { QueryClient } from "@tanstack/react-query";
+import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
 import {
-	createRootRoute,
+	createRootRouteWithContext,
 	HeadContent,
 	Scripts,
 	useRouter,
@@ -25,7 +27,9 @@ import appCss from "../styles.css?url";
 // serves the build that was tested.
 declare const __BUILD_SHA__: string | undefined;
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{
+	queryClient: QueryClient;
+}>()({
 	// Every page is guarded: signed out, it redirects to /sign-in. The User
 	// goes on the router context for the pages under it.
 	// The sidebar's stored state and the Theme ride along, so the server
@@ -74,10 +78,14 @@ function RootDocument({ children }: { children: ReactNode }) {
 	});
 	const theme = Route.useRouteContext({ select: (context) => context.theme });
 	const router = useRouter();
+	const { queryClient } = router.options.context;
 
 	async function signOut() {
 		await authClient().signOut();
 		await router.navigate({ to: SIGN_IN_PATH });
+		// Once the page is gone, so it doesn't fetch again: the next User in
+		// this browser must not see this one's data.
+		queryClient.clear();
 		await router.invalidate();
 	}
 
@@ -105,6 +113,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 							{
 								name: "TanStack Router",
 								render: <TanStackRouterDevtoolsPanel />,
+							},
+							{
+								name: "React Query",
+								render: <ReactQueryDevtoolsPanel />,
 							},
 						]}
 					/>

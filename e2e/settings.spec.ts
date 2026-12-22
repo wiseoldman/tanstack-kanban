@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { newEmail, signIn } from "./helpers/auth";
+import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
+import { waitForHydration } from "./helpers/hydration";
 
 // The Settings page at both viewports (playwright.config.ts runs every spec
 // in a desktop and a phone project). e2e serves the app without Google or
@@ -70,6 +71,121 @@ test("a new display name shows in the User menu, and stays after a reload", asyn
 	await expect(await userMenu(page)).toHaveAccessibleName(
 		"User menu for Ada Lovelace",
 	);
+});
+
+/** Every server function the page calls from now on, by URL. */
+function serverFnCalls(page: Page): string[] {
+	const calls: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().includes("/_serverFn/")) calls.push(request.url());
+	});
+	return calls;
+}
+
+/** What the browser does when the User comes back to the tab. */
+async function returnToTab(page: Page) {
+	await page.evaluate(() =>
+		document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+	);
+}
+
+test("the settings are in the server's HTML, and aren't fetched again on load", async ({
+	page,
+}) => {
+	const email = await signIn(page);
+	const html = await (await page.request.get("/settings")).text();
+	expect(html).toMatch(new RegExp(`<dd[^>]*>${email}</dd>`));
+
+	const calls = serverFnCalls(page);
+	await page.goto("/settings");
+	await waitForHydration(page);
+	await page.waitForLoadState("networkidle");
+
+	await expect(page.getByRole("definition")).toHaveText(email);
+	expect(calls).toEqual([]);
+});
+
+test("a name changed in another tab shows on coming back, once 30 seconds have passed", async ({
+	page,
+	context,
+}) => {
+	await page.clock.install();
+	const email = await signIn(page, { path: "/settings" });
+	const field = page.getByLabel("Display name");
+	const other = await context.newPage();
+	await other.goto("/settings");
+	await rename(other, "Grace Hopper");
+
+	// Still fresh: coming back fetches nothing.
+	const calls = serverFnCalls(page);
+	await returnToTab(page);
+	await page.waitForLoadState("networkidle");
+	expect(calls).toEqual([]);
+	await expect(field).toHaveValue(email.slice(0, email.indexOf("@")));
+
+	// A refresh that fails leaves the page as it was.
+	await page.clock.fastForward("00:31");
+	await page.route("**/_serverFn/**", (route) => route.abort());
+	const failed = page.waitForEvent("requestfailed");
+	await returnToTab(page);
+	await failed;
+	await expect(field).toHaveValue(email.slice(0, email.indexOf("@")));
+
+	await page.unroute("**/_serverFn/**");
+	await returnToTab(page);
+
+	await expect(field).toHaveValue("Grace Hopper");
+});
+
+test("offline, a rename fails at once and isn't sent later, and leaving the page doesn't hang", async ({
+	page,
+	context,
+	isMobile,
+}) => {
+	const email = await signIn(page, { path: "/settings" });
+	const field = page.getByLabel("Display name");
+
+	await context.setOffline(true);
+	await field.fill("Never saved");
+	await page.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("alert")).toHaveText("Failed to fetch");
+	await expect(field).toHaveValue("Never saved");
+
+	const calls = serverFnCalls(page);
+	await context.setOffline(false);
+	await page.waitForLoadState("networkidle");
+	expect(calls).toEqual([]);
+	await page.reload();
+	await expect(field).toHaveValue(email.slice(0, email.indexOf("@")));
+
+	await waitForHydration(page);
+	await context.setOffline(true);
+	if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+	await page.getByRole("link", { name: "Templates" }).click();
+	await expect(page.getByText("Something went wrong!")).toBeVisible();
+});
+
+test("deleting the account leaves nothing of it for the next User in the same tab", async ({
+	page,
+}) => {
+	const next = newEmail("next");
+	await page.goto("/sign-in");
+	await requestLink(page, next);
+	const email = await signIn(page, { path: "/settings" });
+
+	await page.getByRole("button", { name: "Delete account" }).click();
+	const dialog = page.getByRole("alertdialog");
+	await dialog.getByLabel(`Type ${email} to confirm`).fill(email);
+	await dialog.getByRole("button", { name: "Delete account" }).click();
+	await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+	// Signs in and goes back without loading a new page, which would start
+	// with an empty cache anyway.
+	await page.request.get(await linkFor(page.request, next));
+	await page.goBack();
+
+	await expect(page.getByRole("definition")).toHaveText(next);
+	await expect(page.getByText(email)).toHaveCount(0);
 });
 
 test("deleting the account signs out, and signing in again starts a fresh, empty User", async ({

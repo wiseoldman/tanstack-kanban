@@ -11,7 +11,7 @@ src/
 │   ├── index.tsx           # "/": the User's Boards
 │   ├── boards.$boardId.tsx # "/boards/<id>": one Board
 │   ├── sign-in.tsx         # "/sign-in": request a magic link
-│   ├── settings.tsx        # "/settings": placeholder
+│   ├── settings.tsx        # "/settings": display name, linked sign-ins, Delete account
 │   ├── templates.tsx       # "/templates": placeholder
 │   └── api/                # server-only handlers: Better Auth's endpoints, dev outbox
 ├── features/               # each has a README.md on what it owns
@@ -22,7 +22,8 @@ src/
 ├── components/ui/          # shared shadcn components
 ├── lib/                    # small shared helpers (useIsMobile)
 ├── db.ts                   # getDb(), migrateDb(), openMemoryDb()
-├── router.tsx              # creates the router from routeTree.gen.ts
+├── router.tsx              # creates the router from routeTree.gen.ts, with its own query client
+├── query-client.ts         # React Query defaults: how long data is fresh, offline, retries
 └── routeTree.gen.ts        # generated, committed, never edited by hand
 e2e/                        # Playwright specs, run against the production build
 scripts/                    # dev tooling: per-worktree ports, migrate and seed, claim, branch names, Neon branches
@@ -31,6 +32,28 @@ scripts/                    # dev tooling: per-worktree ports, migrate and seed,
 A feature folder owns its components, server functions, database queries and tests. Features may import from each other's public files; routes import from features, never the other way round.
 
 ## Data flow
+
+React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Settings works this way today; Boards and Templates still load through the router alone (below) and follow later.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Route as Route (src/routes)
+    participant Cache as Query client
+    participant Feature as Feature component
+    participant ServerFn as Server function
+    Browser->>Route: navigate
+    Route->>Cache: loader: ensureQueryData
+    Cache->>ServerFn: only if not cached
+    ServerFn-->>Cache: typed data
+    Route->>Feature: render, reading the same query
+    Feature->>ServerFn: mutation (e.g. rename the User)
+    Feature->>Cache: invalidate, query fetches again
+```
+
+`getRouter()` makes a query client per router (`src/query-client.ts`), so each server request has its own, and passes it to loaders as `context.queryClient`. `/settings` shows the pattern: `settingsQuery` (`src/features/settings/settings.query.ts`) says what to fetch, the loader puts it in the cache and the page reads it from there. What the server fetched is sent with the HTML, so the browser doesn't fetch it again on load. Data is fresh for 30 seconds; after that, opening the page or coming back to the tab refreshes it in the background, and a failed refresh leaves the page as it was. Offline, reads and changes fail at once rather than wait. A rename also runs `router.invalidate()`, because the User menu's name comes from the router. Signing out and Delete account clear the cache.
+
+### Boards and Templates
 
 ```mermaid
 sequenceDiagram
@@ -50,7 +73,7 @@ sequenceDiagram
     Feature->>Route: invalidate, loader re-runs
 ```
 
-`/` follows the whole of it. Its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which returns the signed-in User's Boards, newest first, through `listBoards`; with none, the page shows "No boards yet." New opens `NewBoardDialog`, which hands the name to the route's `onCreate`; that calls `createBoardFn`, which inserts through `createBoard`, and then `router.invalidate()`, so the loader runs again and the new Board is listed. `/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists.
+`/` follows the whole of this one. Its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which returns the signed-in User's Boards, newest first, through `listBoards`; with none, the page shows "No boards yet." New opens `NewBoardDialog`, which hands the name to the route's `onCreate`; that calls `createBoardFn`, which inserts through `createBoard`, and then `router.invalidate()`, so the loader runs again and the new Board is listed. `/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists.
 
 Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` start with `pnpm db:seed`, which migrates and then adds the known fake data from `scripts/seed.ts` if it is missing: the seed User (`seed@example.test`) and the Boards they own. Hosted environments never migrate on boot: each deploy workflow runs `pnpm db:migrate` against its own Neon branch just before deploying, and a failed migration means no deploy. Test is seeded when it is reset (a manual run of `deploy-test.yml`), and previews inherit its data. Each preview deploy also runs `pnpm db:seed --preview-tester` after migrating, which makes the preview tester (the User that "Sign in as preview tester" signs in as, from `PREVIEW_TESTER_EMAIL` on the GitHub `preview` environment) if they aren't there yet and gives them the demo Boards. A tester who is already there gets nothing, so a redeploy never undoes their edits. Without the variable it logs that it skipped seeding and the deploy carries on. Production is never seeded: a hosted seed without one of those two opt-ins is refused. On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
 
