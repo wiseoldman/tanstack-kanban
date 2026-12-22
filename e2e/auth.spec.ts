@@ -108,6 +108,30 @@ test("signing out leaves nothing of the User for the next one in the same tab", 
 	await expect(page.getByText(email)).toHaveCount(0);
 });
 
+test("signing in as someone else in another tab leaves nothing of the first User in this one", async ({
+	page,
+	isMobile,
+}) => {
+	const next = newEmail("next");
+	await page.goto("/sign-in");
+	await requestLink(page, next);
+	const email = await signIn(page, { path: "/settings" });
+	async function open(name: "Templates" | "Settings") {
+		if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+		await page.getByRole("link", { name, exact: true }).click();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	}
+	await open("Templates");
+
+	// What the other tab does to the cookies this one shares.
+	await page.context().clearCookies();
+	await page.request.get(await linkFor(page.request, next));
+	await open("Settings");
+
+	await expect(page.getByRole("definition")).toHaveText(next);
+	await expect(page.getByText(email)).toHaveCount(0);
+});
+
 test("the outbox only knows links it sent", async ({ request }) => {
 	const response = await request.get(
 		`/api/dev/outbox?email=${encodeURIComponent(newEmail("nobody"))}`,

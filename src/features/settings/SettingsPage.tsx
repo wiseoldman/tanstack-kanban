@@ -183,15 +183,15 @@ function Profile({
 }) {
 	const nameId = useId();
 	const [draft, setDraft] = useState(name);
-	const [shownName, setShownName] = useState(name);
+	const [previousName, setPreviousName] = useState(name);
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	// Renamed elsewhere, such as in another tab: the field follows, unless
 	// there is something typed in it that isn't saved yet.
-	if (name !== shownName) {
-		setShownName(name);
-		if (draft === shownName) {
+	if (name !== previousName) {
+		setPreviousName(name);
+		if (draft === previousName) {
 			setDraft(name);
 			setSaved(false);
 		}

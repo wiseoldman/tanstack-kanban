@@ -6,7 +6,6 @@ import {
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 
 import { authClient } from "#/features/auth/auth-client";
-import { SIGN_IN_PATH } from "#/features/auth/guard";
 import type { ProviderId } from "#/features/auth/providers";
 import { SettingsPage } from "#/features/settings/SettingsPage";
 import {
@@ -15,6 +14,7 @@ import {
 	unlinkProviderFn,
 } from "#/features/settings/settings.functions";
 import { settingsQuery } from "#/features/settings/settings.query";
+import { leaveSignedOut } from "#/query-client";
 
 export const Route = createFileRoute("/settings")({
 	// A provider's link comes back here, with `error` when it didn't link.
@@ -54,13 +54,7 @@ function Settings() {
 
 	const deleteUser = useMutation({
 		mutationFn: () => deleteUserFn(),
-		onSuccess: async () => {
-			await router.navigate({ to: SIGN_IN_PATH });
-			// Once Settings is gone, so it doesn't fetch again: the next User in
-			// this browser must not see this one's data.
-			queryClient.clear();
-			await router.invalidate();
-		},
+		onSuccess: () => leaveSignedOut(router, queryClient),
 	});
 
 	async function link(provider: ProviderId) {

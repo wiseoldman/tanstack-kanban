@@ -12,12 +12,13 @@ import { type ReactNode, useEffect } from "react";
 
 import { getCurrentUser } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
-import { guard, SIGN_IN_PATH } from "#/features/auth/guard";
+import { guard } from "#/features/auth/guard";
 import { UserMenu } from "#/features/auth/UserMenu";
 import { AppShell } from "#/features/shell/AppShell";
 import { readSidebarOpen } from "#/features/shell/sidebar-state";
 import { readTheme } from "#/features/theme/read-theme";
 import { ThemedHtml, ThemeProvider } from "#/features/theme/ThemeProvider";
+import { keepCacheFor, leaveSignedOut } from "#/query-client";
 
 import appCss from "../styles.css?url";
 
@@ -34,11 +35,11 @@ export const Route = createRootRouteWithContext<{
 	// goes on the router context for the pages under it.
 	// The sidebar's stored state and the Theme ride along, so the server
 	// renders the sidebar as it was left and the page in the right colours.
-	beforeLoad: async ({ location }) => ({
-		...(await guard(location, () => getCurrentUser())),
-		sidebarOpen: readSidebarOpen(),
-		theme: readTheme(),
-	}),
+	beforeLoad: async ({ context, location }) => {
+		const { user } = await guard(location, () => getCurrentUser());
+		if (user) keepCacheFor(context.queryClient, user.id);
+		return { user, sidebarOpen: readSidebarOpen(), theme: readTheme() };
+	},
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -82,11 +83,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 
 	async function signOut() {
 		await authClient().signOut();
-		await router.navigate({ to: SIGN_IN_PATH });
-		// Once the page is gone, so it doesn't fetch again: the next User in
-		// this browser must not see this one's data.
-		queryClient.clear();
-		await router.invalidate();
+		await leaveSignedOut(router, queryClient);
 	}
 
 	return (
