@@ -318,6 +318,163 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	await expect(columnNames(page)).toHaveText(["Only"]);
 });
 
+/** Goes to a page from the sidebar, without loading a new page. */
+async function goTo(page: Page, name: "Boards" | "Templates") {
+	const openMenu = page.getByRole("button", { name: "Open menu" });
+	const link = page.getByRole("link", { name, exact: true });
+	// Neither can be reached until a dialog that is closing has gone.
+	await expect(openMenu.or(link)).toBeVisible();
+	const inMenu = await openMenu.isVisible();
+	if (inMenu) await openMenu.click();
+	await link.click();
+	// The menu slides away; the next goTo must not find its link still there.
+	if (inMenu) await expect(link).toBeHidden();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/** Every server function the page calls from now on, by URL. */
+function serverFnCalls(page: Page): string[] {
+	const calls: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().includes("/_serverFn/")) calls.push(request.url());
+	});
+	return calls;
+}
+
+test("the Templates are in the server's HTML, and aren't fetched again on load", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/templates" });
+	await newTemplate(page, "Sprint");
+	const html = await (await page.request.get("/templates")).text();
+	expect(html).toMatch(/<span[^>]*>Sprint<\/span>/);
+
+	const calls = serverFnCalls(page);
+	await page.goto("/templates");
+	await waitForHydration(page);
+	await page.waitForLoadState("networkidle");
+
+	await expect(ownTemplates(page).getByRole("link")).toHaveCount(1);
+	expect(calls).toEqual([]);
+});
+
+test("the list and the New dialog follow a Template made, changed and deleted moments ago", async ({
+	page,
+}) => {
+	const newBoard = page.getByRole("dialog", { name: "New board" });
+	/** The Templates the New dialog offers, after the two built-in ones. */
+	async function offered() {
+		await page.getByRole("button", { name: "New board" }).click();
+		await newBoard.getByRole("switch", { name: "Use template" }).click();
+		const choices = await newBoard
+			.locator("label")
+			.filter({ has: page.getByRole("radio") })
+			.allInnerTexts();
+		await page.keyboard.press("Escape");
+		await expect(newBoard).toBeHidden();
+		return choices.slice(2).map((choice) => choice.replace(/\s+/g, " "));
+	}
+
+	// Both lists are cached before anything changes.
+	await signIn(page);
+	expect(await offered()).toEqual([]);
+	await goTo(page, "Templates");
+
+	await newTemplate(page, "Sprint");
+	await goTo(page, "Boards");
+	expect(await offered()).toEqual(["Sprint 0 columns · no labels"]);
+
+	await goTo(page, "Templates");
+	await ownTemplates(page).getByRole("link").click();
+	await addColumn(page, "To do");
+	await page.getByRole("button", { name: "Sprint", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Template name" });
+	await nameBox.fill("Weekly");
+	await nameBox.press("Enter");
+	await expect(heading(page)).toHaveText("Weekly");
+	await goTo(page, "Templates");
+	// Read once, not waited for: the old name and counts never show.
+	expect(await ownTemplates(page).getByRole("link").allInnerTexts()).toEqual([
+		expect.stringMatching(/^Weekly\s+1 column · no labels$/),
+	]);
+	await goTo(page, "Boards");
+	expect(await offered()).toEqual(["Weekly 1 column · no labels"]);
+
+	await goTo(page, "Templates");
+	await ownTemplates(page).getByRole("link").click();
+	const confirm = page.getByRole("alertdialog", {
+		name: "Delete this template?",
+	});
+	await pickFromMenu(page, "Delete template", confirm);
+	await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Templates" }),
+	).toBeVisible();
+	expect(await ownTemplates(page).count()).toBe(0);
+	await goTo(page, "Boards");
+	expect(await offered()).toEqual([]);
+});
+
+test("Make template and Use template show in the lists already opened", async ({
+	page,
+}) => {
+	const boards = page.getByRole("main").getByRole("link");
+	const newBoard = page.getByRole("dialog", { name: "New board" });
+	await signIn(page);
+	await clickUntil(page.getByRole("button", { name: "New board" }), newBoard);
+	await newBoard.getByLabel("Name").fill("App");
+	await newBoard.getByRole("button", { name: "Create" }).click();
+	await expect(newBoard).toBeHidden();
+	await goTo(page, "Templates");
+	await goTo(page, "Boards");
+
+	await boards.first().click();
+	await nameIt(
+		page,
+		{ menuItem: "Make template" },
+		"New template from App",
+		"Flow",
+		"Create template",
+	);
+	await expect(page).toHaveURL(TEMPLATE_URL);
+	await goTo(page, "Templates");
+	expect(await ownTemplates(page).getByRole("link").allInnerTexts()).toEqual([
+		expect.stringMatching(/^Flow\s/),
+	]);
+
+	await ownTemplates(page).getByRole("link").click();
+	await nameIt(
+		page,
+		{ menuItem: "Use template" },
+		"New board from Flow",
+		"App 2",
+		"Create board",
+	);
+	await expect(page).toHaveURL(BOARD_URL);
+	await goTo(page, "Boards");
+	expect(await boards.allTextContents()).toEqual([
+		"App 2 0 cards",
+		"App 0 cards",
+	]);
+});
+
+test("offline, creating a Template keeps the dialog open with an error", async ({
+	page,
+	context,
+}) => {
+	await signIn(page, { path: "/templates" });
+	const dialog = page.getByRole("dialog", { name: "New template" });
+	await clickUntil(
+		page.getByRole("button", { name: "New", exact: true }),
+		dialog,
+	);
+	await dialog.getByRole("textbox").fill("Sprint");
+	await context.setOffline(true);
+	await dialog.getByRole("button", { name: "Create", exact: true }).click();
+	await expect(dialog.getByRole("alert")).toBeVisible();
+	await expect(dialog.getByRole("textbox")).toHaveValue("Sprint");
+});
+
 test("on a phone, Board and Template headers keep the name and every button on-screen", async ({
 	page,
 	isMobile,

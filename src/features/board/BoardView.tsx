@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
@@ -19,8 +20,10 @@ import {
 	removeCardLabelFn,
 	updateLabelFn,
 } from "#/features/labels/labels.functions";
+import { refreshTemplateList } from "#/features/templates/template-queries";
 
 import { type BoardActions, type BoardKind, BoardPage } from "./BoardPage";
+import { refreshBoardLists } from "./board-queries";
 import {
 	addColumnFn,
 	deleteColumnFn,
@@ -59,7 +62,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
 
 /**
  * The board view of a Board or an own Template, wired to the server: every
- * change saves, then reloads the route's data. `rename` and `remove` save
+ * change saves, then reloads the route's data and marks the Boards or
+ * Templates list out of date. `rename` and `remove` save
  * the Board's or Template's own name and deletion; after a delete,
  * `afterDelete` leaves the page. The open Card and the Label filter live in
  * the URL: `onSearch` writes them there. `makeTemplate`, on a Board, puts
@@ -116,6 +120,17 @@ export function BoardView({
 	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
 	const router = useRouter();
+	const queryClient = useQueryClient();
+
+	/**
+	 * The list this Board or Template is on shows its name and counts. Every
+	 * change refreshes it, even one that doesn't show there: it only costs a
+	 * fetch on the next visit.
+	 */
+	const refreshList = () =>
+		kind === "board"
+			? refreshBoardLists(queryClient)
+			: refreshTemplateList(queryClient);
 
 	/**
 	 * Saves, then reloads the page's data before resolving. A failed save
@@ -126,9 +141,15 @@ export function BoardView({
 		try {
 			await save;
 		} catch (error) {
-			void router.invalidate();
+			void reload();
 			throw error;
 		}
+		await reload();
+	}
+
+	/** The list first: on a Template, reloading the page reloads it too. */
+	async function reload() {
+		await refreshList();
 		await router.invalidate();
 	}
 
@@ -136,6 +157,7 @@ export function BoardView({
 		renameBoard: (next) => saved(rename(next)),
 		deleteBoard: async () => {
 			await remove();
+			await refreshList();
 			await afterDelete();
 		},
 		addColumn: (columnName) =>
@@ -177,7 +199,7 @@ export function BoardView({
 	): Promise<KeyOutcome> {
 		const result = await change(key);
 		if ("error" in result) return result.error;
-		await router.invalidate();
+		await reload();
 		return "saved";
 	}
 

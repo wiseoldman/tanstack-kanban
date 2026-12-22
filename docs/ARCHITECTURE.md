@@ -12,7 +12,7 @@ src/
 │   ├── boards.$boardId.tsx # "/boards/<id>": one Board
 │   ├── sign-in.tsx         # "/sign-in": request a magic link
 │   ├── settings.tsx        # "/settings": display name, linked sign-ins, Delete account
-│   ├── templates.tsx       # "/templates": placeholder
+│   ├── templates.tsx       # "/templates": built-in and own Templates
 │   └── api/                # server-only handlers: Better Auth's endpoints, dev outbox
 ├── features/               # each has a README.md on what it owns
 │   ├── auth/               # magic-link sign-in, sessions, the route guard, requireUser
@@ -33,7 +33,7 @@ A feature folder owns its components, server functions, database queries and tes
 
 ## Data flow
 
-React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Settings works this way today; Boards and Templates still load through the router alone (below) and follow later.
+React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Settings and the Boards and Templates lists (`/` and `/templates`) work this way today; the Board and Template pages still load through the router alone (below) and follow later.
 
 ```mermaid
 sequenceDiagram
@@ -53,7 +53,13 @@ sequenceDiagram
 
 `getRouter()` makes a query client per router (`src/query-client.ts`), so each server request has its own, and passes it to loaders as `context.queryClient`. `/settings` shows the pattern: `settingsQuery` (`src/features/settings/settings.query.ts`) says what to fetch, the loader puts it in the cache and the page reads it from there. What the server fetched is sent with the HTML, so the browser doesn't fetch it again on load. Data is fresh for 30 seconds; after that, opening the page or coming back to the tab refreshes it in the background, and a failed refresh leaves the page as it was. Offline, reads and changes fail at once rather than wait. A rename also runs `router.invalidate()`, because the User menu's name comes from the router. Signing out and Delete account clear the cache (`leaveSignedOut`), and so does the root route when it finds a different User signed in than the one the cache holds (`keepCacheFor`), as after signing in from another tab.
 
-### Boards and Templates
+### The Boards and Templates lists
+
+`boardsQuery` (`src/features/board/board-queries.ts`) caches Active and Archived apart, and `templatesQuery` (`src/features/templates/template-queries.ts`) the User's own Templates, for `/templates` and the New board dialog. New on either page is a mutation that refreshes its list.
+
+Changes made on other pages show in these lists too: a Board's name and Card count, a Template's name and counts. So every change on the Board and Template pages calls `refreshBoardLists` or `refreshTemplateList`, which marks the list out of date. The next visit then waits for the new list instead of opening on the old one: the loaders use `loadBoards` and `loadTemplates`, which fetch a list that is missing or marked, with `staleReloadMode: "blocking"`, because the router otherwise shows a page it has loaded before while its loader runs. A list that is only older than 30 seconds opens at once and refreshes in the background.
+
+### The Board and Template pages
 
 ```mermaid
 sequenceDiagram
@@ -73,7 +79,7 @@ sequenceDiagram
     Feature->>Route: invalidate, loader re-runs
 ```
 
-`/` follows the whole of this one. Its loader calls `getBoards` (`src/features/board/boards.functions.ts`), which returns the signed-in User's Boards, newest first, through `listBoards`; with none, the page shows "No boards yet." New opens `NewBoardDialog`, which hands the name to the route's `onCreate`; that calls `createBoardFn`, which inserts through `createBoard`, and then `router.invalidate()`, so the loader runs again and the new Board is listed. `/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists.
+`/boards/<id>` loads one Board through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists. A change there saves, marks the list out of date (above), then runs `router.invalidate()`, so the loader runs again.
 
 Server code gets the database from `getDb()` in `src/db.ts`, which reads `process.env` on each call, never at build time (ADR 0003). With `DATABASE_URL` set it talks to Neon over HTTP; otherwise it opens PGlite in this worktree's `PGLITE_DIR` (default `.pglite/`), as ADR 0001 sets out. Feature queries take the database as an argument, so unit tests pass a migrated in-memory PGlite from `openMemoryDb()` instead. Tables are declared in each feature's `schema.ts`; `pnpm db:generate` writes SQL migrations into `drizzle/`, which are committed, and `pnpm db:migrate` applies them to whichever database the environment points at. Locally `pnpm dev` and `pnpm test:e2e` start with `pnpm db:seed`, which migrates and then adds the known fake data from `scripts/seed.ts` if it is missing: the seed User (`seed@example.test`) and the Boards they own. Hosted environments never migrate on boot: each deploy workflow runs `pnpm db:migrate` against its own Neon branch just before deploying, and a failed migration means no deploy. Test is seeded when it is reset (a manual run of `deploy-test.yml`), and previews inherit its data. Each preview deploy also runs `pnpm db:seed --preview-tester` after migrating, which makes the preview tester (the User that "Sign in as preview tester" signs in as, from `PREVIEW_TESTER_EMAIL` on the GitHub `preview` environment) if they aren't there yet and gives them the demo Boards. A tester who is already there gets nothing, so a redeploy never undoes their edits. Without the variable it logs that it skipped seeding and the deploy carries on. Production is never seeded: a hosted seed without one of those two opt-ins is refused. On Vercel a missing `DATABASE_URL` is an error rather than a fallback to PGlite.
 

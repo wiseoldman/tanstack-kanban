@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 
 import { BoardNotFound } from "#/features/board/BoardPage";
 import { BoardView, validateBoardSearch } from "#/features/board/BoardView";
+import { refreshBoardLists } from "#/features/board/board-queries";
 import {
 	archiveBoardFn,
 	changeBoardKeyFn,
@@ -10,6 +12,7 @@ import {
 	renameBoardFn,
 	unarchiveBoardFn,
 } from "#/features/board/boards.functions";
+import { refreshTemplateList } from "#/features/templates/template-queries";
 import { makeTemplateFn } from "#/features/templates/templates.functions";
 
 export const Route = createFileRoute("/boards/$boardId")({
@@ -38,11 +41,13 @@ function BoardRoute() {
 	const { board, columns, cards, labels } = Route.useLoaderData();
 	const navigate = Route.useNavigate();
 	const router = useRouter();
+	const queryClient = useQueryClient();
 	const boardId = board.id;
 
 	/** Make template opens the new Template. */
 	async function makeTemplate(name: string) {
 		const template = await makeTemplateFn({ data: { boardId, name } });
+		await refreshTemplateList(queryClient);
 		await router.navigate({
 			to: "/templates/$templateId",
 			params: { templateId: template.id },
@@ -52,6 +57,7 @@ function BoardRoute() {
 	/** Archive board takes the User back to the Boards page. */
 	async function archive() {
 		await archiveBoardFn({ data: { boardId } });
+		await refreshBoardLists(queryClient);
 		await router.navigate({ to: "/" });
 	}
 

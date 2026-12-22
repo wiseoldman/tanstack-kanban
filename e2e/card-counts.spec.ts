@@ -140,6 +140,55 @@ test("counts follow adding, moving and deleting Cards, and ignore the Label filt
 	await expectCounts(page, isMobile, { "To do": 1, Doing: 0, Done: 1 });
 });
 
+/** Goes to a page from the sidebar, without loading a new page. */
+async function goTo(page: Page, name: "Boards") {
+	const openMenu = page.getByRole("button", { name: "Open menu" });
+	const link = page.getByRole("link", { name, exact: true });
+	// Neither can be reached until a dialog that is closing has gone.
+	await expect(openMenu.or(link)).toBeVisible();
+	const inMenu = await openMenu.isVisible();
+	if (inMenu) await openMenu.click();
+	await link.click();
+	// The menu slides away; the next goTo must not find its link still there.
+	if (inMenu) await expect(link).toBeHidden();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+test("the Boards page counts Cards added and deleted, and those of a deleted Column, on going straight back", async ({
+	page,
+}) => {
+	const row = page.getByRole("main").getByRole("link", { name: /^Garden/ });
+	await openNewBoard(page, ["To do", "Done"]);
+	await addCard(page, "To do", "Dig beds");
+	await addCard(page, "To do", "Sow peas");
+	await addCard(page, "Done", "Buy seeds");
+	await goTo(page, "Boards");
+	// Read once, not waited for: the old count never shows.
+	expect(await row.textContent()).toBe("Garden 3 cards");
+
+	await row.click();
+	await cards(page, "Done").filter({ hasText: "Buy seeds" }).click();
+	const dialog = page.getByRole("dialog", { name: "Buy seeds" });
+	await dialog.getByRole("button", { name: "Delete card" }).click();
+	await page
+		.getByRole("alertdialog", { name: "Delete this card?" })
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(dialog).toBeHidden();
+	await goTo(page, "Boards");
+	expect(await row.textContent()).toBe("Garden 2 cards");
+
+	await row.click();
+	await page.getByRole("button", { name: "Delete column To do" }).click();
+	await page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(column(page, "To do")).toHaveCount(0);
+	await goTo(page, "Boards");
+	expect(await row.textContent()).toBe("Garden 0 cards");
+});
+
 test("a Template's Columns show their counts", async ({ page, isMobile }) => {
 	await signIn(page, { path: "/templates" });
 	const dialog = page.getByRole("dialog", { name: "New template" });

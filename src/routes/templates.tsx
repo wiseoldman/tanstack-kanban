@@ -1,4 +1,9 @@
 import {
+	useMutation,
+	useQueryClient,
+	useSuspenseQuery,
+} from "@tanstack/react-query";
+import {
 	createFileRoute,
 	Outlet,
 	useChildMatches,
@@ -7,12 +12,18 @@ import {
 
 import { TemplateList } from "#/features/templates/TemplateList";
 import {
-	createTemplateFn,
-	getTemplates,
-} from "#/features/templates/templates.functions";
+	loadTemplates,
+	refreshTemplateList,
+	templatesQuery,
+} from "#/features/templates/template-queries";
+import { createTemplateFn } from "#/features/templates/templates.functions";
 
 export const Route = createFileRoute("/templates")({
-	loader: () => getTemplates(),
+	loader: {
+		handler: ({ context }) => loadTemplates(context.queryClient),
+		// As on `/`: never show the list from before a change.
+		staleReloadMode: "blocking",
+	},
 	head: () => ({ meta: [{ title: "Templates · TanStack Kanban" }] }),
 	component: Templates,
 });
@@ -24,21 +35,32 @@ export const Route = createFileRoute("/templates")({
  * list when one is open.
  */
 function Templates() {
-	const own = Route.useLoaderData();
+	return useChildMatches().length > 0 ? <Outlet /> : <List />;
+}
+
+/** Reads the list only while it shows, so an open Template never refetches it. */
+function List() {
+	const own = useSuspenseQuery(templatesQuery).data;
 	const router = useRouter();
+	const queryClient = useQueryClient();
 
-	/** New opens the new, empty Template to fill in. */
-	async function create(name: string) {
-		const template = await createTemplateFn({ data: { name } });
-		await router.navigate({
-			to: "/templates/$templateId",
-			params: { templateId: template.id },
-		});
-	}
+	const create = useMutation({
+		mutationFn: (name: string) => createTemplateFn({ data: { name } }),
+		// Not waited for: New leaves this page.
+		onSuccess: () => void refreshTemplateList(queryClient),
+	});
 
-	return useChildMatches().length > 0 ? (
-		<Outlet />
-	) : (
-		<TemplateList own={own} onCreate={create} />
+	return (
+		<TemplateList
+			own={own}
+			// New opens the new, empty Template to fill in.
+			onCreate={async (name) => {
+				const template = await create.mutateAsync(name);
+				await router.navigate({
+					to: "/templates/$templateId",
+					params: { templateId: template.id },
+				});
+			}}
+		/>
 	);
 }
