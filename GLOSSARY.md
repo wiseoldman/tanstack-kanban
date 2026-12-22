@@ -32,6 +32,10 @@ _Avoid_: Prefix, project key, slug
 A **Card**'s short name on its **Board**: the **Board key**, a dash and the **Card**'s number, for example `MAL-12`. Numbers count up from 1 as **Cards** are added, are never reused, and stay when a **Card** moves. **Cards** on a **Template** have none until they are copied to a **Board**.
 _Avoid_: Card id (that is the internal one), ticket number
 
+**Due date**:
+The day a **Card** on a **Board** should be finished by. It is optional, and is a calendar day with no time of day. A **Card** is overdue once that day has passed where it is looked at, in every **Column**. **Cards** on a **Template** have none.
+_Avoid_: Deadline, end date, reminder
+
 **Label**:
 A named, coloured tag that belongs to one **Board** or **Template** and marks **Cards** on it. Its colour comes from a fixed set.
 _Avoid_: Tag, category

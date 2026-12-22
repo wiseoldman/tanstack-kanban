@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
+import { toDay } from "./due-date";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -508,5 +509,131 @@ describe("CardDialog when fresh data arrives", () => {
 		expect(toast.error).toHaveBeenCalledWith(
 			"Couldn't save the title. Try again.",
 		);
+	});
+});
+
+describe("CardDialog due date", () => {
+	const due = "2030-12-24";
+
+	function renderWithDueDate(dueOn: string | null, given = actions()) {
+		const dialog = (dueOn: string | null) => (
+			<CardDialog
+				card={{ ...card, dueOn }}
+				columns={columns}
+				actions={given}
+				dueDates
+			/>
+		);
+		const { rerender } = render(dialog(dueOn));
+		return {
+			actions: given,
+			user: userEvent.setup(),
+			/** The Card as it comes back from the server. */
+			refresh: (next: string | null) => rerender(dialog(next)),
+		};
+	}
+
+	const dueButton = () =>
+		screen.getByRole("button", { name: /^(add due date|(over)?due:)/i });
+	const picker = () => screen.getByRole("dialog", { name: "Due date" });
+	const day = (name: RegExp) => within(picker()).getByRole("button", { name });
+
+	it("isn't offered without `dueDates`, as on a Template", () => {
+		renderDialog();
+
+		expect(
+			screen.queryByRole("button", { name: /due/i }),
+		).not.toBeInTheDocument();
+	});
+
+	it("saves a picked day at once and closes the calendar", async () => {
+		const { actions, user } = renderWithDueDate(null);
+
+		await user.click(screen.getByRole("button", { name: "Add due date" }));
+		await user.click(day(/^Today/));
+
+		expect(actions.update).toHaveBeenCalledOnce();
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: toDay(new Date()) });
+		expect(
+			screen.queryByRole("dialog", { name: "Due date" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("changes the day", async () => {
+		const { actions, user } = renderWithDueDate(due);
+
+		await user.click(dueButton());
+		await user.click(day(/December 27th, 2030/));
+
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: "2030-12-27" });
+	});
+
+	it("closes only the calendar on Escape", async () => {
+		const { actions, user } = renderWithDueDate(due);
+
+		await user.click(dueButton());
+		await user.keyboard("{Escape}");
+
+		expect(actions.update).not.toHaveBeenCalled();
+		expect(actions.close).not.toHaveBeenCalled();
+	});
+
+	it("clears the due date from under the calendar", async () => {
+		const { actions, user } = renderWithDueDate(due);
+
+		await user.click(dueButton());
+		await user.click(
+			within(picker()).getByRole("button", { name: "Clear due date" }),
+		);
+
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: null });
+		expect(
+			screen.getByRole("button", { name: "Add due date" }),
+		).toBeInTheDocument();
+	});
+
+	it("shows a toast and the old date again when the save fails", async () => {
+		let fail = () => {};
+		const { user } = renderWithDueDate(
+			due,
+			actions({
+				update: () =>
+					new Promise((_, reject) => {
+						fail = () => reject(new Error("offline"));
+					}),
+			}),
+		);
+
+		await user.click(dueButton());
+		await user.click(day(/December 27th, 2030/));
+		expect(dueButton()).toHaveTextContent("27 Dec 2030");
+		await act(async () => fail());
+
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't save the due date. Try again.",
+		);
+		expect(dueButton()).toHaveTextContent("24 Dec 2030");
+	});
+
+	it("saves quick changes one after another, so the last one wins", async () => {
+		const finish: Array<() => void> = [];
+		const update = vi.fn(
+			() => new Promise<void>((resolve) => finish.push(resolve)),
+		);
+		const { user, refresh } = renderWithDueDate(due, actions({ update }));
+
+		await user.click(dueButton());
+		await user.click(day(/December 27th, 2030/));
+		await user.click(dueButton());
+		await user.click(day(/December 28th, 2030/));
+		expect(update).toHaveBeenCalledOnce();
+
+		refresh("2030-12-27");
+		await act(async () => finish[0]?.());
+		expect(update).toHaveBeenCalledTimes(2);
+		expect(update).toHaveBeenLastCalledWith({
+			dueOn: "2030-12-28",
+		});
+		expect(dueButton()).toHaveTextContent("28 Dec 2030");
 	});
 });

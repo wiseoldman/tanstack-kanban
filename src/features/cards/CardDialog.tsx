@@ -33,11 +33,12 @@ import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
 } from "./card-text";
+import { DueDatePicker } from "./DueDatePicker";
 import type { Card, CardChanges } from "./schema";
 
 /** What the Card dialog can do with its Card. */
 export interface CardActions {
-	/** Saves a new title, description or both; rejects when it isn't saved. */
+	/** Saves a new title, description or due date; rejects when it isn't saved. */
 	update: (changes: CardChanges) => Promise<void>;
 	/** Moves the Card to the bottom of another Column. */
 	moveTo: (columnId: string) => void;
@@ -51,7 +52,8 @@ export interface CardActions {
  * One Card, over the board: its Card identifier and Column, its title and
  * plain-text description, each saved when the User leaves the box (Enter
  * too, for the title) or closes the dialog, its Labels as chips with Labels
- * to add, remove or create them, Move to another Column, Copy link (only
+ * to add, remove or create them, its due date (on a Board, given
+ * `dueDates`), which saves as soon as it is picked, Move to another Column, Copy link (only
  * with an identifier), and Delete after confirming. A blank title is never
  * saved; the old one comes back.
  */
@@ -61,12 +63,14 @@ export function CardDialog({
 	labels = [],
 	actions,
 	labelActions,
+	dueDates = false,
 }: {
 	card: Pick<Card, "id" | "columnId" | "title" | "description"> & {
 		/** The ids of the Labels it carries. */
 		labelIds?: ReadonlyArray<string>;
 		/** Its Card identifier, like `MAL-12`; none on a Template. */
 		identifier?: string | null;
+		dueOn?: string | null;
 	};
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	/** The Board's Labels. */
@@ -74,6 +78,8 @@ export function CardDialog({
 	actions: CardActions;
 	/** Without them, the dialog offers no label picker. */
 	labelActions?: LabelPickerActions;
+	/** Offers a due date; a Template's Cards have none. */
+	dueDates?: boolean;
 }) {
 	const labelIds = card.labelIds ?? [];
 	const column = columns.find((c) => c.id === card.columnId);
@@ -89,6 +95,10 @@ export function CardDialog({
 		save: (value) => actions.update({ description: value }),
 		failure: "Couldn't save the description. Try again.",
 	});
+
+	const dueDate = useSavedDueDate(card.dueOn ?? null, (dueOn) =>
+		actions.update({ dueOn }),
+	);
 
 	/** Closing unmounts the boxes without a blur: save what's in them first. */
 	function close() {
@@ -158,6 +168,9 @@ export function CardDialog({
 						/>
 						<LabelChips labels={labels} ids={labelIds} />
 					</div>
+				)}
+				{dueDates && (
+					<DueDatePicker dueOn={dueDate.shown} onChange={dueDate.save} />
 				)}
 				{/* Phones stack Move to, Copy link, then Delete card, not reversed (#194). */}
 				<DialogFooter className="flex-col sm:justify-between">
@@ -248,6 +261,47 @@ function useSavedField({
 	}
 
 	return { draft, setDraft, commit };
+}
+
+/**
+ * The Card's due date in the dialog: a picked one shows at once, and the
+ * saved one comes back with a toast if the save fails. Changes save one after
+ * another, so quick ones can't reach the server out of order.
+ */
+function useSavedDueDate(
+	saved: string | null,
+	update: (dueOn: string | null) => Promise<void>,
+) {
+	const [unsaved, setUnsaved] = useState<{ dueOn: string | null } | null>(null);
+	const lastSave = useRef(Promise.resolve());
+	const saving = useRef(0);
+	const shown = unsaved ? unsaved.dueOn : saved;
+
+	// A saved change stays on show until the refreshed Card arrives, which can
+	// be a moment after `update` resolves: the old date would flash otherwise.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the saved date changes, whatever it is.
+	useEffect(() => {
+		if (saving.current === 0) setUnsaved(null);
+	}, [saved]);
+
+	function save(dueOn: string | null) {
+		if (dueOn === shown) return;
+		const change = { dueOn };
+		setUnsaved(change);
+		saving.current++;
+		lastSave.current = lastSave.current
+			.then(() => update(dueOn))
+			.catch(() => {
+				toast.error("Couldn't save the due date. Try again.");
+				// Unless a later change is on show by now.
+				setUnsaved((current) => (current === change ? null : current));
+			})
+			.finally(() => {
+				saving.current--;
+			});
+	}
+
+	return { shown, save };
 }
 
 /**

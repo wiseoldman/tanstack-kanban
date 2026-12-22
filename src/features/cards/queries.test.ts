@@ -485,4 +485,84 @@ describe("Card queries", () => {
 			expect(await listCards(db, ada, { boardId: shed })).toEqual([]);
 		});
 	});
+
+	describe("due dates", () => {
+		const due = "2026-12-24";
+		const later = "2027-01-02";
+
+		/** The Board's Cards' due dates, in order. */
+		const dueDates = async () =>
+			(await listCards(db, ada, { boardId: garden })).map((c) => c.dueOn);
+
+		it("a Card has none unless it is given one", async () => {
+			await addCard(db, ada, todo, { title: "Dig beds" });
+			await addCard(db, ada, todo, { title: "Sow peas", dueOn: due });
+
+			expect(await dueDates()).toEqual([null, due]);
+		});
+
+		it("can be set, changed and cleared, and other edits leave it alone", async () => {
+			const id = await card(todo, "Dig beds");
+
+			expect(await updateCard(db, ada, id, { dueOn: due })).toMatchObject({
+				title: "Dig beds",
+				dueOn: due,
+			});
+			await updateCard(db, ada, id, { title: "Dig two beds" });
+			expect(await dueDates()).toEqual([due]);
+			await updateCard(db, ada, id, { dueOn: later });
+			expect(await dueDates()).toEqual([later]);
+			await updateCard(db, ada, id, { dueOn: null });
+			expect(await dueDates()).toEqual([null]);
+		});
+
+		it("must be a real day", async () => {
+			const id = await card(todo, "Dig beds");
+
+			for (const invalid of [
+				"tomorrow-ish",
+				"2027-04-31",
+				"2027-1-2",
+				"0000-01-01",
+				"",
+			]) {
+				await expect(
+					updateCard(db, ada, id, { dueOn: invalid }),
+				).rejects.toThrow("A due date must be a valid date");
+				await expect(
+					addCard(db, ada, todo, { title: "Sow peas", dueOn: invalid }),
+				).rejects.toThrow("A due date must be a valid date");
+			}
+			expect(await dueDates()).toEqual([null]);
+		});
+
+		it("can't be set on another User's Card, which behaves like a missing one", async () => {
+			const id = await card(todo, "Dig beds");
+
+			expect(await updateCard(db, bob, id, { dueOn: due })).toBeUndefined();
+			expect(
+				await addCard(db, bob, todo, { title: "Mine", dueOn: due }),
+			).toBeUndefined();
+			expect(await dueDates()).toEqual([null]);
+		});
+
+		it("are refused on a Template's Cards", async () => {
+			const template = await createTemplate(db, ada, { name: "Sprint" });
+			const holder = { templateId: template.id };
+			const column = await addColumn(db, ada, holder, { name: "To do" });
+			if (!column) throw new Error("no Column");
+			const id = await card(column.id, "Triage");
+
+			await expect(updateCard(db, ada, id, { dueOn: due })).rejects.toThrow(
+				"A Card on a Template can't have a due date",
+			);
+			await expect(
+				addCard(db, ada, column.id, { title: "Plan", dueOn: due }),
+			).rejects.toThrow("A Card on a Template can't have a due date");
+			expect(await updateCard(db, bob, id, { dueOn: due })).toBeUndefined();
+			expect(await listCards(db, ada, holder)).toMatchObject([
+				{ title: "Triage", dueOn: null },
+			]);
+		});
+	});
 });

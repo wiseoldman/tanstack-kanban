@@ -22,6 +22,7 @@ import {
 	CARD_DESCRIPTION_MAX_LENGTH,
 	CARD_TITLE_MAX_LENGTH,
 } from "./card-text";
+import { DueDatePicker } from "./DueDatePicker";
 import type { NewCard } from "./schema";
 
 /** What the New card dialog can do. */
@@ -41,7 +42,8 @@ export interface NewCardDialogActions {
 }
 
 /**
- * Add card's dialog: a new Card's title, description, Labels and Column,
+ * Add card's dialog: a new Card's title, description, Labels, due date
+ * (on a Board, given `dueDates`) and Column,
  * created together by Create card, or Enter in the title box, which then
  * closes it. The title is required, and the Column starts on `columnId`.
  * Picking Labels only changes the selection; creating one adds it to the
@@ -53,6 +55,7 @@ export function NewCardDialog({
 	columns,
 	labels = [],
 	actions,
+	dueDates = false,
 }: {
 	/** The Column whose Add card opened it. */
 	columnId: string;
@@ -61,10 +64,13 @@ export function NewCardDialog({
 	/** The Board's Labels. */
 	labels?: ReadonlyArray<LabelView>;
 	actions: NewCardDialogActions;
+	/** Offers a due date; a Template's Cards have none. */
+	dueDates?: boolean;
 }) {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [labelIds, setLabelIds] = useState<string[]>([]);
+	const [dueOn, setDueAt] = useState<string | null>(null);
 	const [column, setColumn] = useState(columnId);
 	const [busy, setBusy] = useState(false);
 	const titleId = useId();
@@ -86,6 +92,7 @@ export function NewCardDialog({
 				title: trimmed,
 				description,
 				labelIds: picked,
+				...(dueOn && { dueOn }),
 			});
 			actions.close();
 		} catch {
@@ -150,6 +157,7 @@ export function NewCardDialog({
 						/>
 						<LabelChips labels={labels} ids={picked} />
 					</div>
+					{dueDates && <DueDatePicker dueOn={dueOn} onChange={setDueAt} />}
 					<div className="grid gap-2">
 						<Label htmlFor={columnSelectId}>Column</Label>
 						<select

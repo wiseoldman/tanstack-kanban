@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LabelView } from "#/features/labels/LabelChip";
 
+import { toDay } from "./due-date";
+
 import { NewCardDialog, type NewCardDialogActions } from "./NewCardDialog";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -294,6 +296,45 @@ describe("NewCardDialog", () => {
 			expect(given.create).toHaveBeenCalledWith(
 				expect.objectContaining({ labelIds: ["weeds"] }),
 			);
+		});
+	});
+
+	describe("due date", () => {
+		it("is saved together with the rest of the Card", async () => {
+			const given = actions();
+			render(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					actions={given}
+					dueDates
+				/>,
+			);
+			const user = userEvent.setup();
+
+			await user.type(titleBox(), "Dig beds");
+			await user.click(screen.getByRole("button", { name: "Add due date" }));
+			const picker = screen.getByRole("dialog", { name: "Due date" });
+			await user.click(within(picker).getByRole("button", { name: /^Today/ }));
+			expect(given.create).not.toHaveBeenCalled();
+			await user.click(createButton());
+
+			expect(given.create).toHaveBeenCalledOnce();
+			expect(given.create).toHaveBeenCalledWith({
+				columnId: "doing",
+				title: "Dig beds",
+				description: "",
+				labelIds: [],
+				dueOn: toDay(new Date()),
+			});
+		});
+
+		it("isn't offered without `dueDates`, as on a Template", () => {
+			renderDialog();
+
+			expect(
+				screen.queryByRole("button", { name: /due/i }),
+			).not.toBeInTheDocument();
 		});
 	});
 });

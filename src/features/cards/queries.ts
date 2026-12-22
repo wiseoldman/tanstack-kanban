@@ -62,11 +62,12 @@ export async function listCards(
 }
 
 /**
- * A new Card at the bottom of the User's Column, with its description and
- * the Labels in `labelIds`, or undefined when the Column is missing or not
+ * A new Card at the bottom of the User's Column, with its description, due
+ * date and the Labels in `labelIds`, or undefined when the Column is missing or not
  * theirs, or a Label isn't on the Column's Board or Template. Titles are
  * trimmed and may repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and
- * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw. On a Board, the Card
+ * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw, and so does an
+ * invalid due date, or any due date on a Template. On a Board, the Card
  * takes the Board's next number. The Card, its number and its Labels are
  * written in one statement, so either all of it is saved or none of it.
  */
@@ -74,13 +75,20 @@ export async function addCard(
 	db: Db,
 	ownerId: string,
 	columnId: string,
-	values: { title: string; description?: string; labelIds?: string[] },
+	values: {
+		title: string;
+		description?: string;
+		labelIds?: string[];
+		dueOn?: string | null;
+	},
 ): Promise<Card | undefined> {
 	const title = cardTitle(values.title);
 	const description = cardDescription(values.description ?? "");
 	const labelIds = [...new Set(values.labelIds ?? [])];
+	const dueOn = cardDueDate(values.dueOn ?? null);
 	const holder = await ownedColumnHolder(db, ownerId, columnId);
 	if (!holder) return undefined;
+	if (dueOn && !("boardId" in holder)) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
 	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
 	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
@@ -118,6 +126,7 @@ export async function addCard(
 					number,
 					title,
 					description,
+					dueOn,
 					position: keyBetween(last?.position ?? null, null),
 				})
 				.returning(),
@@ -154,9 +163,9 @@ export async function addCard(
 }
 
 /**
- * The User's Card with a new title, description or both, or undefined when
- * it is missing or not theirs. Titles follow `addCard`'s rules; a
- * description is plain text kept as typed, at most
+ * The User's Card with a new title, description or due date, or undefined
+ * when it is missing or not theirs. Titles and due dates follow `addCard`'s
+ * rules, and null clears the due date; a description is plain text kept as typed, at most
  * CARD_DESCRIPTION_MAX_LENGTH long.
  */
 export async function updateCard(
@@ -170,9 +179,17 @@ export async function updateCard(
 	if (values.description !== undefined) {
 		changes.description = cardDescription(values.description);
 	}
+	if (values.dueOn !== undefined) changes.dueOn = cardDueDate(values.dueOn);
 	if (!isUuid(cardId)) return undefined;
 	if (Object.keys(changes).length === 0) {
 		return findCard(db, ownerId, cardId);
+	}
+	if (changes.dueOn) {
+		// A Card never moves between a Board and a Template, so this still
+		// holds when the update runs.
+		const current = await findCard(db, ownerId, cardId);
+		if (!current) return undefined;
+		if (current.boardId === null) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
 	}
 	const [updated] = await db
 		.update(card)
@@ -272,6 +289,8 @@ export async function deleteCard(
 	return deleted.length > 0;
 }
 
+const NO_DUE_DATE_ON_TEMPLATE = "A Card on a Template can't have a due date";
+
 const POSITION_KEYS = ["card_column_id_position_key"];
 
 // Byte order, whatever the database's default collation (board/position.ts).
@@ -330,5 +349,21 @@ function cardDescription(raw: string): string {
 			`A Card description is at most ${CARD_DESCRIPTION_MAX_LENGTH} characters`,
 		);
 	}
+	return raw;
+}
+
+/** As given; throws when it isn't a real day written "YYYY-MM-DD". */
+function cardDueDate(raw: string | null): string | null {
+	if (raw === null) return null;
+	const day = new Date(`${raw}T00:00:00Z`);
+	// The round trip catches days that don't exist, like 31 April, which
+	// `Date` would move into the next month.
+	const real =
+		/^\d{4}-\d{2}-\d{2}$/.test(raw) &&
+		// Postgres has no year 0, which `Date` accepts.
+		!raw.startsWith("0000-") &&
+		!Number.isNaN(day.getTime()) &&
+		day.toISOString().startsWith(raw);
+	if (!real) throw new Error("A due date must be a valid date");
 	return raw;
 }

@@ -10,6 +10,7 @@ import { type RefObject, useEffect, useRef } from "react";
 
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 
+import { DueDate } from "./DueDate";
 import { type SpringState, settle, springStep, tiltFor } from "./lift";
 import type { Card } from "./schema";
 
@@ -18,6 +19,8 @@ export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
 	labelIds?: ReadonlyArray<string>;
 	/** Its Card identifier, like `MAL-12`; none on a Template. */
 	identifier?: string | null;
+	/** Its due date; none on a Template. */
+	dueOn?: string | null;
 };
 
 /** A Card's title on its face. */
@@ -55,6 +58,7 @@ function CardBody({
 				ids={card.labelIds ?? []}
 				className="mt-1.5"
 			/>
+			{card.dueOn && <DueDate dueOn={card.dueOn} className="mt-1.5" />}
 			<CardIdentifier card={card} />
 		</span>
 	);

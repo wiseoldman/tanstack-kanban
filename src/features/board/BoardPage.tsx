@@ -62,8 +62,8 @@ export interface BoardActions {
 	deleteColumn: (columnId: string) => Promise<void>;
 	moveColumn: (columnId: string, toIndex: number) => void;
 	/**
-	 * Adds a Card at the bottom of its Column, with its description and
-	 * Labels: all of it is saved, or none of it.
+	 * Adds a Card at the bottom of its Column, with its description, Labels
+	 * and due date: all of it is saved, or none of it.
 	 */
 	addCard: (card: NewCard) => Promise<void>;
 	updateCard: (cardId: string, changes: CardChanges) => Promise<void>;
@@ -96,6 +96,8 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
 	labelIds: ReadonlyArray<string>;
 	/** Its Card identifier, like `MAL-12`; none on a Template. */
 	identifier?: string | null;
+	/** Its due date; none on a Template. */
+	dueOn?: string | null;
 };
 
 /** What the board view shows: a Board, or a User's own Template. */
@@ -440,6 +442,7 @@ export function BoardPage({
 					columnId={addingTo}
 					columns={columns}
 					labels={labels}
+					dueDates={kind === "board"}
 					actions={{
 						create: actions.addCard,
 						createLabel: (name, color) => actions.createLabel(name, color),
@@ -455,6 +458,7 @@ export function BoardPage({
 					card={openCard}
 					columns={columns}
 					labels={labels}
+					dueDates={kind === "board"}
 					labelActions={{
 						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
 						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),

@@ -12,8 +12,8 @@ import { addCard, deleteCard, moveCard, updateCard } from "./queries";
 // board/view.ts).
 
 /**
- * Adds a Card at the bottom of a Column, with its description and Labels:
- * all of it is saved, or none of it.
+ * Adds a Card at the bottom of a Column, with its description, Labels and
+ * due date: all of it is saved, or none of it.
  */
 export const addCardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
@@ -23,6 +23,7 @@ export const addCardFn = createServerFn({ method: "POST" })
 			title: string;
 			description?: string;
 			labelIds?: string[];
+			dueOn?: string | null;
 		}) => ({
 			columnId: String(input.columnId),
 			title: String(input.title),
@@ -31,6 +32,7 @@ export const addCardFn = createServerFn({ method: "POST" })
 			labelIds: Array.isArray(input.labelIds)
 				? input.labelIds.map(String)
 				: undefined,
+			dueOn: dueDateInput(input.dueOn),
 		}),
 	)
 	.handler(async ({ context, data }) =>
@@ -39,19 +41,26 @@ export const addCardFn = createServerFn({ method: "POST" })
 				title: data.title,
 				description: data.description,
 				labelIds: data.labelIds,
+				dueOn: data.dueOn,
 			}),
 		),
 	);
 
-/** Changes a Card's title, description or both. */
+/** Changes any of a Card's title, description and due date (null clears it). */
 export const updateCardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
 	.validator(
-		(input: { cardId: string; title?: string; description?: string }) => ({
+		(input: {
+			cardId: string;
+			title?: string;
+			description?: string;
+			dueOn?: string | null;
+		}) => ({
 			cardId: String(input.cardId),
 			title: input.title === undefined ? undefined : String(input.title),
 			description:
 				input.description === undefined ? undefined : String(input.description),
+			dueOn: dueDateInput(input.dueOn),
 		}),
 	)
 	.handler(async ({ context, data }) =>
@@ -59,6 +68,7 @@ export const updateCardFn = createServerFn({ method: "POST" })
 			await updateCard(await getDb(), context.user.id, data.cardId, {
 				title: data.title,
 				description: data.description,
+				dueOn: data.dueOn,
 			}),
 		),
 	);
@@ -97,6 +107,12 @@ export const deleteCardFn = createServerFn({ method: "POST" })
 	.handler(async ({ context, data }) => {
 		found(await deleteCard(await getDb(), context.user.id, data.cardId));
 	});
+
+/** Anything else becomes text, which the queries reject unless it is a day. */
+function dueDateInput(value: unknown): string | null | undefined {
+	if (value === undefined || value === null) return value;
+	return String(value);
+}
 
 function found<T>(result: T | undefined | false): T {
 	if (result === undefined || result === false) throw new Error("Not found");
