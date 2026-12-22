@@ -46,6 +46,12 @@ export const card = pgTable(
 		 * `boardId` is, so null only on a Template.
 		 */
 		number: integer("number"),
+		/**
+		 * The Due date: one moment in time, or null without one. The browser
+		 * shows it in its own time zone. Always null on a Template, which
+		 * `addCard` and `updateCard` see to.
+		 */
+		dueAt: timestamp("due_at", { withTimezone: true }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -71,16 +77,23 @@ export const card = pgTable(
 
 export type Card = typeof card.$inferSelect;
 
-/** What an edit of a Card may change: its title, its description or both. */
-export type CardChanges = Partial<Pick<Card, "title" | "description">>;
+/**
+ * What an edit of a Card may change: any of its title, its description and
+ * its due date (null clears it).
+ */
+export type CardChanges = Partial<
+	Pick<Card, "title" | "description" | "dueAt">
+>;
 
 /**
  * A Card to be added, from the New card dialog: its Column, title,
- * description and the ids of its Labels, saved together or not at all.
+ * description, the ids of its Labels and its due date if it has one, saved
+ * together or not at all.
  */
 export interface NewCard {
 	columnId: string;
 	title: string;
 	description: string;
 	labelIds: string[];
+	dueAt?: Date | null;
 }

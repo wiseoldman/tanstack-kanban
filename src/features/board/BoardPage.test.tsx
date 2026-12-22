@@ -74,6 +74,7 @@ const cards: Array<{
 	title: string;
 	description: string;
 	labelIds: string[];
+	dueAt?: Date | null;
 }> = [
 	{
 		id: "dig",
@@ -232,6 +233,50 @@ describe("BoardPage", () => {
 			}),
 		);
 		expect(actions.deleteBoard).toHaveBeenCalledOnce();
+	});
+
+	it("shows a Card's due date after its Labels, and nothing on one without", () => {
+		renderPage(actions(), columns, {
+			cards: [
+				{
+					...cards[0],
+					labelIds: ["urgent"],
+					dueAt: new Date(2030, 11, 24, 17, 0),
+				},
+				cards[1],
+			],
+		});
+
+		expect(
+			screen.getByRole("button", {
+				name: /^Dig beds.*Urgent.*Due: ?24 Dec 2030, 17:00$/,
+			}),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Sow peas" }),
+		).toBeInTheDocument();
+	});
+
+	it("saves a due date picked on an open Card", async () => {
+		const today = new Date();
+		const dueAt = new Date(
+			today.getFullYear(),
+			today.getMonth(),
+			today.getDate(),
+			17,
+		);
+		const pickToday = async (user: ReturnType<typeof userEvent.setup>) => {
+			await user.click(screen.getByRole("button", { name: "Add due date" }));
+			await user.click(screen.getByRole("button", { name: /^Today/ }));
+			await user.keyboard("{Escape}");
+		};
+		const { actions: given, user } = renderPage(actions(), columns, {
+			openCardId: "sow",
+		});
+
+		await pickToday(user);
+
+		expect(given.updateCard).toHaveBeenCalledWith("sow", { dueAt });
 	});
 
 	it("has a header with the name, then Filter, Add column and the actions menu", () => {
@@ -783,7 +828,10 @@ describe("BoardPage's scrolling Columns", () => {
 describe("BoardPage for a Template", () => {
 	function renderTemplate(
 		given = actions(),
-		{ labelFilter }: { labelFilter?: string[] } = {},
+		{
+			labelFilter,
+			openCardId,
+		}: { labelFilter?: string[]; openCardId?: string } = {},
 	) {
 		const onUseTemplate = vi.fn(async (_name: string) => {});
 		// Dig beds carries Weeds, Buy seeds carries Urgent.
@@ -801,12 +849,27 @@ describe("BoardPage for a Template", () => {
 				labels={labels}
 				actions={given}
 				labelFilter={labelFilter}
+				openCardId={openCardId}
 				onUseTemplate={onUseTemplate}
 				onOpenCard={() => {}}
 			/>,
 		);
 		return { actions: given, onUseTemplate, user: userEvent.setup() };
 	}
+
+	it("offers no due date, on a new Card or an open one", async () => {
+		const { user } = renderTemplate();
+		const dueDate = () => screen.queryByRole("button", { name: /due date/i });
+
+		await user.click(screen.getAllByRole("button", { name: "Add card" })[0]);
+		expect(screen.getByRole("dialog", { name: "New card" })).toBeVisible();
+		expect(dueDate()).not.toBeInTheDocument();
+		await user.keyboard("{Escape}");
+
+		renderTemplate(actions(), { openCardId: "dig" });
+		expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+		expect(dueDate()).not.toBeInTheDocument();
+	});
 
 	it("has a header with its name, then Add column and the actions menu", () => {
 		renderTemplate();

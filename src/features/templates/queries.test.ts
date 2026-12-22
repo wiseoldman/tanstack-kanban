@@ -594,6 +594,31 @@ describe("Make template, and using an own Template", () => {
 		);
 	});
 
+	it("leaves due dates out of the Template and of the Boards made from it", async () => {
+		const source = await copyContents(db, ada, { name: "Work" }, contents);
+		const [first] = await listCards(db, ada, { boardId: source.id });
+		if (!first) throw new Error("No Card");
+		const dueAt = new Date("2026-12-24T16:00:00.000Z");
+		await updateCard(db, ada, first.id, { dueAt });
+
+		const template = await made(source.id, "Work template");
+		const board = await createBoardFromTemplate(db, ada, {
+			name: "Next",
+			templateId: template.id,
+		});
+		if (!board) throw new Error("No Board");
+
+		const dueDates = async (holder: Holder) =>
+			(await listCards(db, ada, holder)).map((c) => c.dueAt);
+		expect(await dueDates({ boardId: source.id })).toEqual([dueAt, null, null]);
+		expect(await dueDates({ templateId: template.id })).toEqual([
+			null,
+			null,
+			null,
+		]);
+		expect(await dueDates({ boardId: board.id })).toEqual([null, null, null]);
+	});
+
 	it("won't use another User's Template", async () => {
 		const template = await createTemplate(db, ada, { name: "Sprint" });
 

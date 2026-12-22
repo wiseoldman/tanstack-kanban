@@ -296,4 +296,50 @@ describe("NewCardDialog", () => {
 			);
 		});
 	});
+
+	describe("due date", () => {
+		it("is saved together with the rest of the Card", async () => {
+			const given = actions();
+			render(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					actions={given}
+					dueDates
+				/>,
+			);
+			const user = userEvent.setup();
+			const today = new Date();
+
+			await user.type(titleBox(), "Dig beds");
+			await user.click(screen.getByRole("button", { name: "Add due date" }));
+			const picker = screen.getByRole("dialog", { name: "Due date" });
+			await user.click(within(picker).getByRole("button", { name: /^Today/ }));
+			await user.keyboard("{Escape}");
+			expect(given.create).not.toHaveBeenCalled();
+			await user.click(createButton());
+
+			expect(given.create).toHaveBeenCalledOnce();
+			expect(given.create).toHaveBeenCalledWith({
+				columnId: "doing",
+				title: "Dig beds",
+				description: "",
+				labelIds: [],
+				dueAt: new Date(
+					today.getFullYear(),
+					today.getMonth(),
+					today.getDate(),
+					17,
+				),
+			});
+		});
+
+		it("isn't offered without `dueDates`, as on a Template", () => {
+			renderDialog();
+
+			expect(
+				screen.queryByRole("button", { name: /due/i }),
+			).not.toBeInTheDocument();
+		});
+	});
 });
