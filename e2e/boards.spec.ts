@@ -18,6 +18,29 @@ async function createBoard(page: Page, name: string) {
 	await expect(dialog).toBeHidden();
 }
 
+/** Goes to a page from the sidebar, without loading a new page. */
+async function goTo(page: Page, name: "Boards" | "Templates") {
+	const openMenu = page.getByRole("button", { name: "Open menu" });
+	const link = page.getByRole("link", { name, exact: true });
+	// Neither can be reached until a dialog that is closing has gone.
+	await expect(openMenu.or(link)).toBeVisible();
+	const inMenu = await openMenu.isVisible();
+	if (inMenu) await openMenu.click();
+	await link.click();
+	// The menu slides away; the next goTo must not find its link still there.
+	if (inMenu) await expect(link).toBeHidden();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/** Every server function the page calls from now on, by URL. */
+function serverFnCalls(page: Page): string[] {
+	const calls: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().includes("/_serverFn/")) calls.push(request.url());
+	});
+	return calls;
+}
+
 test("a new User sees no Boards, creates some from New, newest first, and opens one", async ({
 	page,
 }) => {
@@ -143,6 +166,109 @@ test("each Board shows how many Cards are on it", async ({ page }) => {
 		"Garden 2 cards",
 		"Empty 0 cards",
 	]);
+});
+
+test("the Boards are in the server's HTML, and aren't fetched again on load", async ({
+	page,
+}) => {
+	await signIn(page);
+	await createBoard(page, "Garden");
+	const html = await (await page.request.get("/")).text();
+	expect(html).toMatch(/<span[^>]*>Garden<\/span>/);
+
+	const calls = serverFnCalls(page);
+	await page.goto("/");
+	await waitForHydration(page);
+	await page.waitForLoadState("networkidle");
+
+	await expect(boardLinks(page)).toHaveText(["Garden 0 cards"]);
+	expect(calls).toEqual([]);
+});
+
+test("a rename and a delete show on going straight back to the list", async ({
+	page,
+}) => {
+	await signIn(page);
+	await createBoard(page, "Garden");
+	await createBoard(page, "Home");
+
+	await boardLinks(page).filter({ hasText: "Garden" }).click();
+	await page.getByRole("button", { name: "Garden", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Board name" });
+	await nameBox.fill("Allotment");
+	await nameBox.press("Enter");
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Allotment" }),
+	).toBeVisible();
+	await goTo(page, "Boards");
+	// Read once, not waited for: the old name never shows.
+	expect(await boardLinks(page).allTextContents()).toEqual([
+		"Home 0 cards",
+		"Allotment 0 cards",
+	]);
+
+	await boardLinks(page).filter({ hasText: "Allotment" }).click();
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete board" }).click();
+	await page
+		.getByRole("alertdialog", { name: "Delete this board?" })
+		.getByRole("button", { name: "Delete", exact: true })
+		.click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Boards" }),
+	).toBeVisible();
+	expect(await boardLinks(page).allTextContents()).toEqual(["Home 0 cards"]);
+});
+
+test("a Board made in another tab shows on coming back, once 30 seconds have passed", async ({
+	page,
+	context,
+}) => {
+	await page.clock.install();
+	await signIn(page);
+	await createBoard(page, "Garden");
+	const other = await context.newPage();
+	await other.goto("/");
+	await createBoard(other, "Home");
+	const returnToTab = () =>
+		page.evaluate(() =>
+			document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+		);
+
+	// Still fresh: coming back fetches nothing.
+	const calls = serverFnCalls(page);
+	await returnToTab();
+	await page.waitForLoadState("networkidle");
+	expect(calls).toEqual([]);
+
+	await page.clock.fastForward("00:31");
+	await returnToTab();
+	await expect(boardLinks(page)).toHaveText(["Home 0 cards", "Garden 0 cards"]);
+});
+
+test("offline, creating a Board fails at once, keeps the dialog open and isn't sent later", async ({
+	page,
+	context,
+}) => {
+	await signIn(page);
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "New board" }).click();
+	const dialog = page.getByRole("dialog", { name: "New board" });
+	await dialog.getByLabel("Name").fill("Garden");
+
+	await context.setOffline(true);
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(dialog.getByRole("alert")).toHaveText(
+		"Couldn't create the board. Try again.",
+	);
+	await expect(dialog.getByLabel("Name")).toHaveValue("Garden");
+
+	await context.setOffline(false);
+	await page.waitForLoadState("networkidle");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(dialog).toBeHidden();
+	// Only the second try was saved.
+	await expect(boardLinks(page)).toHaveText(["Garden 0 cards"]);
 });
 
 test("another User's Board, and a missing one, show not found", async ({

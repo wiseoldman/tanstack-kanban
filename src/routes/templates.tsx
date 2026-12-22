@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Outlet,
@@ -7,12 +8,18 @@ import {
 
 import { TemplateList } from "#/features/templates/TemplateList";
 import {
-	createTemplateFn,
-	getTemplates,
-} from "#/features/templates/templates.functions";
+	loadTemplates,
+	refreshTemplateList,
+	templatesQuery,
+} from "#/features/templates/template-queries";
+import { createTemplateFn } from "#/features/templates/templates.functions";
 
 export const Route = createFileRoute("/templates")({
-	loader: () => getTemplates(),
+	loader: {
+		handler: ({ context }) => loadTemplates(context.queryClient),
+		// As on `/`: never show the list from before a change.
+		staleReloadMode: "blocking",
+	},
 	head: () => ({ meta: [{ title: "Templates · TanStack Kanban" }] }),
 	component: Templates,
 });
@@ -24,21 +31,34 @@ export const Route = createFileRoute("/templates")({
  * list when one is open.
  */
 function Templates() {
-	const own = Route.useLoaderData();
+	const listShows = useChildMatches().length === 0;
+	// Off while a Template is open, so its page never refetches the list. Still
+	// read here then, which keeps it cached: coming back doesn't run the loader.
+	const { data: own = [] } = useQuery({
+		...templatesQuery,
+		enabled: listShows,
+	});
 	const router = useRouter();
+	const queryClient = useQueryClient();
+
+	const create = useMutation({
+		mutationFn: (name: string) => createTemplateFn({ data: { name } }),
+		// Not waited for: New leaves this page.
+		onSuccess: () => void refreshTemplateList(queryClient),
+	});
 
 	/** New opens the new, empty Template to fill in. */
-	async function create(name: string) {
-		const template = await createTemplateFn({ data: { name } });
+	async function createAndOpen(name: string) {
+		const template = await create.mutateAsync(name);
 		await router.navigate({
 			to: "/templates/$templateId",
 			params: { templateId: template.id },
 		});
 	}
 
-	return useChildMatches().length > 0 ? (
-		<Outlet />
+	return listShows ? (
+		<TemplateList own={own} onCreate={createAndOpen} />
 	) : (
-		<TemplateList own={own} onCreate={create} />
+		<Outlet />
 	);
 }
