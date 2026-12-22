@@ -415,6 +415,21 @@ test("the list and the New dialog follow a Template made, changed and deleted mo
 	expect(await offered()).toEqual([]);
 });
 
+test("the list is still there after a long stay on a Template", async ({
+	page,
+}) => {
+	await page.clock.install();
+	await signIn(page, { path: "/templates" });
+	await newTemplate(page, "Sprint");
+
+	// React Query drops what no page has read for 5 minutes.
+	await page.clock.fastForward("10:00");
+	await goTo(page, "Templates");
+
+	// Read once, not waited for: the list never shows empty.
+	expect(await ownTemplates(page).getByRole("link").count()).toBe(1);
+});
+
 test("Make template and Use template show in the lists already opened", async ({
 	page,
 }) => {
@@ -471,7 +486,9 @@ test("offline, creating a Template keeps the dialog open with an error", async (
 	await dialog.getByRole("textbox").fill("Sprint");
 	await context.setOffline(true);
 	await dialog.getByRole("button", { name: "Create", exact: true }).click();
-	await expect(dialog.getByRole("alert")).toBeVisible();
+	await expect(dialog.getByRole("alert")).toHaveText(
+		"Couldn't create the template. Try again.",
+	);
 	await expect(dialog.getByRole("textbox")).toHaveValue("Sprint");
 });
 

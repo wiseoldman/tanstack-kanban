@@ -89,18 +89,20 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 	await expect(boardLinks(page)).toHaveText(["Home 0 cards"]);
 });
 
-/** Goes to a page from the sidebar, without loading a new page. */
-async function goTo(page: Page, name: "Boards") {
+/** Goes to the Boards page from the sidebar, without loading a new page. */
+async function goToBoards(page: Page) {
 	const openMenu = page.getByRole("button", { name: "Open menu" });
-	const link = page.getByRole("link", { name, exact: true });
+	const link = page.getByRole("link", { name: "Boards", exact: true });
 	// Neither can be reached until a dialog that is closing has gone.
 	await expect(openMenu.or(link)).toBeVisible();
 	const inMenu = await openMenu.isVisible();
 	if (inMenu) await openMenu.click();
 	await link.click();
-	// The menu slides away; the next goTo must not find its link still there.
+	// The menu slides away; the next call must not find its link still there.
 	if (inMenu) await expect(link).toBeHidden();
-	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Boards" }),
+	).toBeVisible();
 }
 
 test("archiving and unarchiving show in both tabs at once, though both were already open", async ({
@@ -129,7 +131,7 @@ test("archiving and unarchiving show in both tabs at once, though both were alre
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await menuItem(page, "Unarchive board").click();
 	await expect(archivedBadge(page)).toHaveCount(0);
-	await goTo(page, "Boards");
+	await goToBoards(page);
 	expect(await boardLinks(page).allTextContents()).toEqual([
 		"Home 0 cards",
 		"Garden 0 cards",

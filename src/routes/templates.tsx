@@ -1,8 +1,4 @@
-import {
-	useMutation,
-	useQueryClient,
-	useSuspenseQuery,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Outlet,
@@ -35,12 +31,13 @@ export const Route = createFileRoute("/templates")({
  * list when one is open.
  */
 function Templates() {
-	return useChildMatches().length > 0 ? <Outlet /> : <List />;
-}
-
-/** Reads the list only while it shows, so an open Template never refetches it. */
-function List() {
-	const own = useSuspenseQuery(templatesQuery).data;
+	const listShows = useChildMatches().length === 0;
+	// Off while a Template is open, so its page never refetches the list. Still
+	// read here then, which keeps it cached: coming back doesn't run the loader.
+	const { data: own = [] } = useQuery({
+		...templatesQuery,
+		enabled: listShows,
+	});
 	const router = useRouter();
 	const queryClient = useQueryClient();
 
@@ -50,17 +47,18 @@ function List() {
 		onSuccess: () => void refreshTemplateList(queryClient),
 	});
 
-	return (
-		<TemplateList
-			own={own}
-			// New opens the new, empty Template to fill in.
-			onCreate={async (name) => {
-				const template = await create.mutateAsync(name);
-				await router.navigate({
-					to: "/templates/$templateId",
-					params: { templateId: template.id },
-				});
-			}}
-		/>
+	/** New opens the new, empty Template to fill in. */
+	async function createAndOpen(name: string) {
+		const template = await create.mutateAsync(name);
+		await router.navigate({
+			to: "/templates/$templateId",
+			params: { templateId: template.id },
+		});
+	}
+
+	return listShows ? (
+		<TemplateList own={own} onCreate={createAndOpen} />
+	) : (
+		<Outlet />
 	);
 }
