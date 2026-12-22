@@ -33,7 +33,7 @@ A **Card**'s short name on its **Board**: the **Board key**, a dash and the **Ca
 _Avoid_: Card id (that is the internal one), ticket number
 
 **Due date**:
-The day and time a **Card** on a **Board** should be finished by. It is optional, is one moment in time, and is shown in the time zone of whoever looks at it. A **Card** is overdue once that moment has passed, in every **Column**. **Cards** on a **Template** have none.
+The day a **Card** on a **Board** should be finished by. It is optional, and is a calendar day with no time of day. A **Card** is overdue once that day has passed where it is looked at, in every **Column**. **Cards** on a **Template** have none.
 _Avoid_: Deadline, end date, reminder
 
 **Label**:

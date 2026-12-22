@@ -20,7 +20,7 @@ export type CardView = Pick<Card, "id" | "columnId" | "title"> & {
 	/** Its Card identifier, like `MAL-12`; none on a Template. */
 	identifier?: string | null;
 	/** Its due date; none on a Template. */
-	dueAt?: Date | null;
+	dueOn?: string | null;
 };
 
 /** A Card's title on its face. */
@@ -58,7 +58,7 @@ function CardBody({
 				ids={card.labelIds ?? []}
 				className="mt-1.5"
 			/>
-			{card.dueAt && <DueDate dueAt={card.dueAt} className="mt-1.5" />}
+			{card.dueOn && <DueDate dueOn={card.dueOn} className="mt-1.5" />}
 			<CardIdentifier card={card} />
 		</span>
 	);

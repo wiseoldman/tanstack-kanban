@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
+import { toDay } from "./due-date";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
@@ -512,27 +513,28 @@ describe("CardDialog when fresh data arrives", () => {
 });
 
 describe("CardDialog due date", () => {
-	const due = new Date(2030, 11, 24, 9, 45);
+	const due = "2030-12-24";
 
-	function renderWithDueDate(dueAt: Date | null, given = actions()) {
-		const dialog = (dueAt: Date | null) => (
+	function renderWithDueDate(dueOn: string | null, given = actions()) {
+		const dialog = (dueOn: string | null) => (
 			<CardDialog
-				card={{ ...card, dueAt }}
+				card={{ ...card, dueOn }}
 				columns={columns}
 				actions={given}
 				dueDates
 			/>
 		);
-		const { rerender } = render(dialog(dueAt));
+		const { rerender } = render(dialog(dueOn));
 		return {
 			actions: given,
 			user: userEvent.setup(),
 			/** The Card as it comes back from the server. */
-			refresh: (next: Date | null) => rerender(dialog(next)),
+			refresh: (next: string | null) => rerender(dialog(next)),
 		};
 	}
 
-	const dueButton = () => screen.getByRole("button", { name: /due/i });
+	const dueButton = () =>
+		screen.getByRole("button", { name: /^(add due date|(over)?due:)/i });
 	const picker = () => screen.getByRole("dialog", { name: "Due date" });
 	const day = (name: RegExp) => within(picker()).getByRole("button", { name });
 
@@ -544,54 +546,39 @@ describe("CardDialog due date", () => {
 		).not.toBeInTheDocument();
 	});
 
-	it("saves a picked day at 17:00 when there was none, without a Save button", async () => {
+	it("saves a picked day at once and closes the calendar", async () => {
 		const { actions, user } = renderWithDueDate(null);
-		const today = new Date();
 
 		await user.click(screen.getByRole("button", { name: "Add due date" }));
 		await user.click(day(/^Today/));
 
 		expect(actions.update).toHaveBeenCalledOnce();
-		expect(actions.update).toHaveBeenCalledWith({
-			dueAt: new Date(
-				today.getFullYear(),
-				today.getMonth(),
-				today.getDate(),
-				17,
-			),
-		});
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: toDay(new Date()) });
+		expect(
+			screen.queryByRole("dialog", { name: "Due date" }),
+		).not.toBeInTheDocument();
 	});
 
-	it("keeps the time when another day is picked", async () => {
+	it("changes the day", async () => {
 		const { actions, user } = renderWithDueDate(due);
 
 		await user.click(dueButton());
 		await user.click(day(/December 27th, 2030/));
 
-		expect(actions.update).toHaveBeenCalledWith({
-			dueAt: new Date(2030, 11, 27, 9, 45),
-		});
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: "2030-12-27" });
 	});
 
-	it("saves a new time once, when its box is left or the picker closed", async () => {
+	it("closes only the calendar on Escape", async () => {
 		const { actions, user } = renderWithDueDate(due);
 
 		await user.click(dueButton());
-		const time = within(picker()).getByLabelText("Time");
-		expect(time).toHaveValue("09:45");
-		await user.clear(time);
-		await user.type(time, "11:30");
-		expect(actions.update).not.toHaveBeenCalled();
 		await user.keyboard("{Escape}");
 
-		expect(actions.update).toHaveBeenCalledOnce();
-		expect(actions.update).toHaveBeenCalledWith({
-			dueAt: new Date(2030, 11, 24, 11, 30),
-		});
+		expect(actions.update).not.toHaveBeenCalled();
 		expect(actions.close).not.toHaveBeenCalled();
 	});
 
-	it("clears the due date", async () => {
+	it("clears the due date from under the calendar", async () => {
 		const { actions, user } = renderWithDueDate(due);
 
 		await user.click(dueButton());
@@ -599,7 +586,7 @@ describe("CardDialog due date", () => {
 			within(picker()).getByRole("button", { name: "Clear due date" }),
 		);
 
-		expect(actions.update).toHaveBeenCalledWith({ dueAt: null });
+		expect(actions.update).toHaveBeenCalledWith({ dueOn: null });
 		expect(
 			screen.getByRole("button", { name: "Add due date" }),
 		).toBeInTheDocument();
@@ -619,14 +606,13 @@ describe("CardDialog due date", () => {
 
 		await user.click(dueButton());
 		await user.click(day(/December 27th, 2030/));
-		await user.keyboard("{Escape}");
-		expect(dueButton()).toHaveTextContent("27 Dec 2030, 09:45");
+		expect(dueButton()).toHaveTextContent("27 Dec 2030");
 		await act(async () => fail());
 
 		expect(toast.error).toHaveBeenCalledWith(
 			"Couldn't save the due date. Try again.",
 		);
-		expect(dueButton()).toHaveTextContent("24 Dec 2030, 09:45");
+		expect(dueButton()).toHaveTextContent("24 Dec 2030");
 	});
 
 	it("saves quick changes one after another, so the last one wins", async () => {
@@ -638,16 +624,16 @@ describe("CardDialog due date", () => {
 
 		await user.click(dueButton());
 		await user.click(day(/December 27th, 2030/));
+		await user.click(dueButton());
 		await user.click(day(/December 28th, 2030/));
 		expect(update).toHaveBeenCalledOnce();
 
-		refresh(new Date(2030, 11, 27, 9, 45));
+		refresh("2030-12-27");
 		await act(async () => finish[0]?.());
 		expect(update).toHaveBeenCalledTimes(2);
 		expect(update).toHaveBeenLastCalledWith({
-			dueAt: new Date(2030, 11, 28, 9, 45),
+			dueOn: "2030-12-28",
 		});
-		await user.keyboard("{Escape}");
-		expect(dueButton()).toHaveTextContent("28 Dec 2030, 09:45");
+		expect(dueButton()).toHaveTextContent("28 Dec 2030");
 	});
 });

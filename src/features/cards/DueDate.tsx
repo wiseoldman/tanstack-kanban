@@ -14,31 +14,31 @@ function onClockCheck(check: () => void) {
 
 /**
  * Whether the due date has passed, kept up to date while the page is open.
- * Null on the server and while hydrating: only the browser knows its time
- * zone, so until then there is nothing right to show.
+ * Null on the server and while hydrating: only the browser knows what day it
+ * is there, so until then there is nothing right to show.
  */
-function useOverdue(dueAt: Date): boolean | null {
+function useOverdue(dueOn: string): boolean | null {
 	return useSyncExternalStore(
 		onClockCheck,
-		() => isOverdue(dueAt, new Date()),
+		() => isOverdue(dueOn, new Date()),
 		() => null,
 	);
 }
 
 /**
- * A due date with a clock icon, in the browser's time zone: red once it has
- * passed, and said in words for screen readers. The server renders only the
- * icon, on a line as tall, so nothing moves when the date appears. Spans
- * only, so it can sit inside a Card's button.
+ * A due date with a clock icon: red once its day has passed, and said in words
+ * for screen readers. The server renders only the icon, on a line as tall, so
+ * nothing moves when the date appears. Spans only, so it can sit inside a
+ * Card's button.
  */
 export function DueDate({
-	dueAt,
+	dueOn,
 	className,
 }: {
-	dueAt: Date;
+	dueOn: string;
 	className?: string;
 }) {
-	const overdue = useOverdue(dueAt);
+	const overdue = useOverdue(dueOn);
 	return (
 		<span
 			data-overdue={overdue || undefined}
@@ -55,9 +55,7 @@ export function DueDate({
 			) : (
 				<span>
 					<span className="sr-only">{overdue ? "Overdue: " : "Due: "}</span>
-					<time dateTime={dueAt.toISOString()}>
-						{formatDueDate(dueAt, new Date())}
-					</time>
+					<time dateTime={dueOn}>{formatDueDate(dueOn, new Date())}</time>
 				</span>
 			)}
 		</span>

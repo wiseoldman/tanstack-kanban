@@ -79,16 +79,16 @@ export async function addCard(
 		title: string;
 		description?: string;
 		labelIds?: string[];
-		dueAt?: Date | null;
+		dueOn?: string | null;
 	},
 ): Promise<Card | undefined> {
 	const title = cardTitle(values.title);
 	const description = cardDescription(values.description ?? "");
 	const labelIds = [...new Set(values.labelIds ?? [])];
-	const dueAt = cardDueDate(values.dueAt ?? null);
+	const dueOn = cardDueDate(values.dueOn ?? null);
 	const holder = await ownedColumnHolder(db, ownerId, columnId);
 	if (!holder) return undefined;
-	if (dueAt && !("boardId" in holder)) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
+	if (dueOn && !("boardId" in holder)) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
 	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
 	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
@@ -126,7 +126,7 @@ export async function addCard(
 					number,
 					title,
 					description,
-					dueAt,
+					dueOn,
 					position: keyBetween(last?.position ?? null, null),
 				})
 				.returning(),
@@ -179,12 +179,12 @@ export async function updateCard(
 	if (values.description !== undefined) {
 		changes.description = cardDescription(values.description);
 	}
-	if (values.dueAt !== undefined) changes.dueAt = cardDueDate(values.dueAt);
+	if (values.dueOn !== undefined) changes.dueOn = cardDueDate(values.dueOn);
 	if (!isUuid(cardId)) return undefined;
 	if (Object.keys(changes).length === 0) {
 		return findCard(db, ownerId, cardId);
 	}
-	if (changes.dueAt) {
+	if (changes.dueOn) {
 		// A Card never moves between a Board and a Template, so this still
 		// holds when the update runs.
 		const current = await findCard(db, ownerId, cardId);
@@ -352,10 +352,16 @@ function cardDescription(raw: string): string {
 	return raw;
 }
 
-/** As given; throws when it isn't a real date. */
-function cardDueDate(raw: Date | null): Date | null {
-	if (raw && Number.isNaN(raw.getTime())) {
-		throw new Error("A due date must be a valid date");
-	}
+/** As given; throws when it isn't a real day written "YYYY-MM-DD". */
+function cardDueDate(raw: string | null): string | null {
+	if (raw === null) return null;
+	const day = new Date(`${raw}T00:00:00Z`);
+	// The round trip catches days that don't exist, like 31 April, which
+	// `Date` would move into the next month.
+	const real =
+		/^\d{4}-\d{2}-\d{2}$/.test(raw) &&
+		!Number.isNaN(day.getTime()) &&
+		day.toISOString().startsWith(raw);
+	if (!real) throw new Error("A due date must be a valid date");
 	return raw;
 }

@@ -11,9 +11,9 @@ Every Card is in one Column (`card.column_id`, deleted with it, and so with its 
 
 ## Due dates
 
-A Card on a Board can have a due date (`card.due_at`): a day and a time, stored as one moment. `DueDatePicker`, in the Card dialog and the New card dialog, is a button that opens a calendar with a time box and Clear due date. A first day gets 17:00, and another day keeps the time (`due-date.ts`). In the Card dialog a picked day saves at once, and a time when its box is left; the button shows the new date meanwhile, but the Card's face waits for the save like any other edit. Quick changes save one after another, and a failed save brings the old date back with a toast.
+A Card on a Board can have a due date (`card.due_on`): a day, with no time or time zone, handled as "YYYY-MM-DD" (`due-date.ts`). `DueDatePicker`, in the Card dialog and the New card dialog, is a button that opens a calendar; picking a day closes it. With a date, Clear due date sits under the calendar, which scrolls above it on a short screen. In the Card dialog a pick saves at once: the button shows the new date meanwhile, but the Card's face waits for the save like any other edit. Quick changes save one after another, and a failed save brings the old date back with a toast.
 
-`DueDate` shows it with a clock icon, under the Labels on the Card's face and on the picker's button. It turns red once the moment has passed, in every Column, because the app can't tell when a Card is finished; an open page checks every 30 seconds. Dates are shown and picked in the browser's time zone, which the server doesn't know, so the server renders only the icon and the browser fills in the date.
+`DueDate` shows it with a clock icon, under the Labels on the Card's face and on the picker's button. It turns red once the day has passed, in every Column, because the app can't tell when a Card is finished; an open page checks every 30 seconds. Which day is today depends on where the User is, which the server doesn't know, so the server renders only the icon and the browser fills in the date.
 
 Cards on a Template have none: `BoardPage` offers the picker only on a Board, `addCard` and `updateCard` refuse one, and copying to or from a Template leaves it out (`readContents`, templates/queries.ts).
 

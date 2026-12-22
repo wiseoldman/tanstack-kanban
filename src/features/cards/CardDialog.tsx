@@ -70,7 +70,7 @@ export function CardDialog({
 		labelIds?: ReadonlyArray<string>;
 		/** Its Card identifier, like `MAL-12`; none on a Template. */
 		identifier?: string | null;
-		dueAt?: Date | null;
+		dueOn?: string | null;
 	};
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	/** The Board's Labels. */
@@ -96,8 +96,8 @@ export function CardDialog({
 		failure: "Couldn't save the description. Try again.",
 	});
 
-	const dueDate = useSavedDueDate(card.dueAt ?? null, (dueAt) =>
-		actions.update({ dueAt }),
+	const dueDate = useSavedDueDate(card.dueOn ?? null, (dueOn) =>
+		actions.update({ dueOn }),
 	);
 
 	/** Closing unmounts the boxes without a blur: save what's in them first. */
@@ -170,7 +170,7 @@ export function CardDialog({
 					</div>
 				)}
 				{dueDates && (
-					<DueDatePicker dueAt={dueDate.shown} onChange={dueDate.save} />
+					<DueDatePicker dueOn={dueDate.shown} onChange={dueDate.save} />
 				)}
 				{/* Phones stack Move to, Copy link, then Delete card, not reversed (#194). */}
 				<DialogFooter className="flex-col sm:justify-between">
@@ -269,29 +269,28 @@ function useSavedField({
  * another, so quick ones can't reach the server out of order.
  */
 function useSavedDueDate(
-	saved: Date | null,
-	update: (dueAt: Date | null) => Promise<void>,
+	saved: string | null,
+	update: (dueOn: string | null) => Promise<void>,
 ) {
-	const [unsaved, setUnsaved] = useState<{ dueAt: Date | null } | null>(null);
+	const [unsaved, setUnsaved] = useState<{ dueOn: string | null } | null>(null);
 	const lastSave = useRef(Promise.resolve());
 	const saving = useRef(0);
-	const shown = unsaved ? unsaved.dueAt : saved;
-	const savedTime = saved?.getTime();
+	const shown = unsaved ? unsaved.dueOn : saved;
 
 	// A saved change stays on show until the refreshed Card arrives, which can
 	// be a moment after `update` resolves: the old date would flash otherwise.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the saved date changes, whatever it is.
 	useEffect(() => {
 		if (saving.current === 0) setUnsaved(null);
-	}, [savedTime]);
+	}, [saved]);
 
-	function save(dueAt: Date | null) {
-		if (dueAt?.getTime() === shown?.getTime()) return;
-		const change = { dueAt };
+	function save(dueOn: string | null) {
+		if (dueOn === shown) return;
+		const change = { dueOn };
 		setUnsaved(change);
 		saving.current++;
 		lastSave.current = lastSave.current
-			.then(() => update(dueAt))
+			.then(() => update(dueOn))
 			.catch(() => {
 				toast.error("Couldn't save the due date. Try again.");
 				// Unless a later change is on show by now.

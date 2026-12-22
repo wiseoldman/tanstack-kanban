@@ -17,6 +17,8 @@ import {
 	vi,
 } from "vitest";
 
+import { toDay } from "#/features/cards/due-date";
+
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
@@ -74,7 +76,7 @@ const cards: Array<{
 	title: string;
 	description: string;
 	labelIds: string[];
-	dueAt?: Date | null;
+	dueOn?: string | null;
 }> = [
 	{
 		id: "dig",
@@ -241,7 +243,7 @@ describe("BoardPage", () => {
 				{
 					...cards[0],
 					labelIds: ["urgent"],
-					dueAt: new Date(2030, 11, 24, 17, 0),
+					dueOn: "2030-12-24",
 				},
 				cards[1],
 			],
@@ -249,7 +251,7 @@ describe("BoardPage", () => {
 
 		expect(
 			screen.getByRole("button", {
-				name: /^Dig beds.*Urgent.*Due: ?24 Dec 2030, 17:00$/,
+				name: /^Dig beds.*Urgent.*Due: ?24 Dec 2030$/,
 			}),
 		).toBeInTheDocument();
 		expect(
@@ -258,13 +260,6 @@ describe("BoardPage", () => {
 	});
 
 	it("saves a due date picked on an open Card", async () => {
-		const today = new Date();
-		const dueAt = new Date(
-			today.getFullYear(),
-			today.getMonth(),
-			today.getDate(),
-			17,
-		);
 		const { actions: given, user } = renderPage(actions(), columns, {
 			openCardId: "sow",
 		});
@@ -272,7 +267,9 @@ describe("BoardPage", () => {
 		await user.click(screen.getByRole("button", { name: "Add due date" }));
 		await user.click(screen.getByRole("button", { name: /^Today/ }));
 
-		expect(given.updateCard).toHaveBeenCalledWith("sow", { dueAt });
+		expect(given.updateCard).toHaveBeenCalledWith("sow", {
+			dueOn: toDay(new Date()),
+		});
 	});
 
 	it("has a header with the name, then Filter, Add column and the actions menu", () => {

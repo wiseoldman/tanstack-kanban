@@ -5,9 +5,9 @@ import { clickUntil } from "./helpers/click";
 import { pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 
-// Due dates (#264): a Card on a Board gets a day and a time, shown under its
-// Labels and red once it has passed. The browser is in a time zone the
-// server is never in, so a date the server drew itself would be wrong. Runs
+// Due dates (#264): a Card on a Board gets a day, shown under its Labels and
+// red once that day has passed. The browser is in a time zone the server is
+// never in, so a "today" the server worked out itself would be wrong. Runs
 // at both viewports; each test signs in as its own new User.
 
 test.use({ timezoneId: "Pacific/Auckland" });
@@ -43,11 +43,15 @@ function complaints(page: Page): string[] {
 function the15th(page: Page, months: number) {
 	return page.evaluate((months) => {
 		const now = new Date();
-		const day = new Date(now.getFullYear(), now.getMonth() + months, 15, 17);
+		const day = new Date(now.getFullYear(), now.getMonth() + months, 15);
 		const month = day.toLocaleString("en-US", { month: "short" });
 		const year =
 			day.getFullYear() === now.getFullYear() ? "" : ` ${day.getFullYear()}`;
-		return { iso: day.toISOString(), text: `15 ${month}${year}` };
+		const two = (n: number) => String(n).padStart(2, "0");
+		return {
+			iso: `${day.getFullYear()}-${two(day.getMonth() + 1)}-15`,
+			text: `15 ${month}${year}`,
+		};
 	}, months);
 }
 
@@ -87,37 +91,31 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 	await picker(page)
 		.getByRole("button", { name: / 15th, / })
 		.click();
-	await expect(picker(page).getByLabel("Time")).toHaveValue("17:00");
-	await page.keyboard.press("Escape");
 	await expect(picker(page)).toBeHidden();
 	await newCard.getByRole("button", { name: "Create card" }).click();
 	await expect(newCard).toBeHidden();
 
 	const face = card(page, "Sow peas");
-	await expect(face).toContainText(`Due: ${next.text}, 17:00`);
+	await expect(face).toContainText(`Due: ${next.text}`);
 	await expect(face.locator("time")).toHaveAttribute("datetime", next.iso);
 
 	// The Card looks the same while it is dragged.
 	await face.focus();
 	await pickUpWithKeyboard(page, /^Picked up card Sow peas|is over position 1/);
-	await expect(page.locator(".card-lifted")).toContainText(
-		`${next.text}, 17:00`,
-	);
+	await expect(page.locator(".card-lifted")).toContainText(next.text);
 	await page.keyboard.press("Escape");
 	await expect(page.locator(".card-lifted")).toHaveCount(0);
 
-	// Another time, and then another day, which keeps it.
+	// Another day.
 	await face.click();
 	const dialog = page.getByRole("dialog", { name: "Sow peas" });
 	const due = dialog.getByRole("button", { name: /^Due: / });
 	await due.click();
-	await picker(page).getByLabel("Time").fill("08:30");
 	await picker(page)
 		.getByRole("button", { name: / 16th, / })
 		.click();
-	await page.keyboard.press("Escape");
 	await expect(picker(page)).toBeHidden();
-	const changed = `${next.text.replace("15", "16")}, 08:30`;
+	const changed = next.text.replace("15", "16");
 	await expect(due).toContainText(changed);
 	await expect(page.locator("li time")).toHaveText(changed);
 
@@ -156,17 +154,14 @@ test("a passed due date is overdue, in words and in red", async ({ page }) => {
 	await picker(page)
 		.getByRole("button", { name: / 15th, / })
 		.click();
-	await page.keyboard.press("Escape");
 	await newCard.getByRole("button", { name: "Create card" }).click();
 	await expect(newCard).toBeHidden();
 
 	const face = card(page, "Dig beds");
-	await expect(face).toHaveAccessibleName(
-		new RegExp(`Overdue: ${past.text}, 17:00`),
-	);
+	await expect(face).toHaveAccessibleName(new RegExp(`Overdue: ${past.text}`));
 	await page.reload();
 	await waitForHydration(page);
-	await expect(face).toContainText(`Overdue: ${past.text}, 17:00`);
+	await expect(face).toContainText(`Overdue: ${past.text}`);
 	const dueDate = face.locator("[data-overdue]");
 	await expect(dueDate).toBeVisible();
 	for (const scheme of ["light", "dark"] as const) {
@@ -191,9 +186,6 @@ test("works with the keyboard alone", async ({ page }) => {
 	).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("Enter");
-	const time = picker(page).getByLabel("Time");
-	await expect(time).toHaveValue("17:00");
-	await page.keyboard.press("Escape");
 	await expect(picker(page)).toBeHidden();
 	await newCard.getByRole("textbox", { name: "Title" }).press("Enter");
 	await expect(newCard).toBeHidden();
@@ -206,22 +198,9 @@ test("works with the keyboard alone", async ({ page }) => {
 	await expect(
 		picker(page).getByRole("button", { name: /, selected$/ }),
 	).toBeFocused();
-	await page.keyboard.press("Tab");
-	await expect(time).toBeFocused();
-	await time.fill("09:15");
-	await time.press("Enter");
-	await expect(picker(page)).toBeHidden();
-	await expect(due).toContainText("09:15");
-	await expect(due).toBeFocused();
-
-	await due.press("Enter");
-	await expect(picker(page)).toBeVisible();
 	const clear = picker(page).getByRole("button", { name: "Clear due date" });
-	// Past the time box, which has a stop for each of its parts.
-	await expect(async () => {
-		await page.keyboard.press("Tab");
-		await expect(clear).toBeFocused({ timeout: 100 });
-	}).toPass();
+	await page.keyboard.press("Tab");
+	await expect(clear).toBeFocused();
 	await page.keyboard.press("Enter");
 	await expect(
 		dialog.getByRole("button", { name: "Add due date" }),
@@ -229,4 +208,26 @@ test("works with the keyboard alone", async ({ page }) => {
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 	await expect(card(page, "Water beds").locator("time")).toHaveCount(0);
+});
+
+test("Clear due date stays on screen on a short screen, and today isn't overdue", async ({
+	page,
+}) => {
+	await newBoard(page);
+	const newCard = await openNewCard(page, "Water beds");
+	await newCard.getByRole("button", { name: "Add due date" }).click();
+	await picker(page)
+		.getByRole("button", { name: /^Today/ })
+		.click();
+	await newCard.getByRole("button", { name: "Create card" }).click();
+	await expect(newCard).toBeHidden();
+	await expect(card(page, "Water beds")).toContainText(/Due: /);
+
+	await page.setViewportSize({ width: 390, height: 560 });
+	await card(page, "Water beds").click();
+	const dialog = page.getByRole("dialog", { name: "Water beds" });
+	await dialog.getByRole("button", { name: /^Due: / }).click();
+	await expect(
+		picker(page).getByRole("button", { name: "Clear due date" }),
+	).toBeInViewport({ ratio: 1 });
 });

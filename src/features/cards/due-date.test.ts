@@ -1,57 +1,35 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDueDate, isOverdue, withDay, withTime } from "./due-date";
+import { formatDueDate, fromDay, isOverdue, toDay } from "./due-date";
 
-// Local times throughout, as the User picks them, so these pass in any time zone.
+// Local times throughout, so these pass in any time zone.
 
 describe("isOverdue", () => {
-	const due = new Date(2026, 11, 24, 17, 0);
-
-	it("is false until the due date, and true once it has passed", () => {
-		expect(isOverdue(due, new Date(2026, 11, 24, 16, 59, 59))).toBe(false);
-		expect(isOverdue(due, due)).toBe(false);
-		expect(isOverdue(due, new Date(2026, 11, 24, 17, 0, 1))).toBe(true);
-	});
-});
-
-describe("withDay", () => {
-	it("sets the time to 17:00 when there is no due date yet", () => {
-		expect(withDay(null, new Date(2026, 11, 24))).toEqual(
-			new Date(2026, 11, 24, 17, 0),
+	it("is false up to the end of the due day, and true from the next", () => {
+		expect(isOverdue("2026-12-24", new Date(2026, 11, 23, 12))).toBe(false);
+		expect(isOverdue("2026-12-24", new Date(2026, 11, 24, 23, 59, 59))).toBe(
+			false,
 		);
-	});
-
-	it("keeps the time when the day changes", () => {
-		expect(
-			withDay(new Date(2026, 11, 24, 9, 45), new Date(2027, 6, 1)),
-		).toEqual(new Date(2027, 6, 1, 9, 45));
+		expect(isOverdue("2026-12-24", new Date(2026, 11, 25, 0, 0))).toBe(true);
 	});
 });
 
-describe("withTime", () => {
-	const due = new Date(2026, 11, 24, 17, 0);
-
-	it("keeps the day when the time changes", () => {
-		expect(withTime(due, "08:05")).toEqual(new Date(2026, 11, 24, 8, 5));
-	});
-
-	it("keeps the due date when the time is left empty", () => {
-		expect(withTime(due, "")).toEqual(due);
+describe("toDay and fromDay", () => {
+	it("keep the local calendar day, late and early", () => {
+		expect(toDay(new Date(2026, 11, 24, 23, 59))).toBe("2026-12-24");
+		expect(toDay(new Date(2027, 0, 1, 0, 0))).toBe("2027-01-01");
+		expect(fromDay("2026-12-24")).toEqual(new Date(2026, 11, 24));
 	});
 });
 
 describe("formatDueDate", () => {
 	const now = new Date(2026, 11, 1);
 
-	it("shows the day and the time", () => {
-		expect(formatDueDate(new Date(2026, 11, 4, 9, 5), now)).toBe(
-			"4 Dec, 09:05",
-		);
+	it("shows the day", () => {
+		expect(formatDueDate("2026-12-04", now)).toBe("4 Dec");
 	});
 
 	it("adds the year when it isn't this one", () => {
-		expect(formatDueDate(new Date(2027, 0, 2, 17, 0), now)).toBe(
-			"2 Jan 2027, 17:00",
-		);
+		expect(formatDueDate("2027-01-02", now)).toBe("2 Jan 2027");
 	});
 });

@@ -97,7 +97,7 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
 	/** Its Card identifier, like `MAL-12`; none on a Template. */
 	identifier?: string | null;
 	/** Its due date; none on a Template. */
-	dueAt?: Date | null;
+	dueOn?: string | null;
 };
 
 /** What the board view shows: a Board, or a User's own Template. */

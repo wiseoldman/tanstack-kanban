@@ -1,1 +1,0 @@
-ALTER TABLE "card" ADD COLUMN "due_at" timestamp with time zone;

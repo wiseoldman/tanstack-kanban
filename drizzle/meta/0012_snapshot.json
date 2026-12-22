@@ -1,5 +1,5 @@
 {
-	"id": "45695ecf-b23d-4ec8-a2be-45b270757745",
+	"id": "fce327df-2048-4dbd-b48c-d9e21fdeb1aa",
 	"prevId": "8d10e08e-ed11-4320-89dc-1c59087fa4df",
 	"version": "7",
 	"dialect": "postgresql",
@@ -609,9 +609,9 @@
 					"primaryKey": false,
 					"notNull": false
 				},
-				"due_at": {
-					"name": "due_at",
-					"type": "timestamp with time zone",
+				"due_on": {
+					"name": "due_on",
+					"type": "date",
 					"primaryKey": false,
 					"notNull": false
 				},

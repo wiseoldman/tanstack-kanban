@@ -598,8 +598,8 @@ describe("Make template, and using an own Template", () => {
 		const source = await copyContents(db, ada, { name: "Work" }, contents);
 		const [first] = await listCards(db, ada, { boardId: source.id });
 		if (!first) throw new Error("No Card");
-		const dueAt = new Date("2026-12-24T16:00:00.000Z");
-		await updateCard(db, ada, first.id, { dueAt });
+		const dueOn = "2026-12-24";
+		await updateCard(db, ada, first.id, { dueOn });
 
 		const template = await made(source.id, "Work template");
 		const board = await createBoardFromTemplate(db, ada, {
@@ -609,8 +609,8 @@ describe("Make template, and using an own Template", () => {
 		if (!board) throw new Error("No Board");
 
 		const dueDates = async (holder: Holder) =>
-			(await listCards(db, ada, holder)).map((c) => c.dueAt);
-		expect(await dueDates({ boardId: source.id })).toEqual([dueAt, null, null]);
+			(await listCards(db, ada, holder)).map((c) => c.dueOn);
+		expect(await dueDates({ boardId: source.id })).toEqual([dueOn, null, null]);
 		expect(await dueDates({ templateId: template.id })).toEqual([
 			null,
 			null,

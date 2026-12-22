@@ -70,7 +70,7 @@ export function NewCardDialog({
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [labelIds, setLabelIds] = useState<string[]>([]);
-	const [dueAt, setDueAt] = useState<Date | null>(null);
+	const [dueOn, setDueAt] = useState<string | null>(null);
 	const [column, setColumn] = useState(columnId);
 	const [busy, setBusy] = useState(false);
 	const titleId = useId();
@@ -92,7 +92,7 @@ export function NewCardDialog({
 				title: trimmed,
 				description,
 				labelIds: picked,
-				...(dueAt && { dueAt }),
+				...(dueOn && { dueOn }),
 			});
 			actions.close();
 		} catch {
@@ -157,7 +157,7 @@ export function NewCardDialog({
 						/>
 						<LabelChips labels={labels} ids={picked} />
 					</div>
-					{dueDates && <DueDatePicker dueAt={dueAt} onChange={setDueAt} />}
+					{dueDates && <DueDatePicker dueOn={dueOn} onChange={setDueAt} />}
 					<div className="grid gap-2">
 						<Label htmlFor={columnSelectId}>Column</Label>
 						<select

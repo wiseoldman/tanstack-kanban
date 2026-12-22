@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
 	check,
+	date,
 	foreignKey,
 	integer,
 	pgTable,
@@ -47,11 +48,10 @@ export const card = pgTable(
 		 */
 		number: integer("number"),
 		/**
-		 * The Due date: one moment in time, or null without one. The browser
-		 * shows it in its own time zone. Always null on a Template, which
-		 * `addCard` and `updateCard` see to.
+		 * The Due date: a day as "YYYY-MM-DD", or null without one. Always
+		 * null on a Template, which `addCard` and `updateCard` see to.
 		 */
-		dueAt: timestamp("due_at", { withTimezone: true }),
+		dueOn: date("due_on", { mode: "string" }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -82,7 +82,7 @@ export type Card = typeof card.$inferSelect;
  * its due date (null clears it).
  */
 export type CardChanges = Partial<
-	Pick<Card, "title" | "description" | "dueAt">
+	Pick<Card, "title" | "description" | "dueOn">
 >;
 
 /**
@@ -95,5 +95,5 @@ export interface NewCard {
 	title: string;
 	description: string;
 	labelIds: string[];
-	dueAt?: Date | null;
+	dueOn?: string | null;
 }

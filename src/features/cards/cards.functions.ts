@@ -23,7 +23,7 @@ export const addCardFn = createServerFn({ method: "POST" })
 			title: string;
 			description?: string;
 			labelIds?: string[];
-			dueAt?: Date | null;
+			dueOn?: string | null;
 		}) => ({
 			columnId: String(input.columnId),
 			title: String(input.title),
@@ -32,7 +32,7 @@ export const addCardFn = createServerFn({ method: "POST" })
 			labelIds: Array.isArray(input.labelIds)
 				? input.labelIds.map(String)
 				: undefined,
-			dueAt: dueDateInput(input.dueAt),
+			dueOn: dueDateInput(input.dueOn),
 		}),
 	)
 	.handler(async ({ context, data }) =>
@@ -41,7 +41,7 @@ export const addCardFn = createServerFn({ method: "POST" })
 				title: data.title,
 				description: data.description,
 				labelIds: data.labelIds,
-				dueAt: data.dueAt,
+				dueOn: data.dueOn,
 			}),
 		),
 	);
@@ -54,13 +54,13 @@ export const updateCardFn = createServerFn({ method: "POST" })
 			cardId: string;
 			title?: string;
 			description?: string;
-			dueAt?: Date | null;
+			dueOn?: string | null;
 		}) => ({
 			cardId: String(input.cardId),
 			title: input.title === undefined ? undefined : String(input.title),
 			description:
 				input.description === undefined ? undefined : String(input.description),
-			dueAt: dueDateInput(input.dueAt),
+			dueOn: dueDateInput(input.dueOn),
 		}),
 	)
 	.handler(async ({ context, data }) =>
@@ -68,7 +68,7 @@ export const updateCardFn = createServerFn({ method: "POST" })
 			await updateCard(await getDb(), context.user.id, data.cardId, {
 				title: data.title,
 				description: data.description,
-				dueAt: data.dueAt,
+				dueOn: data.dueOn,
 			}),
 		),
 	);
@@ -108,10 +108,10 @@ export const deleteCardFn = createServerFn({ method: "POST" })
 		found(await deleteCard(await getDb(), context.user.id, data.cardId));
 	});
 
-/** Anything but a date becomes an invalid one, which the queries reject. */
-function dueDateInput(value: unknown): Date | null | undefined {
+/** Anything else becomes text, which the queries reject unless it is a day. */
+function dueDateInput(value: unknown): string | null | undefined {
 	if (value === undefined || value === null) return value;
-	return value instanceof Date ? value : new Date(Number.NaN);
+	return String(value);
 }
 
 function found<T>(result: T | undefined | false): T {
