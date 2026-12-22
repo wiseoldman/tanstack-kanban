@@ -155,8 +155,9 @@ type MenuDialog =
  * confirmation since they can be undone, and Delete. An `archived` Board has
  * an Archived badge beside its name. A Board's
  * header also has the Label filter; a Template has none. From tablet width
- * up it is one row, if the name keeps enough of it; on a phone the name has a row of its own, where it wraps
- * instead of being cut short, and the buttons sit under it. Under the header the
+ * up it is one row, if the name keeps enough of it; on a phone the name has
+ * a row of its own, where it wraps instead of being cut short, and the
+ * buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
  * Cards to add and drag. The page fills the screen and doesn't scroll: the
  * header stays put, and a Column too long for the rest scrolls its Cards.

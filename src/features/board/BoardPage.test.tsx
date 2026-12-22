@@ -1266,6 +1266,13 @@ describe("BoardPage's views", () => {
 		expect(days.queryByText("Sow peas")).not.toBeInTheDocument();
 	});
 
+	it("has both views on an archived Board too", () => {
+		render(<BoardPage {...page} archived view="calendar" />);
+
+		expect(viewTab("Board")).toBeInTheDocument();
+		expect(calendar()).toBeInTheDocument();
+	});
+
 	it("has no calendar on a Template, whatever the view", () => {
 		render(<BoardPage {...page} kind="template" view="calendar" />);
 

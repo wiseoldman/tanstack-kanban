@@ -149,6 +149,18 @@ test("switches views, changes month, and keeps both through a reload and Back", 
 	await expect(day(page, next.iso)).toContainText("Sow peas");
 	await expectFits(page, viewTab(page, "Calendar"));
 
+	// Back goes through the months, then to the Board view, and Forward again.
+	await page.goBack();
+	await expect(monthHeading(page)).toHaveText((await dateIn(page, 2, 1)).name);
+	await page.goBack();
+	await page.goBack();
+	await expect(monthHeading(page)).toHaveText(now.name);
+	await page.goBack();
+	await expect(calendar(page)).toBeHidden();
+	await expect(viewTab(page, "Board")).toHaveAttribute("aria-selected", "true");
+	for (let i = 0; i < 4; i++) await page.goForward();
+	await expect(monthHeading(page)).toHaveText(next.name);
+
 	// Away from the Board, and Back.
 	await page.goto("/settings");
 	await page.goBack();

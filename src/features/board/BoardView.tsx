@@ -77,8 +77,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  *
  * `rename` and `remove` save the Board's or Template's own name and deletion;
  * `leave` goes to the list it was on, after a delete or an archive. The open
- * Card, the Label filter, the view and its month live in the URL: `onSearch` writes them there.
- * `makeTemplate`, on a Board, puts Make template in the header's actions
+ * Card, the Label filter, the view and its month live in the URL: `onSearch`
+ * writes them there. `makeTemplate`, on a Board, puts Make template in the header's actions
  * menu; `makeBoard`, on a Template, puts Use template there. `archive`, on an
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
