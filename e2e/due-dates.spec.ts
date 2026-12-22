@@ -12,6 +12,15 @@ import { waitForHydration } from "./helpers/hydration";
 
 test.use({ timezoneId: "Pacific/Auckland" });
 
+/**
+ * Tailwind's red-700 and red-400: 6.4:1 on a Card in light and 5.5:1 in dark,
+ * and still over 4.5:1 on a hovered one.
+ */
+const OVERDUE_RED = {
+	light: "oklch(0.505 0.213 27.518)",
+	dark: "oklch(0.704 0.191 22.216)",
+};
+
 const card = (page: Page, title: string) =>
 	page
 		.getByRole("list", { name: "Cards in To do", exact: true })
@@ -158,7 +167,14 @@ test("a passed due date is overdue, in words and in red", async ({ page }) => {
 	await page.reload();
 	await waitForHydration(page);
 	await expect(face).toContainText(`Overdue: ${past.text}, 17:00`);
-	await expect(face.locator("[data-overdue]")).toBeVisible();
+	const dueDate = face.locator("[data-overdue]");
+	await expect(dueDate).toBeVisible();
+	for (const scheme of ["light", "dark"] as const) {
+		await page.emulateMedia({ colorScheme: scheme });
+		await expect
+			.poll(() => dueDate.evaluate((el) => getComputedStyle(el).color))
+			.toBe(OVERDUE_RED[scheme]);
+	}
 
 	expect(errors).toEqual([]);
 });
@@ -166,12 +182,7 @@ test("a passed due date is overdue, in words and in red", async ({ page }) => {
 test("works with the keyboard alone", async ({ page }) => {
 	await newBoard(page);
 	const newCard = await openNewCard(page, "Water beds");
-	await newCard.getByRole("textbox", { name: "Title" }).press("Enter");
-	await expect(newCard).toBeHidden();
-
-	await card(page, "Water beds").press("Enter");
-	const dialog = page.getByRole("dialog", { name: "Water beds" });
-	const add = dialog.getByRole("button", { name: "Add due date" });
+	const add = newCard.getByRole("button", { name: "Add due date" });
 	await add.focus();
 	await add.press("Enter");
 	// The calendar opens on today.
@@ -182,13 +193,24 @@ test("works with the keyboard alone", async ({ page }) => {
 	await page.keyboard.press("Enter");
 	const time = picker(page).getByLabel("Time");
 	await expect(time).toHaveValue("17:00");
+	await page.keyboard.press("Escape");
+	await expect(picker(page)).toBeHidden();
+	await newCard.getByRole("textbox", { name: "Title" }).press("Enter");
+	await expect(newCard).toBeHidden();
 
+	await card(page, "Water beds").press("Enter");
+	const dialog = page.getByRole("dialog", { name: "Water beds" });
+	const due = dialog.getByRole("button", { name: /^Due: / });
+	await due.press("Enter");
+	// This time it opens on the picked day.
+	await expect(
+		picker(page).getByRole("button", { name: /, selected$/ }),
+	).toBeFocused();
 	await page.keyboard.press("Tab");
 	await expect(time).toBeFocused();
 	await time.fill("09:15");
 	await time.press("Enter");
 	await expect(picker(page)).toBeHidden();
-	const due = dialog.getByRole("button", { name: /^Due: / });
 	await expect(due).toContainText("09:15");
 	await expect(due).toBeFocused();
 
@@ -201,7 +223,9 @@ test("works with the keyboard alone", async ({ page }) => {
 		await expect(clear).toBeFocused({ timeout: 100 });
 	}).toPass();
 	await page.keyboard.press("Enter");
-	await expect(add).toBeFocused();
+	await expect(
+		dialog.getByRole("button", { name: "Add due date" }),
+	).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 	await expect(card(page, "Water beds").locator("time")).toHaveCount(0);

@@ -265,16 +265,12 @@ describe("BoardPage", () => {
 			today.getDate(),
 			17,
 		);
-		const pickToday = async (user: ReturnType<typeof userEvent.setup>) => {
-			await user.click(screen.getByRole("button", { name: "Add due date" }));
-			await user.click(screen.getByRole("button", { name: /^Today/ }));
-			await user.keyboard("{Escape}");
-		};
 		const { actions: given, user } = renderPage(actions(), columns, {
 			openCardId: "sow",
 		});
 
-		await pickToday(user);
+		await user.click(screen.getByRole("button", { name: "Add due date" }));
+		await user.click(screen.getByRole("button", { name: /^Today/ }));
 
 		expect(given.updateCard).toHaveBeenCalledWith("sow", { dueAt });
 	});
