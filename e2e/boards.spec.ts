@@ -2,6 +2,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { waitForHydration } from "./helpers/hydration";
+import { goTo, returnToTab } from "./helpers/navigation";
+import { serverFnCalls } from "./helpers/server-calls";
 
 // Boards belong to their User (#110), at both viewports. Each test signs in
 // as its own new User, who starts with no Boards.
@@ -16,29 +18,6 @@ async function createBoard(page: Page, name: string) {
 	await dialog.getByLabel("Name").fill(name);
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await expect(dialog).toBeHidden();
-}
-
-/** Goes to a page from the sidebar, without loading a new page. */
-async function goTo(page: Page, name: "Boards" | "Templates") {
-	const openMenu = page.getByRole("button", { name: "Open menu" });
-	const link = page.getByRole("link", { name, exact: true });
-	// Neither can be reached until a dialog that is closing has gone.
-	await expect(openMenu.or(link)).toBeVisible();
-	const inMenu = await openMenu.isVisible();
-	if (inMenu) await openMenu.click();
-	await link.click();
-	// The menu slides away; the next goTo must not find its link still there.
-	if (inMenu) await expect(link).toBeHidden();
-	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-}
-
-/** Every server function the page calls from now on, by URL. */
-function serverFnCalls(page: Page): string[] {
-	const calls: string[] = [];
-	page.on("request", (request) => {
-		if (request.url().includes("/_serverFn/")) calls.push(request.url());
-	});
-	return calls;
 }
 
 test("a new User sees no Boards, creates some from New, newest first, and opens one", async ({
@@ -230,19 +209,15 @@ test("a Board made in another tab shows on coming back, once 30 seconds have pas
 	const other = await context.newPage();
 	await other.goto("/");
 	await createBoard(other, "Home");
-	const returnToTab = () =>
-		page.evaluate(() =>
-			document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
-		);
 
 	// Still fresh: coming back fetches nothing.
 	const calls = serverFnCalls(page);
-	await returnToTab();
+	await returnToTab(page);
 	await page.waitForLoadState("networkidle");
 	expect(calls).toEqual([]);
 
 	await page.clock.fastForward("00:31");
-	await returnToTab();
+	await returnToTab(page);
 	await expect(boardLinks(page)).toHaveText(["Home 0 cards", "Garden 0 cards"]);
 });
 

@@ -1,11 +1,13 @@
 import {
+	type FetchQueryOptions,
 	type QueryClient,
 	type QueryKey,
 	queryOptions,
 } from "@tanstack/react-query";
 
 import type { BoardsTab } from "./BoardList";
-import { getBoards } from "./boards.functions";
+import { getBoard, getBoards } from "./boards.functions";
+import type { Holder } from "./holder";
 
 /** The start of both lists' keys. */
 const BOARD_LISTS_KEY = ["boards", "list"];
@@ -18,32 +20,78 @@ export const boardsQuery = (tab: BoardsTab) =>
 	});
 
 /**
- * For a loader: fetches the list if it isn't cached, or if a change made it
- * out of date, so the page never opens on the list from before the change.
- * A list that is only old is left for the page to refresh in the background.
+ * The cache entry of one Board or own Template, with its Columns, Cards and
+ * Labels. It names the Board, never its owner (ADR 0005).
  */
+export const viewKey = (holder: Holder) =>
+	"boardId" in holder
+		? ["boards", "view", holder.boardId]
+		: ["templates", "view", holder.templateId];
+
+/** One Board with all it holds, or null when it is missing or someone else's. */
+export const boardQuery = (boardId: string) =>
+	queryOptions({
+		queryKey: viewKey({ boardId }),
+		queryFn: () => getBoard({ data: { boardId } }),
+	});
+
+/**
+ * For a loader: fetches the data if it isn't cached, or if a change made it
+ * out of date, so a page never opens on what was there before the change.
+ * Data that is only old is left for the page to refresh in the background.
+ */
+export function loadQuery<T, Key extends QueryKey>(
+	queryClient: QueryClient,
+	query: FetchQueryOptions<T, Error, T, Key>,
+): Promise<T> {
+	return queryClient.fetchQuery({ ...query, staleTime: Infinity });
+}
+
+/** `loadQuery` for the Boards in one tab of `/`. */
 export async function loadBoards(
 	queryClient: QueryClient,
 	tab: BoardsTab,
 ): Promise<void> {
-	await queryClient.fetchQuery({ ...boardsQuery(tab), staleTime: Infinity });
+	await loadQuery(queryClient, boardsQuery(tab));
 }
 
 /** Call after any change that shows on `/`: refreshes Active and Archived. */
 export function refreshBoardLists(queryClient: QueryClient): Promise<void> {
-	return refreshLists(queryClient, BOARD_LISTS_KEY);
+	return refresh(queryClient, BOARD_LISTS_KEY);
+}
+
+/** Call after any change to a Board or Template, or to what is on it. */
+export function refreshView(
+	queryClient: QueryClient,
+	holder: Holder,
+): Promise<void> {
+	return refresh(queryClient, viewKey(holder));
 }
 
 /**
- * Marks the lists under `queryKey` out of date. One on screen is fetched
- * again before this resolves; the others wait for their next visit.
+ * Like `refreshView`, for a change that leaves the page: the next visit
+ * fetches it, and the page doesn't show the change on its way out.
  */
-export async function refreshLists(
+export async function expireView(
+	queryClient: QueryClient,
+	holder: Holder,
+): Promise<void> {
+	const queryKey = viewKey(holder);
+	// A refresh under way may have been read before the change.
+	await queryClient.cancelQueries({ queryKey });
+	await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+}
+
+/**
+ * Marks what is cached under `queryKey` out of date. What is on screen is
+ * fetched again before this resolves; the rest waits for its next visit.
+ */
+export async function refresh(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
 ): Promise<void> {
-	// A list already on its way to a page may have been read before the
-	// change, and arriving would mark it fresh: mark it again once it's here.
+	// Data already on its way to a page may have been read before the change,
+	// and arriving would mark it fresh: mark it again once it's here.
 	for (const query of queryClient
 		.getQueryCache()
 		.findAll({ queryKey, type: "inactive", fetchStatus: "fetching" })) {

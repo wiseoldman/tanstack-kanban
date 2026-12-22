@@ -2,10 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createQueryClient } from "#/query-client";
 
-import { boardsQuery, loadBoards, refreshBoardLists } from "./board-queries";
-import { getBoards } from "./boards.functions";
+import {
+	boardQuery,
+	boardsQuery,
+	expireView,
+	loadBoards,
+	loadQuery,
+	refreshBoardLists,
+} from "./board-queries";
+import { getBoard, getBoards } from "./boards.functions";
 
-vi.mock("./boards.functions", () => ({ getBoards: vi.fn() }));
+vi.mock("./boards.functions", () => ({
+	getBoard: vi.fn(),
+	getBoards: vi.fn(),
+}));
 
 type Boards = Awaited<ReturnType<typeof getBoards>>;
 
@@ -90,5 +100,32 @@ describe("refreshBoardLists", () => {
 				named("After"),
 			);
 		});
+	});
+});
+
+describe("expireView", () => {
+	it("makes the next visit fetch the Board, even if a refresh from before the change was under way", async () => {
+		const client = createQueryClient();
+		const read = vi.mocked(getBoard);
+		const garden = { board: { name: "Garden" } };
+		read.mockResolvedValueOnce(garden as never);
+		const query = boardQuery("garden");
+		await loadQuery(client, query);
+		let answer = (_: unknown) => {};
+		read.mockReturnValueOnce(
+			new Promise((resolve) => {
+				answer = resolve;
+			}) as never,
+		);
+		const refresh = client.fetchQuery({ ...query, staleTime: 0 });
+		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+
+		// Deleted meanwhile.
+		await expireView(client, { boardId: "garden" });
+		answer(garden);
+		await refresh;
+		read.mockResolvedValueOnce(null);
+
+		expect(await loadQuery(client, query)).toBeNull();
 	});
 });

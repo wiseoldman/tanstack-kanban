@@ -4,6 +4,8 @@ import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
+import { goTo } from "./helpers/navigation";
+import { serverFnCalls } from "./helpers/server-calls";
 
 // A User's own Templates (#117): New on /templates, editing one in the board
 // view, Make template from a Board, Use template, the New dialog's picker,
@@ -317,29 +319,6 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	await expect(heading(page)).toHaveText("Kept");
 	await expect(columnNames(page)).toHaveText(["Only"]);
 });
-
-/** Goes to a page from the sidebar, without loading a new page. */
-async function goTo(page: Page, name: "Boards" | "Templates") {
-	const openMenu = page.getByRole("button", { name: "Open menu" });
-	const link = page.getByRole("link", { name, exact: true });
-	// Neither can be reached until a dialog that is closing has gone.
-	await expect(openMenu.or(link)).toBeVisible();
-	const inMenu = await openMenu.isVisible();
-	if (inMenu) await openMenu.click();
-	await link.click();
-	// The menu slides away; the next goTo must not find its link still there.
-	if (inMenu) await expect(link).toBeHidden();
-	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-}
-
-/** Every server function the page calls from now on, by URL. */
-function serverFnCalls(page: Page): string[] {
-	const calls: string[] = [];
-	page.on("request", (request) => {
-		if (request.url().includes("/_serverFn/")) calls.push(request.url());
-	});
-	return calls;
-}
 
 test("the Templates are in the server's HTML, and aren't fetched again on load", async ({
 	page,

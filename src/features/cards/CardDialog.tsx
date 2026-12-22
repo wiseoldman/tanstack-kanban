@@ -193,10 +193,11 @@ export function CardDialog({
 }
 
 /**
- * A draft of a saved text that follows it when it changes on the server.
- * `commit` saves the draft as `clean` makes it, unless that is what was
- * last saved or loaded (so a value is never saved twice); `clean` returns
- * null for a draft that can't be saved, and the saved text comes back.
+ * A draft of a saved text that follows it when it changes on the server,
+ * unless the User has changed the draft: then the draft stays, and wins when
+ * it is saved. `commit` saves the draft as `clean` makes it, unless that is
+ * what was last saved or loaded; `clean` returns null for a draft that can't
+ * be saved, and the saved text comes back.
  */
 function useSavedField({
 	saved,
@@ -211,10 +212,18 @@ function useSavedField({
 	failure: string;
 }) {
 	const [draft, setDraft] = useState(saved);
+	/** The last text loaded, or handed to a save since. */
 	const last = useRef(saved);
+	/** The last text loaded. */
+	const loaded = useRef(saved);
+	const saving = useRef(0);
 	useEffect(() => {
+		loaded.current = saved;
+		// While a save is under way this can be the text from before it.
+		if (saving.current > 0) return;
+		const before = last.current;
 		last.current = saved;
-		setDraft(saved);
+		setDraft((current) => (current === before ? saved : current));
 	}, [saved]);
 
 	async function commit() {
@@ -223,14 +232,18 @@ function useSavedField({
 			setDraft(last.current);
 			return;
 		}
+		// As it will come back from the server, so it doesn't count as changed.
+		setDraft(value);
 		if (value === last.current) return;
-		const previous = last.current;
 		last.current = value;
+		saving.current++;
 		try {
 			await save(value);
 		} catch {
-			last.current = previous;
+			last.current = loaded.current;
 			toast.error(failure);
+		} finally {
+			saving.current--;
 		}
 	}
 

@@ -1,58 +1,67 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 
 import { BoardView, validateBoardSearch } from "#/features/board/BoardView";
-import { refreshBoardLists } from "#/features/board/board-queries";
+import { loadQuery, refreshBoardLists } from "#/features/board/board-queries";
+import { useView } from "#/features/board/instant-changes";
+import { usePageTitle } from "#/features/board/use-page-title";
 import { TemplateNotFound } from "#/features/templates/TemplateNotFound";
-import { loadTemplates } from "#/features/templates/template-queries";
+import { templateQuery } from "#/features/templates/template-queries";
 import {
 	createBoardFromTemplateFn,
 	deleteTemplateFn,
-	getTemplate,
 	renameTemplateFn,
 } from "#/features/templates/templates.functions";
 
+/** The page's title, by the Template's name; without one, it wasn't found. */
+const titleOf = (name: string | undefined) =>
+	name === undefined
+		? "Template not found · TanStack Kanban"
+		: `${name} · Templates · TanStack Kanban`;
+
 export const Route = createFileRoute("/templates/$templateId")({
 	validateSearch: validateBoardSearch,
-	loader: async ({ params }) => {
-		const view = await getTemplate({
-			data: { templateId: params.templateId },
-		});
-		// Another User's Template is a 404 too, like a missing one.
-		if (!view) throw notFound();
-		return view;
+	loader: {
+		handler: async ({ context: { queryClient }, params: { templateId } }) => {
+			const view = await loadQuery(queryClient, templateQuery(templateId));
+			// Another User's Template is a 404 too, like a missing one.
+			if (!view) throw notFound();
+			return { name: view.template.name };
+		},
+		// As on `/`: never show the Template from before a change.
+		staleReloadMode: "blocking",
 	},
-	head: ({ loaderData }) => ({
-		meta: [
-			{
-				title: loaderData
-					? `${loaderData.template.name} · Templates · TanStack Kanban`
-					: "Template not found · TanStack Kanban",
-			},
-		],
-	}),
+	head: ({ loaderData }) => ({ meta: [{ title: titleOf(loaderData?.name) }] }),
 	component: TemplateRoute,
 	notFoundComponent: TemplateNotFound,
 });
 
 /** An own Template in the board view, with Use template in its actions menu. */
 function TemplateRoute() {
-	const { template, columns, cards, labels } = Route.useLoaderData();
+	const { templateId } = Route.useParams();
+	const view = useView(templateQuery(templateId));
+	const search = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const router = useRouter();
 	const queryClient = useQueryClient();
-	const templateId = template.id;
+	usePageTitle(titleOf(view?.template.name));
 
-	async function use(name: string) {
-		const board = await createBoardFromTemplateFn({
-			data: { name, templateId },
-		});
-		await refreshBoardLists(queryClient);
-		await router.navigate({
-			to: "/boards/$boardId",
-			params: { boardId: board.id },
-		});
-	}
+	/** Use template opens the new Board. */
+	const makeBoard = useMutation({
+		mutationFn: (name: string) =>
+			createBoardFromTemplateFn({ data: { name, templateId } }),
+		onSuccess: async (board) => {
+			await refreshBoardLists(queryClient);
+			await router.navigate({
+				to: "/boards/$boardId",
+				params: { boardId: board.id },
+			});
+		},
+	});
+
+	// Deleted since it was opened, in another tab or on another device.
+	if (!view) return <TemplateNotFound />;
+	const { template, columns, cards, labels } = view;
 
 	return (
 		<BoardView
@@ -62,20 +71,16 @@ function TemplateRoute() {
 			columns={columns}
 			cards={cards}
 			labels={labels}
-			search={Route.useSearch()}
+			search={search}
 			onSearch={(update, replace) =>
 				void navigate({ search: update, replace, resetScroll: false })
 			}
 			rename={(name) => renameTemplateFn({ data: { templateId, name } })}
 			remove={() => deleteTemplateFn({ data: { templateId } })}
-			afterDelete={async () => {
-				// The list is this page's parent, so going there doesn't wait for its
-				// loader: fetch the list first, or it would open with the deleted
-				// Template still on it. If that fails, the list tries again itself.
-				await loadTemplates(queryClient).catch(() => {});
-				await router.navigate({ to: "/templates" });
+			leave={() => router.navigate({ to: "/templates" })}
+			makeBoard={async (name) => {
+				await makeBoard.mutateAsync(name);
 			}}
-			makeBoard={use}
 		/>
 	);
 }

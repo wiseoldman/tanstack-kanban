@@ -24,7 +24,6 @@ import {
 import { CardDialog } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
-import { useCardOrder } from "#/features/cards/use-card-order";
 import {
 	activeFilter,
 	filterCards,
@@ -34,7 +33,6 @@ import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
 import type { LabelColor } from "#/features/labels/label-text";
-import { usePickedLabels } from "#/features/labels/use-picked-labels";
 import {
 	MakeTemplateDialog,
 	UseTemplateMenuDialog,
@@ -48,11 +46,11 @@ import { FILLS_SCREEN } from "./column-classes";
 import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
 import type { Board, Column } from "./schema";
-import { useColumnOrder } from "./use-column-order";
 
 /**
- * What the board view can change. Each resolves once the change is saved and
- * the page's data reloaded; a rejection means it wasn't saved.
+ * What the board view can change. Each promise resolves once the change is
+ * saved and shows on the page; a rejection means it wasn't saved. Moves show
+ * at once and say so themselves if they fail (`useInstantChanges`).
  */
 export interface BoardActions {
 	/** Renames the Board, or the Template. */
@@ -62,7 +60,7 @@ export interface BoardActions {
 	addColumn: (name: string) => Promise<void>;
 	renameColumn: (columnId: string, name: string) => Promise<void>;
 	deleteColumn: (columnId: string) => Promise<void>;
-	moveColumn: (columnId: string, toIndex: number) => Promise<void>;
+	moveColumn: (columnId: string, toIndex: number) => void;
 	/**
 	 * Adds a Card at the bottom of its Column, with its description and
 	 * Labels: all of it is saved, or none of it.
@@ -70,11 +68,7 @@ export interface BoardActions {
 	addCard: (card: NewCard) => Promise<void>;
 	updateCard: (cardId: string, changes: CardChanges) => Promise<void>;
 	/** Moves a Card to `toIndex` among the Cards of `columnId`. */
-	moveCard: (
-		cardId: string,
-		columnId: string,
-		toIndex: number,
-	) => Promise<void>;
+	moveCard: (cardId: string, columnId: string, toIndex: number) => void;
 	deleteCard: (cardId: string) => Promise<void>;
 	/**
 	 * Adds a Label to the Board or Template, and puts it on the Card when one
@@ -92,8 +86,8 @@ export interface BoardActions {
 	) => Promise<void>;
 	/** Deletes the Label for good, taking it off every Card. */
 	deleteLabel: (labelId: string) => Promise<void>;
-	addCardLabel: (cardId: string, labelId: string) => Promise<void>;
-	removeCardLabel: (cardId: string, labelId: string) => Promise<void>;
+	/** Puts a Label on a Card, or takes it off: shows at once. */
+	tickLabel: (cardId: string, labelId: string, on: boolean) => Promise<void>;
 }
 
 /** A Card as the board view needs it: shown in its Column, or open. */
@@ -218,48 +212,27 @@ export function BoardPage({
 			},
 		};
 	}
-	const order = useColumnOrder(columns, actions.moveColumn, () =>
-		toast.error("Couldn't move the column, so it's back where it was."),
-	);
-	const cardOrder = useCardOrder(cards, actions.moveCard, () =>
-		toast.error("Couldn't move the card, so it's back where it was."),
-	);
-	const picked = usePickedLabels(cards, (cardId, labelId, on) =>
-		on
-			? actions.addCardLabel(cardId, labelId)
-			: actions.removeCardLabel(cardId, labelId),
-	);
-	const labelIdsByCard = new Map(picked.cards.map((c) => [c.id, c.labelIds]));
-	/** The Cards as shown: where they were moved, with the Labels ticked. */
-	const boardCards = cardOrder.cards.map((card) => ({
-		...card,
-		labelIds: labelIdsByCard.get(card.id) ?? card.labelIds,
-	}));
-	const openCard = boardCards.find((card) => card.id === openCardId);
+	const openCard = cards.find((card) => card.id === openCardId);
 	/** The Column whose Add card opened the New card dialog, while it is open. */
 	const [addingTo, setAddingTo] = useState<string | null>(null);
 	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
-	const shownCards = filterCards(boardCards, filter);
-
-	function moveCard(cardId: string, columnId: string, toIndex: number) {
-		void cardOrder.move(cardId, columnId, toIndex);
-	}
+	const shownCards = filterCards(cards, filter);
 
 	/** A drop among the shown Cards, placed among all of them. */
 	function dropCard(cardId: string, columnId: string, toIndex: number) {
-		moveCard(
+		actions.moveCard(
 			cardId,
 			columnId,
-			unfilteredIndex(cardOrder.cards, shownCards, cardId, columnId, toIndex),
+			unfilteredIndex(cards, shownCards, cardId, columnId, toIndex),
 		);
 	}
 
 	/** Moves a Card below the last one in `columnId`. */
 	function moveCardToBottom(cardId: string, columnId: string) {
-		const below = cardOrder.cards.filter(
+		const below = cards.filter(
 			(card) => card.columnId === columnId && card.id !== cardId,
 		);
-		moveCard(cardId, columnId, below.length);
+		actions.moveCard(cardId, columnId, below.length);
 	}
 
 	async function deleteCard(cardId: string) {
@@ -445,17 +418,17 @@ export function BoardPage({
 				/>
 				{labelsPanel}
 			</header>
-			{order.columns.length === 0 && (
+			{columns.length === 0 && (
 				<p className="px-4 pb-4 text-muted-foreground md:px-8">
 					No columns yet.
 				</p>
 			)}
 			<ColumnList
-				columns={order.columns}
+				columns={columns}
 				cards={shownCards}
-				allCards={boardCards}
+				allCards={cards}
 				labels={labels}
-				onMove={(columnId, toIndex) => void order.move(columnId, toIndex)}
+				onMove={actions.moveColumn}
 				onMoveCard={dropCard}
 				onOpenCard={onOpenCard}
 				onAddCard={setAddingTo}
@@ -465,7 +438,7 @@ export function BoardPage({
 			{addingTo !== null && (
 				<NewCardDialog
 					columnId={addingTo}
-					columns={order.columns}
+					columns={columns}
 					labels={labels}
 					actions={{
 						create: actions.addCard,
@@ -480,11 +453,11 @@ export function BoardPage({
 				<CardDialog
 					key={openCard.id}
 					card={openCard}
-					columns={order.columns}
+					columns={columns}
 					labels={labels}
 					labelActions={{
-						add: (labelId) => picked.pick(openCard.id, labelId, true),
-						remove: (labelId) => picked.pick(openCard.id, labelId, false),
+						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
+						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),
 						create: async (name, color) => {
 							await actions.createLabel(name, color, openCard.id);
 						},
