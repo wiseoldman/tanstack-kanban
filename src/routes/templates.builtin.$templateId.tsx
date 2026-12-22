@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 
 import { BoardPreview } from "#/features/board/BoardPreview";
+import { refreshBoardLists } from "#/features/board/board-queries";
 import { findBuiltinTemplate } from "#/features/templates/builtin";
 import { TemplateNotFound } from "#/features/templates/TemplateNotFound";
 import { createBoardFromTemplateFn } from "#/features/templates/templates.functions";
@@ -29,11 +31,13 @@ export const Route = createFileRoute("/templates/builtin/$templateId")({
 function BuiltinTemplatePreview() {
 	const template = Route.useLoaderData();
 	const router = useRouter();
+	const queryClient = useQueryClient();
 
 	async function use(name: string) {
 		const board = await createBoardFromTemplateFn({
 			data: { name, templateId: template.id },
 		});
+		await refreshBoardLists(queryClient);
 		await router.navigate({
 			to: "/boards/$boardId",
 			params: { boardId: board.id },

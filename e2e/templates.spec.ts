@@ -473,6 +473,28 @@ test("Make template and Use template show in the lists already opened", async ({
 	]);
 });
 
+test("a Board made from a built-in Template shows on going straight to the Boards page", async ({
+	page,
+}) => {
+	await signIn(page);
+	await goTo(page, "Templates");
+	await page.getByRole("link", { name: /^Basic/ }).click();
+	await expect(heading(page)).toHaveText("Basic");
+	await nameIt(
+		page,
+		"Use template",
+		"New board from Basic",
+		"Chores",
+		"Create board",
+	);
+	await expect(page).toHaveURL(BOARD_URL);
+
+	await goTo(page, "Boards");
+	expect(
+		await page.getByRole("main").getByRole("link").allTextContents(),
+	).toEqual(["Chores 0 cards"]);
+});
+
 test("offline, creating a Template keeps the dialog open with an error", async ({
 	page,
 	context,
