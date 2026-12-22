@@ -82,6 +82,56 @@ test("signing out returns to sign in, and pages are guarded again", async ({
 	await expect(page).toHaveURL("/sign-in?redirect=%2Ftemplates");
 });
 
+test("signing out leaves nothing of the User for the next one in the same tab", async ({
+	page,
+	isMobile,
+}) => {
+	const next = newEmail("next");
+	await page.goto("/sign-in");
+	await requestLink(page, next);
+	const email = await signIn(page, { path: "/settings" });
+	const name = email.split("@")[0] as string;
+
+	await openUserMenu(page, isMobile, name);
+	await page.getByRole("menuitem", { name: "Sign out" }).click();
+	await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+	// Signs in and goes back without loading a new page, which would start
+	// with an empty cache anyway.
+	await page.request.get(await linkFor(page.request, next));
+	await page.goBack();
+
+	await expect(page.getByRole("definition")).toHaveText(next);
+	await expect(page.getByLabel("Display name")).toHaveValue(
+		next.split("@")[0] as string,
+	);
+	await expect(page.getByText(email)).toHaveCount(0);
+});
+
+test("signing in as someone else in another tab leaves nothing of the first User in this one", async ({
+	page,
+	isMobile,
+}) => {
+	const next = newEmail("next");
+	await page.goto("/sign-in");
+	await requestLink(page, next);
+	const email = await signIn(page, { path: "/settings" });
+	async function open(name: "Templates" | "Settings") {
+		if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+		await page.getByRole("link", { name, exact: true }).click();
+		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+	}
+	await open("Templates");
+
+	// What the other tab does to the cookies this one shares.
+	await page.context().clearCookies();
+	await page.request.get(await linkFor(page.request, next));
+	await open("Settings");
+
+	await expect(page.getByRole("definition")).toHaveText(next);
+	await expect(page.getByText(email)).toHaveCount(0);
+});
+
 test("the outbox only knows links it sent", async ({ request }) => {
 	const response = await request.get(
 		`/api/dev/outbox?email=${encodeURIComponent(newEmail("nobody"))}`,

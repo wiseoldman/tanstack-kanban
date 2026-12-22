@@ -1,6 +1,8 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
+import type { QueryClient } from "@tanstack/react-query";
+import { ReactQueryDevtoolsPanel } from "@tanstack/react-query-devtools";
 import {
-	createRootRoute,
+	createRootRouteWithContext,
 	HeadContent,
 	Scripts,
 	useRouter,
@@ -10,12 +12,13 @@ import { type ReactNode, useEffect } from "react";
 
 import { getCurrentUser } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
-import { guard, SIGN_IN_PATH } from "#/features/auth/guard";
+import { guard } from "#/features/auth/guard";
 import { UserMenu } from "#/features/auth/UserMenu";
 import { AppShell } from "#/features/shell/AppShell";
 import { readSidebarOpen } from "#/features/shell/sidebar-state";
 import { readTheme } from "#/features/theme/read-theme";
 import { ThemedHtml, ThemeProvider } from "#/features/theme/ThemeProvider";
+import { keepCacheFor, leaveSignedOut } from "#/query-client";
 
 import appCss from "../styles.css?url";
 
@@ -25,16 +28,18 @@ import appCss from "../styles.css?url";
 // serves the build that was tested.
 declare const __BUILD_SHA__: string | undefined;
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{
+	queryClient: QueryClient;
+}>()({
 	// Every page is guarded: signed out, it redirects to /sign-in. The User
 	// goes on the router context for the pages under it.
 	// The sidebar's stored state and the Theme ride along, so the server
 	// renders the sidebar as it was left and the page in the right colours.
-	beforeLoad: async ({ location }) => ({
-		...(await guard(location, () => getCurrentUser())),
-		sidebarOpen: readSidebarOpen(),
-		theme: readTheme(),
-	}),
+	beforeLoad: async ({ context, location }) => {
+		const { user } = await guard(location, () => getCurrentUser());
+		if (user) keepCacheFor(context.queryClient, user.id);
+		return { user, sidebarOpen: readSidebarOpen(), theme: readTheme() };
+	},
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -74,11 +79,11 @@ function RootDocument({ children }: { children: ReactNode }) {
 	});
 	const theme = Route.useRouteContext({ select: (context) => context.theme });
 	const router = useRouter();
+	const { queryClient } = router.options.context;
 
 	async function signOut() {
 		await authClient().signOut();
-		await router.navigate({ to: SIGN_IN_PATH });
-		await router.invalidate();
+		await leaveSignedOut(router, queryClient);
 	}
 
 	return (
@@ -105,6 +110,10 @@ function RootDocument({ children }: { children: ReactNode }) {
 							{
 								name: "TanStack Router",
 								render: <TanStackRouterDevtoolsPanel />,
+							},
+							{
+								name: "React Query",
+								render: <ReactQueryDevtoolsPanel />,
 							},
 						]}
 					/>
