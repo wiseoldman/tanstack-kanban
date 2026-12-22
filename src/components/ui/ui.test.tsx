@@ -143,6 +143,24 @@ describe("shadcn components", () => {
 		expect(onSelect.mock.calls[0][0]).toEqual(new Date(2026, 11, 15));
 	});
 
+	it("keep a calendar's days in place when its parent re-renders", () => {
+		const month = new Date(2026, 11);
+		const { rerender } = render(<Calendar mode="single" month={month} />);
+		const day = screen.getByRole("button", { name: /December 15th, 2026/ });
+
+		rerender(
+			<Calendar
+				mode="single"
+				month={month}
+				selected={new Date(2026, 11, 15)}
+			/>,
+		);
+
+		expect(screen.getByRole("button", { name: /December 15th, 2026/ })).toBe(
+			day,
+		);
+	});
+
 	it("render a sidebar menu", () => {
 		// jsdom has no matchMedia, which the sidebar's useIsMobile reads.
 		vi.stubGlobal("matchMedia", (query: string) => ({
