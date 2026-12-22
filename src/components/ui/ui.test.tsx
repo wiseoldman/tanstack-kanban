@@ -1,6 +1,6 @@
 // Proves the shadcn components render and the Radix-backed ones open in
 // this setup, independently of any feature that uses them.
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { cn } from "cn";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -8,6 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { Avatar, AvatarFallback } from "./avatar";
 import { Badge } from "./badge";
 import { Button } from "./button";
+import { Calendar } from "./calendar";
 import {
 	Card,
 	CardContent,
@@ -110,6 +111,36 @@ describe("shadcn components", () => {
 			"true",
 		);
 		expect(screen.getByText("Label settings")).toBeVisible();
+	});
+
+	it("render a month whose weeks start on Monday", () => {
+		render(<Calendar mode="single" month={new Date(2026, 11)} />);
+
+		const month = screen.getByRole("grid", { name: "December 2026" });
+		// The weekday row is aria-hidden, as each day's name has its weekday.
+		const [weekdays, firstWeek] = within(month).getAllByRole("row", {
+			hidden: true,
+		});
+		expect(weekdays).toHaveTextContent(/^MoTuWeThFrSaSu$/);
+		// 1 December 2026 is a Tuesday, so its week opens with 30 November.
+		expect(firstWeek).toHaveTextContent(/^30123456$/);
+		expect(
+			within(month).getByRole("button", { name: /December 31st, 2026/ }),
+		).toBeVisible();
+	});
+
+	it("report the day picked in a calendar", async () => {
+		const onSelect = vi.fn();
+		render(
+			<Calendar mode="single" month={new Date(2026, 11)} onSelect={onSelect} />,
+		);
+
+		await userEvent.click(
+			screen.getByRole("button", { name: /December 15th, 2026/ }),
+		);
+
+		expect(onSelect).toHaveBeenCalledOnce();
+		expect(onSelect.mock.calls[0][0]).toEqual(new Date(2026, 11, 15));
 	});
 
 	it("render a sidebar menu", () => {
