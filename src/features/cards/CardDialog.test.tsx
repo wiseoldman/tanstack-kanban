@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -452,6 +452,38 @@ describe("CardDialog when fresh data arrives", () => {
 		expect(titleBox()).toHaveValue("Dig beds!?");
 		await user.tab();
 		expect(actions.update).toHaveBeenLastCalledWith({ title: "Dig beds!?" });
+	});
+
+	it("keeps an edit that goes back to the old text while the new one saves", async () => {
+		const { actions, user, arrives } = open();
+		let finish = () => {};
+		vi.mocked(actions.update).mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		);
+		await user.type(titleBox(), "!{Enter}");
+		await user.type(titleBox(), "{Backspace}");
+
+		arrives({ title: "Dig beds!" });
+		await act(async () => finish());
+
+		expect(titleBox()).toHaveValue("Dig beds");
+		await user.tab();
+		expect(actions.update).toHaveBeenLastCalledWith({ title: "Dig beds" });
+	});
+
+	it("doesn't save a text twice when an earlier one arrives while it saves", async () => {
+		const { actions, user, arrives } = open();
+		await user.type(titleBox(), "!{Enter}");
+		vi.mocked(actions.update).mockReturnValueOnce(new Promise(() => {}));
+		await user.type(titleBox(), "?{Enter}");
+
+		arrives({ title: "Dig beds!" });
+		expect(titleBox()).toHaveValue("Dig beds!?");
+		await user.tab();
+
+		expect(actions.update).toHaveBeenCalledTimes(2);
 	});
 
 	it("brings back the fresh title when the box was left blank", async () => {

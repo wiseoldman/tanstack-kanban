@@ -315,11 +315,20 @@ export function ColumnList({
 			const from = inColumn.findIndex((card) => card.id === active.id);
 			const overIndex = inColumn.findIndex((card) => card.id === over.id);
 			if (columnId === undefined || from < 0) return;
+			const at = overIndex < 0 ? from : overIndex;
+			// Put back where it was picked up: not a move, even if a refresh
+			// has changed what is around it since.
+			const place = (card: CardPlace) =>
+				cards
+					.filter((c) => c.columnId === card.columnId)
+					.findIndex((c) => c.id === card.id);
+			const pickedUp = cards.find((card) => card.id === active.id);
+			if (pickedUp?.columnId === columnId && place(pickedUp) === at) return;
 			const toIndex = indexAmongLatest(
 				inColumn,
 				latestCards.filter((card) => card.columnId === columnId),
 				String(active.id),
-				overIndex < 0 ? from : overIndex,
+				at,
 			);
 			onMoveCard(String(active.id), columnId, toIndex);
 			return;

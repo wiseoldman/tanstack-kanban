@@ -212,13 +212,16 @@ function useSavedField({
 	failure: string;
 }) {
 	const [draft, setDraft] = useState(saved);
-	/** The last text saved or loaded. */
+	/** The last text loaded, or handed to a save since. */
 	const last = useRef(saved);
 	/** The last text loaded. */
 	const loaded = useRef(saved);
+	const saving = useRef(0);
 	useEffect(() => {
-		const before = loaded.current;
 		loaded.current = saved;
+		// While a save is under way this can be the text from before it.
+		if (saving.current > 0) return;
+		const before = last.current;
 		last.current = saved;
 		setDraft((current) => (current === before ? saved : current));
 	}, [saved]);
@@ -233,11 +236,14 @@ function useSavedField({
 		setDraft(value);
 		if (value === last.current) return;
 		last.current = value;
+		saving.current++;
 		try {
 			await save(value);
 		} catch {
 			last.current = loaded.current;
 			toast.error(failure);
+		} finally {
+			saving.current--;
 		}
 	}
 

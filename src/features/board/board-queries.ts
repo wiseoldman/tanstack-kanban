@@ -72,14 +72,14 @@ export function refreshView(
  * Like `refreshView`, for a change that leaves the page: the next visit
  * fetches it, and the page doesn't show the change on its way out.
  */
-export function expireView(
+export async function expireView(
 	queryClient: QueryClient,
 	holder: Holder,
 ): Promise<void> {
-	return queryClient.invalidateQueries({
-		queryKey: viewKey(holder),
-		refetchType: "none",
-	});
+	const queryKey = viewKey(holder);
+	// A refresh under way may have been read before the change.
+	await queryClient.cancelQueries({ queryKey });
+	await queryClient.invalidateQueries({ queryKey, refetchType: "none" });
 }
 
 /**

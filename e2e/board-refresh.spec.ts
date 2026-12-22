@@ -347,6 +347,29 @@ test.describe("on a desktop", () => {
 		await expect(cardTitles(page, "To do")).toHaveText(order);
 	});
 
+	test("a Card dropped where it was picked up stays there, whatever a refresh brought", async ({
+		page,
+	}) => {
+		await openBoard(page, ["Dig beds", "Sow peas"]);
+		const other = await elsewhere(page);
+		await addCard(other, "Buy seeds");
+
+		const refresh = await startRefresh(page);
+		await cards(page, "To do").nth(1).focus();
+		await pickUpWithKeyboard(
+			page,
+			"Card Sow peas is over position 2 of 2 in column To do.",
+		);
+		await refresh.land();
+		await page.keyboard.press("Space");
+
+		await expect(cardTitles(page, "To do")).toHaveText([
+			"Dig beds",
+			"Sow peas",
+			"Buy seeds",
+		]);
+	});
+
 	test("a refresh during a Column's drag changes nothing until the drop", async ({
 		page,
 	}) => {

@@ -60,8 +60,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * The board view of a Board or an own Template, wired to the server.
  * `columns`, `cards` and `labels` come from `useView`, so moves and Label
  * ticks show in them at once; every other change shows once it is saved and
- * the cache refreshed. Each change also refreshes the Boards or Templates
- * list if it can show there.
+ * the cache refreshed. Each of those also refreshes the Boards or
+ * Templates list, even one that doesn't show there: it only costs a fetch.
  *
  * `rename` and `remove` save the Board's or Template's own name and deletion;
  * `leave` goes to the list it was on, after a delete or an archive. The open
@@ -128,15 +128,17 @@ export function BoardView({
 		Promise.all([refreshView(queryClient, holder), refreshList()]);
 
 	/** A change to what is on the page, shown once it is saved. */
-	const change = useMutation({
+	const saving = useMutation({
 		mutationFn: (save: () => Promise<unknown>) => save(),
 		onSuccess: refreshAll,
 		// Not waited for: the failure shows at once. In case the server changed
 		// anyway, or the Board is gone.
 		onError: () => void refreshAll(),
 	});
+	const answerOf = <T,>(save: () => Promise<T>) =>
+		saving.mutateAsync(save) as Promise<T>;
 	const saved = async (save: () => Promise<unknown>) => {
-		await change.mutateAsync(save);
+		await answerOf(save);
 	};
 
 	/** A change that takes the User back to the list. */
@@ -165,11 +167,10 @@ export function BoardView({
 			saved(() => updateCardFn({ data: { cardId, ...changes } })),
 		deleteCard: (cardId) => saved(() => deleteCardFn({ data: { cardId } })),
 		createLabel: async (labelName, color, cardId) => {
-			const created = createLabelFn({
-				data: { ...holder, name: labelName, color, cardId },
-			});
-			await saved(() => created);
-			return (await created).id;
+			const created = await answerOf(() =>
+				createLabelFn({ data: { ...holder, name: labelName, color, cardId } }),
+			);
+			return created.id;
 		},
 		updateLabel: (labelId, changes) =>
 			saved(() => updateLabelFn({ data: { labelId, ...changes } })),
@@ -181,9 +182,7 @@ export function BoardView({
 		save: NonNullable<typeof changeKey>,
 		key: string,
 	): Promise<KeyOutcome> {
-		const result = save(key);
-		await saved(() => result);
-		const outcome = await result;
+		const outcome = await answerOf(() => save(key));
 		return "error" in outcome ? outcome.error : "saved";
 	}
 

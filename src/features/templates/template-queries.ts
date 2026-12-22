@@ -31,9 +31,13 @@ export async function loadTemplates(queryClient: QueryClient): Promise<void> {
 export async function refreshTemplateList(
 	queryClient: QueryClient,
 ): Promise<void> {
-	await refresh(queryClient, templatesQuery.queryKey);
-	if (queryClient.getQueryState(templatesQuery.queryKey)) {
-		// If this fails, the list tries again when it shows.
-		await loadTemplates(queryClient).catch(() => {});
+	const { queryKey } = templatesQuery;
+	if (queryClient.getQueryData(queryKey) === undefined) {
+		return refresh(queryClient, queryKey);
 	}
+	// A fetch under way may have been read before the change.
+	await queryClient.cancelQueries({ queryKey });
+	await refresh(queryClient, queryKey);
+	// If this fails, the list tries again when it shows.
+	await loadTemplates(queryClient).catch(() => {});
 }

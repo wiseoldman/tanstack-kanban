@@ -33,3 +33,24 @@ it("fetches the Templates once, until a change refreshes them", async () => {
 
 	expect(client.getQueryData(templatesQuery.queryKey)).toEqual(named("After"));
 });
+
+it("fetches a cached list again at once, not trusting a fetch from before the change", async () => {
+	const client = createQueryClient();
+	server.mockResolvedValueOnce(named("Before"));
+	await loadTemplates(client);
+	let answer = (_: Templates) => {};
+	server.mockReturnValueOnce(
+		new Promise((resolve) => {
+			answer = resolve;
+		}),
+	);
+	const old = client.fetchQuery({ ...templatesQuery, staleTime: 0 });
+	await vi.waitFor(() => expect(server).toHaveBeenCalledTimes(2));
+
+	server.mockResolvedValueOnce(named("After"));
+	const refreshed = refreshTemplateList(client);
+	answer(named("Before"));
+	await Promise.all([refreshed, old]);
+
+	expect(client.getQueryData(templatesQuery.queryKey)).toEqual(named("After"));
+});
