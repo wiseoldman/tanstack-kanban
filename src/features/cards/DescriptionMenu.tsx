@@ -2,25 +2,28 @@ import { cn } from "cn";
 import { Popover } from "radix-ui";
 import { useLayoutEffect, useRef } from "react";
 
-import type { OpenMenu } from "./description-menu";
+import type { Format, OpenMenu } from "./description-menu";
 
-/** The id of an option in the menu with this id. */
-export const optionId = (menuId: string, index: number) => `${menuId}-${index}`;
+/** The id of a format's option, in the menu with this id. */
+export const optionId = (menuId: string, { name }: Format) =>
+	`${menuId}-${name.replaceAll(" ", "-")}`;
+
+const NO_MATCH = "No matching format";
 
 /**
  * The menu of formats at the "/" the User typed (`descriptionMenu`), looking
- * like DropdownMenu. Focus stays in `text`, the editor's element, which points
- * at the selected option. It isn't in a portal: the dialogs are modal, so
+ * like DropdownMenu. Focus stays in `editorElement`, which points at the
+ * selected option. It isn't in a portal: the dialogs are modal, so
  * outside them it couldn't be scrolled or reached by a screen reader.
  */
 export function DescriptionMenu({
 	id,
 	menu,
-	text,
+	editorElement,
 }: {
 	id: string;
 	menu: OpenMenu | null;
-	text: HTMLElement;
+	editorElement: HTMLElement;
 }) {
 	return (
 		<>
@@ -28,30 +31,36 @@ export function DescriptionMenu({
 			<p role="status" className="sr-only">
 				{menu && announcement(menu)}
 			</p>
-			{menu && <OpenDescriptionMenu id={id} menu={menu} text={text} />}
+			{menu && (
+				<OpenDescriptionMenu
+					id={id}
+					menu={menu}
+					editorElement={editorElement}
+				/>
+			)}
 		</>
 	);
 }
 
 function announcement({ formats }: OpenMenu) {
 	const { length } = formats;
-	if (length === 0) return "No matching format";
+	if (length === 0) return NO_MATCH;
 	return `Format menu open, ${length} ${length === 1 ? "format" : "formats"}`;
 }
 
 function OpenDescriptionMenu({
 	id,
 	menu,
-	text,
+	editorElement,
 }: {
 	id: string;
 	menu: OpenMenu;
-	text: HTMLElement;
+	editorElement: HTMLElement;
 }) {
 	// The context element's scrolling moves the menu along.
 	const anchor = useRef({
 		getBoundingClientRect: menu.place,
-		contextElement: text,
+		contextElement: editorElement,
 	});
 	const list = useRef<HTMLDivElement>(null);
 	const { selected } = menu;
@@ -71,7 +80,7 @@ function OpenDescriptionMenu({
 
 	/** Whatever happens in the text itself is up to the editor. */
 	function stayOpenInText(event: Event) {
-		if (event.target instanceof Node && text.contains(event.target)) {
+		if (event.target instanceof Node && editorElement.contains(event.target)) {
 			event.preventDefault();
 		}
 	}
@@ -101,14 +110,14 @@ function OpenDescriptionMenu({
 							// biome-ignore lint/a11y/useFocusableInteractive: likewise, through aria-activedescendant.
 							<div
 								key={format.name}
-								id={optionId(id, index)}
+								id={optionId(id, format)}
 								role="option"
 								aria-selected={index === selected}
 								onClick={() => menu.pick(format)}
 								// Not "enter": the menu can open under a resting mouse.
 								onPointerMove={() => index === selected || menu.select(index)}
 								className={cn(
-									"flex cursor-default select-none items-center gap-1.5 rounded-md px-1.5 py-1",
+									"flex cursor-default select-none items-center gap-1.5 rounded-md px-1.5 py-1 pointer-coarse:py-2",
 									index === selected && "bg-accent text-accent-foreground",
 								)}
 							>
@@ -118,9 +127,7 @@ function OpenDescriptionMenu({
 						))}
 					</div>
 				) : (
-					<p className="px-1.5 py-1 text-muted-foreground">
-						No matching format
-					</p>
+					<p className="px-1.5 py-1 text-muted-foreground">{NO_MATCH}</p>
 				)}
 			</Popover.Content>
 		</Popover.Root>

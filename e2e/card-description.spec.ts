@@ -343,7 +343,7 @@ test("Make template and Use template keep the Markdown", async ({ page }) => {
 	await expectMarkdown();
 });
 
-/** What the / menu offers, and what "Beds" is saved as in each format. */
+/** What the / menu offers, and the element that each format makes. */
 const FORMATS = [
 	["Heading 1", "h1"],
 	["Heading 2", "h2"],

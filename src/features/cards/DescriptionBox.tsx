@@ -139,6 +139,7 @@ function PlainEditor({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy !== undefined}
+			// Not `placeholder`: this one has no / menu.
 			placeholder="Add a description…"
 			value={value}
 			onChange={(event) => onChange(event.target.value)}

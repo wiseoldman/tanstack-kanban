@@ -1,8 +1,17 @@
-import { PluginKey, type Transaction } from "@tiptap/pm/state";
+import { isHistoryTransaction } from "@tiptap/pm/history";
+import type { Node } from "@tiptap/pm/model";
+import { liftListItem } from "@tiptap/pm/schema-list";
 import {
-	type ChainedCommands,
-	type Editor,
+	EditorState,
+	PluginKey,
+	TextSelection,
+	type Transaction,
+} from "@tiptap/pm/state";
+import {
+	type Command,
 	Extension,
+	findParentNodeClosestToPos,
+	isNodeActive,
 	type Range,
 } from "@tiptap/react";
 import { exitSuggestion, Suggestion } from "@tiptap/suggestion";
@@ -23,46 +32,78 @@ import {
 export interface Format {
 	name: string;
 	icon: LucideIcon;
-	/** Makes the block that the cursor is in this format, if it isn't yet. */
-	apply: (chain: ChainedCommands, editor: Editor) => ChainedCommands;
+	/** Takes the cursor's line out of what can't hold the format. */
+	makeRoom: (tr: Transaction) => void;
+	/** Then makes that line the format, if it isn't yet. */
+	apply: Command;
 }
 
-const heading =
-	(level: 1 | 2 | 3): Format["apply"] =>
-	(chain) =>
-		chain.setHeading({ level });
+/** The list that the cursor's line is an item of, not one around that. */
+const listAround = ({ selection }: Transaction) =>
+	findParentNodeClosestToPos(selection.$from, ({ type }) =>
+		type.name.endsWith("List"),
+	)?.node.type.name;
+
+/**
+ * Moves the cursor's item out of its innermost list. Tiptap's `liftListItem`
+ * goes wrong after other steps in the same transaction, so this one starts
+ * from a state of its own.
+ */
+function liftItem(tr: Transaction): boolean {
+	const { listItem } = tr.doc.type.schema.nodes;
+	if (!listItem) return false;
+	const { doc, selection } = tr;
+	return liftListItem(listItem)(
+		EditorState.create({ doc, selection }),
+		(lift) => {
+			for (const step of lift.steps) tr.step(step);
+			tr.setSelection(TextSelection.create(tr.doc, lift.selection.from));
+		},
+	);
+}
+
+/** An item starts with a paragraph: to be anything else, it leaves the list. */
+function leaveList(tr: Transaction) {
+	const startsItem = () => {
+		const { $from } = tr.selection;
+		return $from.node(-1)?.type.name === "listItem" && $from.index(-1) === 0;
+	};
+	while (startsItem() && liftItem(tr));
+}
+
+const heading = (level: 1 | 2 | 3) => ({
+	makeRoom: leaveList,
+	apply: (({ commands }) => commands.setHeading({ level })) satisfies Command,
+});
+
+/** Only the line changes, not the other items of a list it is in. */
+const list = (name: "bulletList" | "orderedList") => ({
+	makeRoom(tr: Transaction) {
+		while (listAround(tr) && listAround(tr) !== name && liftItem(tr));
+	},
+	apply: (({ tr, commands }) =>
+		listAround(tr) === name ||
+		commands.toggleList(name, "listItem")) satisfies Command,
+});
 
 const FORMATS: ReadonlyArray<Format> = [
-	{ name: "Heading 1", icon: Heading1Icon, apply: heading(1) },
-	{ name: "Heading 2", icon: Heading2Icon, apply: heading(2) },
-	{ name: "Heading 3", icon: Heading3Icon, apply: heading(3) },
-	{
-		name: "Bullet list",
-		icon: ListIcon,
-		apply: (chain, editor) =>
-			editor.isActive("bulletList") ? chain : chain.toggleBulletList(),
-	},
-	{
-		name: "Ordered list",
-		icon: ListOrderedIcon,
-		apply: (chain, editor) =>
-			editor.isActive("orderedList") ? chain : chain.toggleOrderedList(),
-	},
+	{ name: "Heading 1", icon: Heading1Icon, ...heading(1) },
+	{ name: "Heading 2", icon: Heading2Icon, ...heading(2) },
+	{ name: "Heading 3", icon: Heading3Icon, ...heading(3) },
+	{ name: "Bullet list", icon: ListIcon, ...list("bulletList") },
+	{ name: "Ordered list", icon: ListOrderedIcon, ...list("orderedList") },
 	{
 		name: "Blockquote",
 		icon: TextQuoteIcon,
-		apply: (chain, editor) => {
-			if (editor.isActive("blockquote")) return chain;
-			// A list item can't start with a quote: there the line leaves the list.
-			return editor.can().setBlockquote()
-				? chain.setBlockquote()
-				: chain.clearNodes().setBlockquote();
-		},
+		makeRoom: leaveList,
+		apply: ({ state, commands }) =>
+			isNodeActive(state, "blockquote") || commands.setBlockquote(),
 	},
 	{
 		name: "Code block",
 		icon: CodeXmlIcon,
-		apply: (chain) => chain.setCodeBlock(),
+		makeRoom: leaveList,
+		apply: ({ commands }) => commands.setCodeBlock(),
 	},
 ];
 
@@ -80,6 +121,9 @@ export interface OpenMenu {
 	/** Leaves the text as it is. */
 	close: () => void;
 }
+
+/** Shift+Enter's new line. */
+const isBreak = (node: Node | null) => node?.type.name === "hardBreak";
 
 const withoutSpaces = (text: string) =>
 	text.toLowerCase().replaceAll(/\s/g, "");
@@ -124,8 +168,7 @@ export const descriptionMenu = (onChange: (menu: OpenMenu | null) => void) =>
 						const $from = state.doc.resolve(range.from);
 						// Text can start in the middle of a line too: after bold, say.
 						const startsLine =
-							$from.parentOffset === 0 ||
-							$from.nodeBefore?.type.name === "hardBreak";
+							$from.parentOffset === 0 || isBreak($from.nodeBefore);
 						const typed = state.doc.textBetween(range.from + 1, range.to);
 						return (
 							startsLine &&
@@ -140,13 +183,18 @@ export const descriptionMenu = (onChange: (menu: OpenMenu | null) => void) =>
 						key.getState(editor.state)?.active ||
 						(transaction.docChanged &&
 							!transaction.getMeta("paste") &&
+							!isHistoryTransaction(transaction) &&
 							!transaction.getMeta("preventUpdate")),
 					command: ({ range, props: format }) => {
-						const chain = editor.chain().command(({ tr }) => {
-							isolateLine(tr, range);
-							return true;
-						});
-						format.apply(chain, editor).run();
+						editor
+							.chain()
+							.command(({ tr }) => {
+								isolateLine(tr, range);
+								format.makeRoom(tr);
+								return true;
+							})
+							.command(format.apply)
+							.run();
 					},
 					render: () => {
 						const update = (props: {
@@ -198,8 +246,6 @@ export const descriptionMenu = (onChange: (menu: OpenMenu | null) => void) =>
  * are other lines (Shift+Enter) in the paragraph: they stay as they are.
  */
 function isolateLine(tr: Transaction, typed: Range) {
-	const isBreak = (node: { type: { name: string } } | null | undefined) =>
-		node?.type.name === "hardBreak";
 	const $to = tr.doc.resolve(typed.to);
 	let end = typed.to;
 	let next = $to.nodeAfter;
@@ -209,7 +255,12 @@ function isolateLine(tr: Transaction, typed: Range) {
 	}
 	if (next) tr.delete(end, end + next.nodeSize).split(end);
 	tr.delete(typed.from, typed.to);
-	if (isBreak(tr.doc.resolve(typed.from).nodeBefore)) {
-		tr.delete(typed.from - 1, typed.from).split(typed.from - 1);
+	let start = typed.from;
+	if (isBreak(tr.doc.resolve(start).nodeBefore)) {
+		tr.delete(start - 1, start).split(start - 1);
+		// Past the end of one block and the start of the next, less the break.
+		start += 1;
 	}
+	// On an empty line, the splits took the cursor on to the next one.
+	tr.setSelection(TextSelection.create(tr.doc, start));
 }

@@ -40,7 +40,8 @@ export default function DescriptionEditor({
 	const [menu, setMenu] = useState<OpenMenu | null>(null);
 	const menuId = useId();
 	const options = menu?.formats.length ? menuId : undefined;
-	const selected = menu && options && optionId(menuId, menu.selected);
+	const format = menu?.formats[menu.selected];
+	const selected = format && optionId(menuId, format);
 
 	const extensions = useMemo(
 		() => [
@@ -130,7 +131,11 @@ export default function DescriptionEditor({
 	return (
 		<>
 			<EditorContent editor={editor} />
-			<DescriptionMenu id={menuId} menu={menu} text={editor.view.dom} />
+			<DescriptionMenu
+				id={menuId}
+				menu={menu}
+				editorElement={editor.view.dom}
+			/>
 		</>
 	);
 }

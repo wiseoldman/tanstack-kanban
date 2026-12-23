@@ -430,6 +430,9 @@ describe("DescriptionBox", () => {
 			["- Fork", "{Enter}/heading 1{Enter}Beds", "- Fork\n\n# Beds"],
 			["- Fork", "{Enter}/quote{Enter}Beds", "- Fork\n\n> Beds"],
 			["- Fork", "{Enter}/bullet{Enter}Spade", "- Fork\n- Spade"],
+			["- Fork", "{Enter}/ordered{Enter}Dig", "- Fork\n\n1. Dig"],
+			["- Fork", "{Enter}/code{Enter}dig()", "- Fork\n\n```\ndig()\n```"],
+			["> - Fork", "{Enter}/quote{Enter}Beds", "> - Fork\n>\n> Beds"],
 			["> Fork", "{Enter}/quote{Enter}Spade", "> Fork\n>\n> Spade"],
 		])("in %j, %j", async (markdown, keys, result) => {
 			const { onChange, user } = renderBox(markdown);
@@ -438,12 +441,35 @@ describe("DescriptionBox", () => {
 			expect(onChange).toHaveBeenLastCalledWith(result);
 		});
 
+		it.each([
+			["/bullet", "- Tools\n  1. Fork\n- Beds"],
+			["/ordered", "- Tools\n  1. Fork\n  2. Beds"],
+			["/heading 1", "- Tools\n  1. Fork\n\n# Beds"],
+		])("in a list inside a list, %s", async (query, result) => {
+			const { onChange, user } = renderBox("- Tools\n  1. Fork");
+			await user.click(await descriptionBox());
+			putCaret(screen.getByText("Fork").firstChild, 4);
+			await user.keyboard(`{Enter}${query}{Enter}Beds`);
+
+			expect(onChange).toHaveBeenLastCalledWith(result);
+		});
+
+		it("formats an empty line between two others, not the next one", async () => {
+			const { onChange, user } = renderBox("Front\nBack");
+			await user.click(await descriptionBox());
+			putCaret(screen.getByText(/Front/).firstChild, 5);
+			await user.keyboard("{Shift>}{Enter}{/Shift}/quote{Enter}Beds");
+
+			expect(onChange).toHaveBeenLastCalledWith("Front\n\n> Beds\n\nBack");
+		});
+
 		it("is undone in one step", async () => {
 			const { onChange, user } = renderBox("Front");
 			await typeDescription(user, "{Enter}/quote{Enter}");
 			await user.keyboard("{Control>}z{/Control}");
 
 			expect(onChange.mock.lastCall?.[0]).not.toContain(">");
+			expect(menu()).not.toBeInTheDocument();
 		});
 	});
 });
