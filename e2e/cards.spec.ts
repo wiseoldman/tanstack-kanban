@@ -124,9 +124,9 @@ test("creates a Card with a description and Labels in another Column, from the N
 
 	await created.click();
 	const opened = page.getByRole("dialog", { name: "Dig beds" });
-	await expect(
-		opened.getByRole("textbox", { name: "Description" }),
-	).toHaveValue("Front and back.");
+	await expect(opened.getByRole("textbox", { name: "Description" })).toHaveText(
+		"Front and back.",
+	);
 });
 
 /** Drags `from` with the mouse and drops it on the middle of `to`. */
@@ -361,7 +361,7 @@ test.describe("on a desktop", () => {
 		await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
 		await dialog
 			.getByRole("textbox", { name: "Description" })
-			.fill("Front and back.\nUse the fork.");
+			.fill("Front and back. Use the fork.");
 		await dialog.getByRole("textbox", { name: "Title" }).focus();
 		// The dialog is named after its Card: the saved title renames it.
 		await expect(
@@ -379,7 +379,7 @@ test.describe("on a desktop", () => {
 		);
 		await expect(
 			dialog.getByRole("textbox", { name: "Description" }),
-		).toHaveValue("Front and back.\nUse the fork.");
+		).toHaveText("Front and back. Use the fork.");
 
 		// Move to the bottom of Done.
 		await dialog.getByRole("button", { name: "Move to" }).click();

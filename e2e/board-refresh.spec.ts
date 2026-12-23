@@ -202,7 +202,7 @@ test("a refresh keeps the text being typed in the open Card, and it wins when sa
 	await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue(
 		"Dig deep",
 	);
-	await expect(description).toHaveValue("With the fork.");
+	await expect(description).toHaveText("With the fork.");
 
 	const saved = page.waitForResponse(
 		(response) => response.request().method() === "POST",
@@ -211,7 +211,7 @@ test("a refresh keeps the text being typed in the open Card, and it wins when sa
 	await saved;
 	await page.goto(page.url());
 	await cards(page, "To do").first().click();
-	await expect(description).toHaveValue("With the fork.");
+	await expect(description).toHaveText("With the fork.");
 });
 
 test("the open Card closes when it was deleted elsewhere", async ({ page }) => {

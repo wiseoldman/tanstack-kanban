@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LabelView } from "#/features/labels/LabelChip";
 
+import { descriptionBox, typeDescription } from "./description-testing";
 import { toDay } from "./due-date";
 
 import { NewCardDialog, type NewCardDialogActions } from "./NewCardDialog";
@@ -48,8 +49,6 @@ function renderDialog(given = actions()) {
 
 const titleBox = () => screen.getByRole("textbox", { name: "Title" });
 const columnSelect = () => screen.getByRole("combobox", { name: "Column" });
-const descriptionBox = () =>
-	screen.getByRole("textbox", { name: "Description" });
 const createButton = () => screen.getByRole("button", { name: "Create card" });
 
 describe("NewCardDialog", () => {
@@ -110,7 +109,7 @@ describe("NewCardDialog", () => {
 		);
 
 		await user.type(titleBox(), "Dig beds");
-		await user.type(descriptionBox(), "Front and back.");
+		await typeDescription(user, "Front and back.");
 		await user.selectOptions(columnSelect(), "To do");
 		await user.click(createButton());
 
@@ -120,7 +119,7 @@ describe("NewCardDialog", () => {
 			"Couldn't create the card. Try again.",
 		);
 		expect(titleBox()).toHaveValue("Dig beds");
-		expect(descriptionBox()).toHaveValue("Front and back.");
+		expect(await descriptionBox()).toHaveTextContent("Front and back.");
 		expect(columnSelect()).toHaveValue("todo");
 		expect(createButton()).toBeEnabled();
 	});
@@ -147,6 +146,29 @@ describe("NewCardDialog", () => {
 		await vi.waitFor(() => expect(saving.close).toHaveBeenCalledOnce());
 	});
 
+	it("puts the caret in the description when its label is clicked", async () => {
+		const { user } = renderDialog();
+		const box = await descriptionBox();
+
+		await user.click(screen.getByText("Description"));
+
+		expect(box).toHaveFocus();
+	});
+
+	it("doesn't create a Card with a description that is too long", async () => {
+		const { user } = renderDialog();
+		await user.type(titleBox(), "Dig beds");
+		const box = await descriptionBox();
+		box.focus();
+		await user.paste("a".repeat(10_001));
+
+		expect(screen.getByRole("alert")).toHaveTextContent("1 character too long");
+		expect(createButton()).toBeDisabled();
+
+		await typeDescription(user, "{Control>}a{/Control}Front.");
+		expect(createButton()).toBeEnabled();
+	});
+
 	describe("with Labels", () => {
 		const pick = async (
 			user: ReturnType<typeof userEvent.setup>,
@@ -164,7 +186,7 @@ describe("NewCardDialog", () => {
 			const { actions, user } = renderDialog();
 
 			await user.type(titleBox(), "Dig beds");
-			await user.type(descriptionBox(), "Front{Enter}and back.");
+			await typeDescription(user, "Front{Enter}and back.");
 			await pick(user, "Bugs", "Weeds", "Bugs");
 			await user.keyboard("{Escape}");
 
@@ -177,7 +199,7 @@ describe("NewCardDialog", () => {
 			expect(actions.create).toHaveBeenCalledWith({
 				columnId: "doing",
 				title: "Dig beds",
-				description: "Front\nand back.",
+				description: "Front\n\nand back.",
 				labelIds: ["weeds"],
 			});
 		});

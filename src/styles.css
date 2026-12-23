@@ -236,3 +236,84 @@
 		rotate 320ms cubic-bezier(0.16, 1, 0.3, 1),
 		box-shadow 320ms ease-out;
 }
+
+/* A Card's description (DescriptionEditor), sized for its dialog. Blocks are
+   closer than the blank line between them in the Markdown shown while the
+   editor loads, so the box doesn't grow when it has. */
+.card-description {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+
+	& > * + *,
+	& blockquote > * + *,
+	& li > p + p,
+	& li > :is(blockquote, pre) {
+		margin-top: 0.5rem;
+	}
+	& :is(h1, h2, h3) {
+		font-weight: 600;
+		line-height: 1.4;
+	}
+	& h1 {
+		font-size: 1.25rem;
+	}
+	& h2 {
+		font-size: 1.125rem;
+	}
+	& h3 {
+		font-size: 1rem;
+	}
+	& :is(ul, ol) {
+		padding-left: 1.5rem;
+	}
+	& ul {
+		list-style: disc;
+	}
+	& ol {
+		list-style: decimal;
+	}
+	& li::marker {
+		color: var(--muted-foreground);
+	}
+	& blockquote {
+		border-left: 3px solid var(--border);
+		padding-left: 0.75rem;
+		color: var(--muted-foreground);
+	}
+	& :is(code, pre) {
+		border-radius: var(--radius-sm);
+		background-color: var(--secondary);
+		font-family: var(--font-mono);
+		font-size: 0.875em;
+	}
+	& code {
+		padding: 0.125rem 0.25rem;
+	}
+	& pre {
+		padding: 0.5rem 0.75rem;
+		white-space: pre-wrap;
+	}
+	& pre code {
+		padding: 0;
+		background: none;
+		font-size: inherit;
+	}
+	& a {
+		color: var(--primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		cursor: pointer;
+		/* The primary blue is too dark for text on the dark surfaces. */
+		@variant dark {
+			color: var(--chart-1);
+		}
+	}
+	/* The placeholder, in the empty editor's only paragraph. */
+	& p.is-editor-empty:first-child::before {
+		content: attr(data-placeholder);
+		float: left;
+		height: 0;
+		color: var(--muted-foreground);
+		pointer-events: none;
+	}
+}

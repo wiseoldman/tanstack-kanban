@@ -20,7 +20,6 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Input } from "#/components/ui/input";
-import { Textarea } from "#/components/ui/textarea";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import {
@@ -29,10 +28,8 @@ import {
 } from "#/features/labels/LabelPicker";
 
 import { cardLink } from "./card-identifier";
-import {
-	CARD_DESCRIPTION_MAX_LENGTH,
-	CARD_TITLE_MAX_LENGTH,
-} from "./card-text";
+import { CARD_TITLE_MAX_LENGTH } from "./card-text";
+import { DescriptionBox, isDescriptionTooLong } from "./DescriptionBox";
 import { DueDatePicker } from "./DueDatePicker";
 import type { Card, CardChanges } from "./schema";
 
@@ -50,12 +47,13 @@ export interface CardActions {
 
 /**
  * One Card, over the board: its Card identifier and Column, its title and
- * plain-text description, each saved when the User leaves the box (Enter
+ * Markdown description, each saved when the User leaves the box (Enter
  * too, for the title) or closes the dialog, its Labels as chips with Labels
  * to add, remove or create them, its due date (on a Board, given
  * `dueDates`), which saves as soon as it is picked, Move to another Column, Copy link (only
  * with an identifier), and Delete after confirming. A blank title is never
- * saved; the old one comes back. The URL opens it, not a button, so
+ * saved; the old one comes back. A description that is too long isn't either,
+ * and keeps the dialog open so that it isn't lost. The URL opens it, not a button, so
  * `onCloseAutoFocus` says where focus goes when it closes.
  */
 export function CardDialog({
@@ -103,10 +101,19 @@ export function CardDialog({
 		actions.update({ dueOn }),
 	);
 
+	const tooLong = isDescriptionTooLong(description.draft);
+	function commitDescription() {
+		if (!tooLong) void description.commit();
+	}
+
 	/** Closing unmounts the boxes without a blur: save what's in them first. */
 	function close() {
 		void title.commit();
-		void description.commit();
+		if (tooLong) {
+			toast.error("The description is too long to save. Shorten it first.");
+			return;
+		}
+		commitDescription();
 		actions.close();
 	}
 
@@ -154,13 +161,11 @@ export function CardDialog({
 						className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
 					/>
 				</form>
-				<Textarea
-					aria-label="Description"
-					placeholder="Add a description…"
+				<DescriptionBox
+					label="Description"
 					value={description.draft}
-					maxLength={CARD_DESCRIPTION_MAX_LENGTH}
-					onChange={(event) => description.setDraft(event.target.value)}
-					onBlur={() => void description.commit()}
+					onChange={description.setDraft}
+					onBlur={commitDescription}
 					className="min-h-32"
 				/>
 				{labelActions && (

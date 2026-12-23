@@ -13,15 +13,12 @@ import {
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
-import { Textarea } from "#/components/ui/textarea";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
 import type { LabelColor } from "#/features/labels/label-text";
 
-import {
-	CARD_DESCRIPTION_MAX_LENGTH,
-	CARD_TITLE_MAX_LENGTH,
-} from "./card-text";
+import { CARD_TITLE_MAX_LENGTH } from "./card-text";
+import { DescriptionBox, isDescriptionTooLong } from "./DescriptionBox";
 import { DueDatePicker } from "./DueDatePicker";
 import type { NewCard } from "./schema";
 
@@ -80,6 +77,7 @@ export function NewCardDialog({
 	const descriptionId = useId();
 	const columnSelectId = useId();
 	const trimmed = title.trim();
+	const canCreate = trimmed && !isDescriptionTooLong(description) && !busy;
 	// A picked Label deleted from the Board meanwhile is no longer picked.
 	const picked = labelIds.filter((id) =>
 		labels.some((label) => label.id === id),
@@ -87,7 +85,7 @@ export function NewCardDialog({
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
-		if (!trimmed || busy) return;
+		if (!canCreate) return;
 		setBusy(true);
 		try {
 			await actions.create({
@@ -132,13 +130,18 @@ export function NewCardDialog({
 						/>
 					</div>
 					<div className="grid gap-2">
-						<Label htmlFor={descriptionId}>Description</Label>
-						<Textarea
+						{/* A label only focuses form fields, and the editor isn't one. */}
+						<Label
+							id={`${descriptionId}-label`}
+							onClick={() => document.getElementById(descriptionId)?.focus()}
+						>
+							Description
+						</Label>
+						<DescriptionBox
 							id={descriptionId}
-							placeholder="Add a description…"
+							labelledBy={`${descriptionId}-label`}
 							value={description}
-							maxLength={CARD_DESCRIPTION_MAX_LENGTH}
-							onChange={(event) => setDescription(event.target.value)}
+							onChange={setDescription}
 							className="min-h-24"
 						/>
 					</div>
@@ -187,7 +190,7 @@ export function NewCardDialog({
 								Cancel
 							</Button>
 						</DialogClose>
-						<Button type="submit" disabled={!trimmed || busy}>
+						<Button type="submit" disabled={!canCreate}>
 							Create card
 						</Button>
 					</DialogFooter>

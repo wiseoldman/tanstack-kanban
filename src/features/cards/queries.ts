@@ -165,8 +165,8 @@ export async function addCard(
 /**
  * The User's Card with a new title, description or due date, or undefined
  * when it is missing or not theirs. Titles and due dates follow `addCard`'s
- * rules, and null clears the due date; a description is plain text kept as typed, at most
- * CARD_DESCRIPTION_MAX_LENGTH long.
+ * rules, and null clears the due date; a description is Markdown kept as given, at
+ * most CARD_DESCRIPTION_MAX_LENGTH long.
  */
 export async function updateCard(
 	db: Db,

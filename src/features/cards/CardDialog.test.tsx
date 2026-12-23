@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
+import { descriptionBox, typeDescription } from "./description-testing";
 import { toDay } from "./due-date";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -36,18 +37,16 @@ function renderDialog(given = actions()) {
 }
 
 const titleBox = () => screen.getByRole("textbox", { name: "Title" });
-const descriptionBox = () =>
-	screen.getByRole("textbox", { name: "Description" });
 
 describe("CardDialog", () => {
-	it("shows the Card's title, description and Column", () => {
+	it("shows the Card's title, description and Column", async () => {
 		renderDialog();
 
 		expect(
 			screen.getByRole("dialog", { name: "Dig beds" }),
 		).toBeInTheDocument();
 		expect(titleBox()).toHaveValue("Dig beds");
-		expect(descriptionBox()).toHaveValue("Front and back.");
+		expect(await descriptionBox()).toHaveTextContent("Front and back.");
 		expect(screen.getByText("In To do")).toBeInTheDocument();
 	});
 
@@ -117,16 +116,66 @@ describe("CardDialog", () => {
 		expect(actions.update).toHaveBeenCalledWith({ title: "Dig beds!" });
 	});
 
-	it("saves the description, as typed, when leaving the box", async () => {
+	it("saves the description when leaving the box", async () => {
 		const { actions, user } = renderDialog();
 
-		await user.type(descriptionBox(), "{Enter}Use the fork.");
+		await typeDescription(user, "{Enter}Use the fork.");
 		expect(actions.update).not.toHaveBeenCalled();
 		await user.tab();
 
 		expect(actions.update).toHaveBeenCalledWith({
-			description: "Front and back.\nUse the fork.",
+			description: "Front and back.\n\nUse the fork.",
 		});
+	});
+
+	it("saves nothing when the description is opened, left and closed unedited", async () => {
+		// The editor writes a list with "-".
+		const given = actions();
+		const user = userEvent.setup();
+		render(
+			<CardDialog
+				card={{ ...card, description: "* Fork\n* Spade\n" }}
+				columns={columns}
+				actions={given}
+			/>,
+		);
+
+		await user.click(await descriptionBox());
+		await user.tab();
+		await user.click(screen.getByRole("button", { name: "Close" }));
+
+		expect(given.close).toHaveBeenCalled();
+		expect(given.update).not.toHaveBeenCalled();
+	});
+
+	it("neither saves nor closes over a description that is too long", async () => {
+		const given = actions();
+		const user = userEvent.setup();
+		render(
+			<CardDialog
+				card={{ ...card, description: "a".repeat(10_000) }}
+				columns={columns}
+				actions={given}
+			/>,
+		);
+
+		await typeDescription(user, "b");
+		await user.tab();
+		await user.click(screen.getByRole("button", { name: "Close" }));
+
+		expect(toast.error).toHaveBeenCalledWith(
+			"The description is too long to save. Shorten it first.",
+		);
+		expect(given.close).not.toHaveBeenCalled();
+		expect(given.update).not.toHaveBeenCalled();
+
+		await typeDescription(user, "{Control>}a{/Control}Front.");
+		await user.click(screen.getByRole("button", { name: "Close" }));
+
+		expect(given.update).toHaveBeenCalledExactlyOnceWith({
+			description: "Front.",
+		});
+		expect(given.close).toHaveBeenCalled();
 	});
 
 	it("moves the Card to another Column from Move to", async () => {
@@ -189,7 +238,7 @@ describe("CardDialog", () => {
 		const { actions, user } = renderDialog();
 
 		await user.type(titleBox(), "!");
-		await user.type(descriptionBox(), " Soon.");
+		await typeDescription(user, " Soon.");
 		await user.keyboard("{Escape}");
 
 		expect(actions.update).toHaveBeenCalledWith({ title: "Dig beds!" });
@@ -419,23 +468,23 @@ describe("CardDialog when fresh data arrives", () => {
 		};
 	}
 
-	it("shows it in the boxes the User hasn't changed", () => {
+	it("shows it in the boxes the User hasn't changed", async () => {
 		const { arrives } = open();
 
 		arrives({ title: "Dig three beds", description: "Back only." });
 
 		expect(titleBox()).toHaveValue("Dig three beds");
-		expect(descriptionBox()).toHaveValue("Back only.");
+		expect(await descriptionBox()).toHaveTextContent("Back only.");
 	});
 
 	it("keeps unsaved text, which wins when it is saved", async () => {
 		const { actions, user, arrives } = open();
-		await user.type(descriptionBox(), " Soon.");
+		await typeDescription(user, " Soon.");
 
 		arrives({ title: "Dig three beds", description: "Back only." });
 		expect(titleBox()).toHaveValue("Dig three beds");
-		expect(descriptionBox()).toHaveValue("Front and back. Soon.");
-		await user.type(descriptionBox(), "!");
+		expect(await descriptionBox()).toHaveTextContent("Front and back. Soon.");
+		await typeDescription(user, "!");
 		await user.tab();
 
 		expect(actions.update).toHaveBeenCalledExactlyOnceWith({

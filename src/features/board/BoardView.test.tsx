@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { moveCardFn, updateCardFn } from "#/features/cards/cards.functions";
+import { descriptionBox } from "#/features/cards/description-testing";
 import {
 	addCardLabelFn,
 	removeCardLabelFn,
@@ -191,9 +191,7 @@ describe("BoardView", () => {
 		await refresh();
 
 		expect(title).toHaveValue("Dig beds deep");
-		expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue(
-			"Now.",
-		);
+		expect(await descriptionBox()).toHaveTextContent("Now.");
 		expect(screen.getByRole("dialog")).toHaveTextContent("In Done");
 		await user.tab();
 		expect(updateCardFn).toHaveBeenCalledWith({

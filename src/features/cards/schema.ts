@@ -26,7 +26,7 @@ export const card = pgTable(
 			.notNull()
 			.references(() => boardColumn.id, { onDelete: "cascade" }),
 		title: text("title").notNull(),
-		/** Plain text; "" when there is none. */
+		/** Markdown (ADR 0006); "" when there is none. */
 		description: text("description").notNull().default(""),
 		/**
 		 * A fractional key from `keyBetween` (board/position.ts): the Column's
