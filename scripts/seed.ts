@@ -5,12 +5,15 @@
 // (#181). Never run against production.
 import { randomUUID } from "node:crypto";
 
+import { addDays } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../src/db.ts";
 import { user } from "../src/features/auth/schema.ts";
 import { listBoards } from "../src/features/board/queries.ts";
 import { board } from "../src/features/board/schema.ts";
+import { toDay } from "../src/features/cards/due-date.ts";
+import { card } from "../src/features/cards/schema.ts";
 import {
 	findBuiltinTemplate,
 	type TemplateContents,
@@ -39,7 +42,10 @@ const RETIRED_SEED_BOARD_IDS = [
 	"00000000-0000-4000-8000-000000000003",
 ];
 
-type DemoCard = TemplateContents["columns"][number]["cards"][number];
+type DemoCard = TemplateContents["columns"][number]["cards"][number] & {
+	/** Its due date, in days from the day of seeding: 0 is due that day. */
+	dueInDays?: number;
+};
 
 /**
  * A demo Board: a built-in Template, plus Cards for some of its Columns (by
@@ -55,7 +61,9 @@ interface DemoBoard {
 
 /**
  * The demo Boards, newest last. Each leaves exactly one Column empty, and
- * has Cards with Labels and Cards without.
+ * has Cards with Labels and Cards without, and Cards due before, on and after
+ * the day of seeding. The one due that day puts a Card in the calendar's
+ * month of seeding even on its first or last day; later months stay empty.
  */
 const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 	{
@@ -71,12 +79,21 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 					title: "Get a quote from the electrician",
 					description: "Three new sockets above the worktop.",
 					labelIds: ["urgent"],
+					dueInDays: -2,
 				},
-				{ title: "Pick tiles for the backsplash", labelIds: ["to-buy"] },
+				{
+					title: "Pick tiles for the backsplash",
+					labelIds: ["to-buy"],
+					dueInDays: 5,
+				},
 				{ title: "Choose a paint colour for the walls" },
 			],
 			"In progress": [
-				{ title: "Order the new worktop", labelIds: ["to-buy", "urgent"] },
+				{
+					title: "Order the new worktop",
+					labelIds: ["to-buy", "urgent"],
+					dueInDays: 0,
+				},
 				{ title: "Take out the old cabinets" },
 			],
 			Done: [],
@@ -88,19 +105,24 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 		cards: {
 			Backlog: [
 				{ title: "Offline mode", labelIds: ["feature"] },
-				{ title: "Write the App Store description" },
+				{ title: "Write the App Store description", dueInDays: 6 },
 			],
 			"To Do": [
 				{
 					title: "App crashes when rotating the settings screen",
 					description: "Only on Android tablets.",
 					labelIds: ["bug"],
+					dueInDays: -1,
 				},
 				{ title: "Update dependencies", labelIds: ["chore"] },
 			],
 			"In Progress": [
-				{ title: "Push notifications for comments", labelIds: ["feature"] },
-				{ title: "Take screenshots for the store listing" },
+				{
+					title: "Push notifications for comments",
+					labelIds: ["feature"],
+					dueInDays: 0,
+				},
+				{ title: "Take screenshots for the store listing", dueInDays: 3 },
 			],
 			"Code Review": [],
 			Done: [
@@ -139,19 +161,50 @@ function demoContents(demo: DemoBoard): TemplateContents {
 }
 
 /**
+ * Puts the demo Cards' due dates, counted from `today`, on the Cards of the
+ * new Board `boardId`. Templates have no due dates, so the copy that made the
+ * Board can't bring them.
+ */
+async function giveDueDates(
+	db: Db,
+	boardId: string,
+	demo: DemoBoard,
+	today: Date,
+) {
+	for (const { title, dueInDays } of Object.values(demo.cards).flat()) {
+		if (dueInDays === undefined) continue;
+		await db
+			.update(card)
+			.set({ dueOn: toDay(addDays(today, dueInDays)) })
+			.where(and(eq(card.boardId, boardId), eq(card.title, title)));
+	}
+}
+
+/**
  * Gives the User each demo Board they don't have yet, made from its built-in
  * Template like the app's New dialog does, and says how many it gave.
  *
  * A User has a demo Board when they own a Board with its name: Boards get
  * random ids, so the name is what a second run can recognise. Each Board is
- * written in one statement, so a failed run leaves no half-made Board.
+ * written in one statement, so a failed run leaves no half-made Board; its
+ * due dates follow, so at worst a Board misses some of those.
  */
-export async function giveDemoBoards(db: Db, ownerId: string): Promise<number> {
+export async function giveDemoBoards(
+	db: Db,
+	ownerId: string,
+	today = new Date(),
+): Promise<number> {
 	const owned = new Set((await listBoards(db, ownerId)).map((b) => b.name));
 	let given = 0;
 	for (const demo of DEMO_BOARDS) {
 		if (owned.has(demo.name)) continue;
-		await copyContents(db, ownerId, { name: demo.name }, demoContents(demo));
+		const { id } = await copyContents(
+			db,
+			ownerId,
+			{ name: demo.name },
+			demoContents(demo),
+		);
+		await giveDueDates(db, id, demo, today);
 		given++;
 	}
 	return given;

@@ -3,13 +3,16 @@ import {
 	ArchiveIcon,
 	ArchiveRestoreIcon,
 	BookmarkPlusIcon,
+	CalendarDaysIcon,
 	CopyPlusIcon,
 	EllipsisIcon,
 	KeyRoundIcon,
+	type LucideIcon,
+	SquareKanbanIcon,
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "#/components/ui/badge";
@@ -21,6 +24,8 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
+import { BoardCalendar } from "#/features/calendar/BoardCalendar";
 import { CardDialog } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
@@ -103,6 +108,19 @@ type CardOnBoard = Pick<Card, "id" | "columnId" | "title" | "description"> & {
 /** What the board view shows: a Board, or a User's own Template. */
 export type BoardKind = "board" | "template";
 
+/** The two views of a Board: its Columns, or a month of its due dates. */
+export type BoardViewMode = "board" | "calendar";
+
+/** A view's panel: the height left under the header, at the page's text size. */
+const PANEL_CLASSES = "flex min-h-0 flex-col text-base";
+
+/**
+ * From tablet width up the name takes the header row's free space. When the
+ * buttons would leave it less than this (a tablet with the sidebar open),
+ * they go on a row under it, as on a phone.
+ */
+const NAME_SPACE_CLASSES = "md:min-w-24 md:flex-1";
+
 const WORDING = {
 	board: {
 		name: "Board name",
@@ -137,8 +155,9 @@ type MenuDialog =
  * confirmation since they can be undone, and Delete. An `archived` Board has
  * an Archived badge beside its name. A Board's
  * header also has the Label filter; a Template has none. From tablet width
- * up it is one row; on a phone the name has a row of its own, where it wraps
- * instead of being cut short, and the buttons sit under it. Under the header the
+ * up it is one row, if the name keeps enough of it; on a phone the name has
+ * a row of its own, where it wraps instead of being cut short, and the
+ * buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
  * Cards to add and drag. The page fills the screen and doesn't scroll: the
  * header stays put, and a Column too long for the rest scrolls its Cards.
@@ -147,6 +166,10 @@ type MenuDialog =
  * one of the Board's Cards is ignored. On a Board, `labelFilter` holds the
  * chosen Labels' ids: only Cards carrying any of them show, and ids that
  * aren't the Board's Labels are ignored. A Template ignores it.
+ *
+ * On a Board, tabs in the header switch `view` between the Columns and the
+ * calendar (`BoardCalendar`, on `month`), which has no Add column. A Template
+ * has no due dates, so it has no tabs and ignores both.
  */
 export function BoardPage({
 	kind = "board",
@@ -159,6 +182,10 @@ export function BoardPage({
 	onOpenCard,
 	labelFilter = [],
 	onLabelFilterChange = () => {},
+	view = "board",
+	onViewChange = () => {},
+	month,
+	onMonthChange = () => {},
 	onMakeTemplate,
 	onUseTemplate,
 	onArchive,
@@ -181,6 +208,12 @@ export function BoardPage({
 	labelFilter?: ReadonlyArray<string>;
 	/** Gets a function from the chosen Label ids to the new ones. */
 	onLabelFilterChange?: (update: (labelIds: string[]) => string[]) => void;
+	view?: BoardViewMode;
+	onViewChange?: (view: BoardViewMode) => void;
+	/** The calendar's month, "YYYY-MM"; without it, the current one. */
+	month?: string;
+	/** Gets a function from the month in the URL to the new one. */
+	onMonthChange?: ComponentProps<typeof BoardCalendar>["onMonthChange"];
 	/** Makes a Template from the Board, with this name; offered when given. */
 	onMakeTemplate?: (name: string) => Promise<void>;
 	/** Makes a Board from the Template, with this name; offered when given. */
@@ -268,7 +301,7 @@ export function BoardPage({
 		<h1
 			className={cn(
 				"min-w-0 font-bold text-2xl tracking-tight md:text-3xl",
-				!archived && "md:flex-1",
+				!archived && NAME_SPACE_CLASSES,
 			)}
 		>
 			<InlineName
@@ -286,7 +319,12 @@ export function BoardPage({
 	// only its own width: a long name still ends in "…" from tablet width up
 	// and wraps on a phone.
 	const name = archived ? (
-		<div className="flex min-w-0 items-start gap-2 md:flex-1 md:items-center">
+		<div
+			className={cn(
+				"flex min-w-0 items-start gap-2 md:items-center",
+				NAME_SPACE_CLASSES,
+			)}
+		>
 			{heading}
 			<Badge variant="secondary" className="max-md:mt-1.5">
 				Archived
@@ -309,20 +347,54 @@ export function BoardPage({
 		/>
 	);
 
-	return (
-		<div {...FILLS_SCREEN} className="flex min-h-0 w-full flex-1 flex-col">
-			<header className="flex flex-col gap-3 px-4 py-6 md:flex-row md:items-center md:gap-4 md:px-8 md:py-8">
+	const columnsView = (
+		<>
+			{columns.length === 0 && (
+				<p className="px-4 pb-4 text-muted-foreground md:px-8">
+					No columns yet.
+				</p>
+			)}
+			<ColumnList
+				columns={columns}
+				cards={shownCards}
+				allCards={cards}
+				labels={labels}
+				onMove={actions.moveColumn}
+				onMoveCard={dropCard}
+				onOpenCard={onOpenCard}
+				onAddCard={setAddingTo}
+				onRename={actions.renameColumn}
+				onDelete={deleteColumn}
+			/>
+		</>
+	);
+
+	const page = (
+		<>
+			<header className="flex flex-col gap-3 px-4 py-6 md:flex-row md:flex-wrap md:items-center md:gap-x-4 md:px-8 md:py-8">
 				{name}
-				<div className="flex items-center gap-2 md:shrink-0">
+				<div className="flex items-center gap-2 max-md:flex-wrap max-md:gap-x-1 md:shrink-0">
 					{kind === "board" && (
-						<LabelFilter
-							labels={labels}
-							chosen={filter}
-							onChange={onLabelFilterChange}
-							inline
-						/>
+						<>
+							<TabsList aria-label="View">
+								<ViewTab value="board" icon={SquareKanbanIcon} name="Board" />
+								<ViewTab
+									value="calendar"
+									icon={CalendarDaysIcon}
+									name="Calendar"
+								/>
+							</TabsList>
+							<LabelFilter
+								labels={labels}
+								chosen={filter}
+								onChange={onLabelFilterChange}
+								inline
+							/>
+						</>
 					)}
-					<AddColumnDialog onAdd={actions.addColumn} />
+					{(kind === "template" || view === "board") && (
+						<AddColumnDialog onAdd={actions.addColumn} />
+					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<Button
@@ -420,23 +492,33 @@ export function BoardPage({
 				/>
 				{labelsPanel}
 			</header>
-			{columns.length === 0 && (
-				<p className="px-4 pb-4 text-muted-foreground md:px-8">
-					No columns yet.
-				</p>
+			{kind === "board" ? (
+				<>
+					{/* No tab stop of their own: both are full of buttons. */}
+					<TabsContent
+						value="board"
+						tabIndex={undefined}
+						className={PANEL_CLASSES}
+					>
+						{columnsView}
+					</TabsContent>
+					<TabsContent
+						value="calendar"
+						tabIndex={undefined}
+						className={PANEL_CLASSES}
+					>
+						<BoardCalendar
+							cards={shownCards}
+							month={month}
+							onMonthChange={onMonthChange}
+							onOpenCard={onOpenCard}
+							filtered={filter.length > 0}
+						/>
+					</TabsContent>
+				</>
+			) : (
+				columnsView
 			)}
-			<ColumnList
-				columns={columns}
-				cards={shownCards}
-				allCards={cards}
-				labels={labels}
-				onMove={actions.moveColumn}
-				onMoveCard={dropCard}
-				onOpenCard={onOpenCard}
-				onAddCard={setAddingTo}
-				onRename={actions.renameColumn}
-				onDelete={deleteColumn}
-			/>
 			{addingTo !== null && (
 				<NewCardDialog
 					columnId={addingTo}
@@ -476,7 +558,44 @@ export function BoardPage({
 					}}
 				/>
 			)}
+		</>
+	);
+
+	const layout = "flex min-h-0 w-full flex-1 flex-col gap-0";
+	return kind === "board" ? (
+		<Tabs
+			{...FILLS_SCREEN}
+			className={layout}
+			value={view}
+			onValueChange={(next) => onViewChange(next as BoardViewMode)}
+		>
+			{page}
+		</Tabs>
+	) : (
+		<div {...FILLS_SCREEN} className={layout}>
+			{page}
 		</div>
+	);
+}
+
+/**
+ * One of the header's view tabs. Below laptop width it shows only its icon,
+ * to leave room for the Board's name and the other buttons.
+ */
+function ViewTab({
+	value,
+	icon: Icon,
+	name,
+}: {
+	value: BoardViewMode;
+	icon: LucideIcon;
+	name: string;
+}) {
+	return (
+		<TabsTrigger value={value} className="px-2" title={name}>
+			<Icon aria-hidden="true" />
+			<span className="sr-only lg:not-sr-only">{name}</span>
+		</TabsTrigger>
 	);
 }
 

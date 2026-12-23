@@ -165,6 +165,51 @@ describe("seed", () => {
 	});
 });
 
+describe("giveDemoBoards' due dates", () => {
+	/** The due dates of every Card on each of the User's Boards. */
+	async function dueDates(db: Db, ownerId: string) {
+		const boards = await listBoards(db, ownerId);
+		return Promise.all(
+			boards.map(async ({ id }) => {
+				const cards = await db.select().from(card).where(eq(card.boardId, id));
+				return cards.map((c) => c.dueOn);
+			}),
+		);
+	}
+
+	// The first and last days of a month too: the Cards due before or after
+	// may then all fall in another month.
+	it.each(["2026-12-01", "2026-12-22", "2026-12-31"])(
+		"seeded on %s, each Board has a Card due that day, one overdue and one to come",
+		async (day) => {
+			const db = await openMemoryDb();
+			await addUser(db, "ada");
+
+			await giveDemoBoards(db, "ada", new Date(`${day}T12:00`));
+
+			const boards = await dueDates(db, "ada");
+			expect(boards).toHaveLength(2);
+			for (const dates of boards) {
+				expect(dates).toContain(day);
+				expect(dates.some((date) => date !== null && date < day)).toBe(true);
+				expect(dates.some((date) => date !== null && date > day)).toBe(true);
+				expect(dates).toContain(null);
+			}
+		},
+	);
+
+	it("stay as they are when seeded again later", async () => {
+		const db = await openMemoryDb();
+		await addUser(db, "ada");
+		await giveDemoBoards(db, "ada", new Date("2026-12-22T12:00"));
+		const before = await dueDates(db, "ada");
+
+		await giveDemoBoards(db, "ada", new Date("2027-02-01T12:00"));
+
+		expect(await dueDates(db, "ada")).toEqual(before);
+	});
+});
+
 describe("giveDemoBoards", () => {
 	let db: Db;
 

@@ -12,7 +12,7 @@ import {
 } from "#/features/labels/labels.functions";
 import { createQueryClient } from "#/query-client";
 
-import { type BoardSearch, BoardView } from "./BoardView";
+import { type BoardSearch, BoardView, validateBoardSearch } from "./BoardView";
 import { refreshView, viewKey } from "./board-queries";
 import { useView } from "./instant-changes";
 
@@ -64,34 +64,40 @@ const garden = {
 /** The Board's page, without its route: the open Card is in state. */
 function Page({
 	query,
-	cardId,
+	initial,
 }: {
 	query: {
 		queryKey: string[];
 		queryFn: () => Promise<typeof garden | null>;
 	};
-	cardId: string;
+	initial: BoardSearch;
 }) {
 	const view = useView(query);
-	const [search, setSearch] = useState<BoardSearch>({ card: cardId });
+	const [search, setSearch] = useState(initial);
 	return (
 		view && (
-			<BoardView
-				kind="board"
-				holder={holder}
-				{...view}
-				search={search}
-				onSearch={(update) => setSearch(update)}
-				rename={vi.fn()}
-				remove={vi.fn()}
-				leave={vi.fn()}
-			/>
+			<>
+				<output data-testid="search">{JSON.stringify(search)}</output>
+				<BoardView
+					kind="board"
+					holder={holder}
+					{...view}
+					search={search}
+					onSearch={(update) => setSearch(update)}
+					rename={vi.fn()}
+					remove={vi.fn()}
+					leave={vi.fn()}
+				/>
+			</>
 		)
 	);
 }
 
 /** Shows the Board with a Card open. `refresh` reads what `server` holds. */
-async function open(cardId: string) {
+const open = (cardId: string) => show({ card: cardId });
+
+/** Shows the Board at these search params, which `searchNow` then reads. */
+async function show(initial: BoardSearch) {
 	const client = createQueryClient();
 	const server = { now: garden };
 	const query = {
@@ -101,7 +107,7 @@ async function open(cardId: string) {
 	await client.fetchQuery(query);
 	render(
 		<QueryClientProvider client={client}>
-			<Page query={query} cardId={cardId} />
+			<Page query={query} initial={initial} />
 		</QueryClientProvider>,
 	);
 	return {
@@ -115,6 +121,8 @@ async function open(cardId: string) {
 	};
 }
 
+const searchNow = () =>
+	JSON.parse(screen.getByTestId("search").textContent ?? "") as BoardSearch;
 const never = () => new Promise<never>(() => {});
 const cardsIn = (column: string) =>
 	within(screen.getByRole("list", { name: `Cards in ${column}`, hidden: true }))
@@ -202,5 +210,42 @@ describe("BoardView", () => {
 
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(cardsIn("To do")).toEqual(["Sow peas"]);
+	});
+});
+
+describe("the Board's views in the URL", () => {
+	it("keeps the Label filter when switching, and starts on the current month", async () => {
+		const { user } = await show({ labels: "bugs" });
+
+		await user.click(screen.getByRole("tab", { name: "Calendar" }));
+		expect(searchNow()).toEqual({ labels: "bugs", view: "calendar" });
+
+		await user.click(screen.getByRole("button", { name: "Next month" }));
+		await user.click(screen.getByRole("button", { name: "Next month" }));
+		expect(searchNow().month).toMatch(/^\d{4}-\d{2}$/);
+
+		await user.click(screen.getByRole("tab", { name: "Board" }));
+		expect(searchNow()).toEqual({ labels: "bugs" });
+	});
+
+	// The router passes on what validateSearch leaves out.
+	it("shows the Columns at an unknown view", async () => {
+		await show({ view: "week" } as unknown as BoardSearch);
+
+		expect(cardsIn("To do")).toHaveLength(2);
+	});
+
+	it("shows the current month at an unknown month", async () => {
+		await show({ view: "calendar", month: "2026-13" });
+
+		expect(screen.getByText(/, today$/)).toBeInTheDocument();
+	});
+
+	it("leaves out a view or a month that isn't one", () => {
+		expect(validateBoardSearch({ view: "calendar", month: "2026-12" })).toEqual(
+			{ view: "calendar", month: "2026-12" },
+		);
+		expect(validateBoardSearch({ view: "week", month: "2026-13" })).toEqual({});
+		expect(validateBoardSearch({ view: "board" })).toEqual({});
 	});
 });

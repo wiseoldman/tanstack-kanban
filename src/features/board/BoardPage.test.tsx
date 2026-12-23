@@ -1108,7 +1108,9 @@ describe("BoardPage's Column tabs", () => {
 	it("has no tabs when the Board has no Columns", () => {
 		renderPage(actions(), []);
 
-		expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("tablist", { name: "Jump to column" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("scrolls a Column into view when its tab is picked, and selects the tab", async () => {
@@ -1168,7 +1170,7 @@ describe("BoardPage's Column tabs", () => {
 
 /** The selected Column tab. */
 const selectedTab = () =>
-	screen
+	within(screen.getByRole("tablist", { name: "Jump to column" }))
 		.getAllByRole("tab")
 		.find((tab) => tab.getAttribute("aria-selected") === "true");
 
@@ -1207,3 +1209,80 @@ function layOutColumns() {
 		fireEvent.scroll(list);
 	};
 }
+
+describe("BoardPage's views", () => {
+	const due = cards.map((card) => ({
+		...card,
+		labelIds: card.id === "dig" ? ["weeds"] : [],
+		dueOn: card.id === "buy" ? null : "2026-12-24",
+	}));
+	const page = {
+		board,
+		columns,
+		cards: due,
+		labels,
+		actions: actions(),
+		onOpenCard: () => {},
+		month: "2026-12",
+	};
+	const calendar = () => screen.queryByRole("region", { name: "Calendar" });
+	const viewTab = (name: string) =>
+		within(screen.getByRole("tablist", { name: "View" })).getByRole("tab", {
+			name,
+		});
+
+	it("shows the Columns first, and asks for the calendar when it is picked", async () => {
+		const onViewChange = vi.fn();
+		render(<BoardPage {...page} onViewChange={onViewChange} />);
+
+		expect(viewTab("Board")).toHaveAttribute("aria-selected", "true");
+		expect(cardTitles("To do")).toHaveLength(2);
+		expect(calendar()).not.toBeInTheDocument();
+
+		await userEvent.click(viewTab("Calendar"));
+		expect(onViewChange).toHaveBeenLastCalledWith("calendar");
+	});
+
+	it("shows the calendar instead of the Columns and Add column", () => {
+		render(<BoardPage {...page} view="calendar" />);
+
+		expect(viewTab("Calendar")).toHaveAttribute("aria-selected", "true");
+		expect(screen.getByRole("tabpanel", { name: "Calendar" })).toContainElement(
+			calendar(),
+		);
+		expect(columnHeadings()).toEqual(["December 2026"]);
+		expect(headerButtons()).toEqual([
+			"Garden",
+			"Filter by label",
+			"Board actions",
+		]);
+	});
+
+	it("puts only the Cards the Label filter leaves in the calendar", () => {
+		render(<BoardPage {...page} view="calendar" labelFilter={["weeds"]} />);
+
+		const days = within(screen.getByRole("list", { name: "Days" }));
+		expect(days.getByText("Dig beds")).toBeInTheDocument();
+		expect(days.queryByText("Sow peas")).not.toBeInTheDocument();
+	});
+
+	it("has both views on an archived Board too", () => {
+		render(<BoardPage {...page} archived view="calendar" />);
+
+		expect(viewTab("Board")).toBeInTheDocument();
+		expect(calendar()).toBeInTheDocument();
+	});
+
+	it("has no calendar on a Template, whatever the view", () => {
+		render(<BoardPage {...page} kind="template" view="calendar" />);
+
+		expect(
+			screen.queryByRole("tablist", { name: "View" }),
+		).not.toBeInTheDocument();
+		expect(calendar()).not.toBeInTheDocument();
+		expect(cardTitles("To do")).toHaveLength(2);
+		expect(
+			screen.getByRole("button", { name: "Add column" }),
+		).toBeInTheDocument();
+	});
+});

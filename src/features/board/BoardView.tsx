@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
-
+import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
 	addCardFn,
@@ -18,7 +18,12 @@ import {
 } from "#/features/labels/labels.functions";
 import { refreshTemplateList } from "#/features/templates/template-queries";
 
-import { type BoardActions, type BoardKind, BoardPage } from "./BoardPage";
+import {
+	type BoardActions,
+	type BoardKind,
+	BoardPage,
+	type BoardViewMode,
+} from "./BoardPage";
 import { expireView, refreshBoardLists, refreshView } from "./board-queries";
 import {
 	addColumnFn,
@@ -34,11 +39,15 @@ import type { BoardKeyChange } from "./queries";
  * The board view's search params: `?card=MAL-12` opens the Card with that
  * Card identifier (any case) over the board, and so does `?card=<id>`, for
  * older links and Template Cards; `?labels=<id>,<id>` shows only the Cards
- * carrying any of those Labels. Unknown identifiers and ids are ignored.
+ * carrying any of those Labels; `?view=calendar` shows the calendar instead
+ * of the Columns, and `?month=2026-12` that month in it instead of the current
+ * one. Unknown identifiers, ids, views and months are ignored.
  */
 export interface BoardSearch {
 	card?: string;
 	labels?: string;
+	view?: "calendar";
+	month?: string;
 }
 
 /** `validateSearch` for a route that shows the board view. */
@@ -46,11 +55,14 @@ export function validateBoardSearch(
 	search: Record<string, unknown>,
 ): BoardSearch {
 	const labels = serializeLabelFilter(parseLabelFilter(search.labels));
+	const month = parseMonth(search.month);
 	return {
 		...(typeof search.card === "string" && search.card
 			? { card: search.card }
 			: {}),
 		...(labels ? { labels } : {}),
+		...(search.view === "calendar" ? { view: "calendar" } : {}),
+		...(month ? { month } : {}),
 	};
 }
 
@@ -65,8 +77,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  *
  * `rename` and `remove` save the Board's or Template's own name and deletion;
  * `leave` goes to the list it was on, after a delete or an archive. The open
- * Card and the Label filter live in the URL: `onSearch` writes them there.
- * `makeTemplate`, on a Board, puts Make template in the header's actions
+ * Card, the Label filter, the view and its month live in the URL: `onSearch`
+ * writes them there. `makeTemplate`, on a Board, puts Make template in the header's actions
  * menu; `makeBoard`, on a Template, puts Use template there. `archive`, on an
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
@@ -216,6 +228,34 @@ export function BoardView({
 		);
 	}
 
+	/**
+	 * Each view and month is a history entry, so Back goes to the one before.
+	 * The month goes with the calendar, which next opens on the current one.
+	 */
+	function showView(view: BoardViewMode) {
+		onSearch(
+			(previous) => ({
+				...previous,
+				view: view === "calendar" ? view : undefined,
+				month: undefined,
+			}),
+			false,
+		);
+	}
+
+	/** From the latest URL, as with the filter, so quick clicks all count. */
+	function showMonth(
+		update: (month: string | undefined) => string | undefined,
+	) {
+		onSearch(
+			(previous) => ({
+				...previous,
+				month: update(parseMonth(previous.month)),
+			}),
+			false,
+		);
+	}
+
 	return (
 		<BoardPage
 			kind={kind}
@@ -228,6 +268,12 @@ export function BoardView({
 			onOpenCard={openCard}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
+			// The router keeps params that validateBoardSearch left out, so what
+			// isn't a view or a month still gets here.
+			view={search.view === "calendar" ? "calendar" : "board"}
+			onViewChange={showView}
+			month={parseMonth(search.month)}
+			onMonthChange={showMonth}
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
 			onArchive={

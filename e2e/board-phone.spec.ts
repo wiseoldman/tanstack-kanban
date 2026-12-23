@@ -160,7 +160,9 @@ test.describe("on a phone", () => {
 				// The tab's text ends in its Card count, so name the Column the
 				// tab points to.
 				const panel = document
-					.querySelector('[role="tab"][aria-selected="true"]')
+					.querySelector(
+						'[aria-label="Jump to column"] [role="tab"][aria-selected="true"]',
+					)
 					?.getAttribute("aria-controls");
 				const name = panel
 					? document.getElementById(panel)?.getAttribute("aria-label")
@@ -169,7 +171,9 @@ test.describe("on a phone", () => {
 			};
 			record();
 			new MutationObserver(record).observe(
-				document.querySelector('[role="tablist"]') as Node,
+				document.querySelector(
+					'[role="tablist"][aria-label="Jump to column"]',
+				) as Node,
 				{ subtree: true, attributes: true },
 			);
 			(window as unknown as { selected: string[] }).selected = selected;

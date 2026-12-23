@@ -17,6 +17,7 @@ src/
 ├── features/               # each has a README.md on what it owns
 │   ├── auth/               # magic-link sign-in, sessions, the route guard, requireUser
 │   ├── board/              # Boards and their Columns
+│   ├── calendar/           # a Board's calendar view: Cards on their due dates, by month
 │   ├── cards/              # Cards: create, edit, move between Columns (not built yet)
 │   └── shell/              # the layout every signed-in page lives in: sidebar, user menu slot
 ├── components/ui/          # shared shadcn components
@@ -62,6 +63,8 @@ Changes made on other pages show in these lists too: a Board's name and Card cou
 ### The Board and Template pages
 
 A Board, or an own Template, is one cache entry with its Columns, Cards and Labels: `boardQuery` and `templateQuery`, keyed by its own id (`viewKey`). `/boards/<id>` loads it through `getBoard` (`findBoard`) and answers 404 ("Board not found") when the Board is missing or belongs to another User, so a 404 never reveals that someone else's Board exists. An open Board that is deleted elsewhere turns into the same page at the next refresh.
+
+A Board has two views of that one entry, picked by `?view=`: its Columns (`ColumnList`), and a calendar of its Cards' due dates (`src/features/calendar`, with its month in `?month=`). `BoardPage` draws the header, the Label filter and the Card dialog around either, so switching view fetches nothing new and a change made in one shows in the other. What day it is comes from the browser, never the server. A Template has only its Columns.
 
 Most changes are plain mutations (`BoardView`): save, refresh the entry and the list, then show. Card moves, Column moves and Label ticks are instant (`src/features/board/instant-changes.ts`):
 
