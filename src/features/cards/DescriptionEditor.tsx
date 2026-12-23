@@ -1,0 +1,132 @@
+import Placeholder from "@tiptap/extension-placeholder";
+import { Fragment, type ResolvedPos, Slice } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import type { DescriptionEditorProps } from "./DescriptionBox";
+import {
+	descriptionFormats,
+	isLinkAddress,
+	parseDescription,
+	serializeDescription,
+} from "./description-markdown";
+
+/**
+ * The description as formatted text that the User edits in place, for
+ * `DescriptionBox`, which loads it when a dialog needs it: Tiptap is large.
+ * It takes and gives Markdown.
+ */
+export default function DescriptionEditor({
+	id,
+	label,
+	labelledBy,
+	describedBy,
+	placeholder,
+	value,
+	onChange,
+	onBlur,
+	className,
+	minHeight,
+}: DescriptionEditorProps) {
+	// As the editor was given it, and as the editor writes the same text: that
+	// can differ, and isn't a change by the User.
+	const given = useRef({ value, written: "" });
+	/** What the parent has, unless it changes the text itself. */
+	const known = useRef(value);
+
+	const extensions = useMemo(
+		() => [...descriptionFormats, Placeholder.configure({ placeholder })],
+		[placeholder],
+	);
+	const [content] = useState(() => parseDescription(value));
+	const editorProps = useMemo(
+		() => ({
+			attributes: {
+				...(id && { id }),
+				role: "textbox",
+				"aria-multiline": "true",
+				"aria-placeholder": placeholder,
+				...(label && { "aria-label": label }),
+				...(labelledBy && { "aria-labelledby": labelledBy }),
+				...(describedBy && {
+					"aria-describedby": describedBy,
+					"aria-invalid": "true",
+				}),
+				class: className,
+				style: `min-height: ${minHeight}px`,
+			},
+			handleClick: openLink,
+			handlePaste: pasteFromEditor,
+			clipboardTextParser: (text: string, context: ResolvedPos) => {
+				const doc = context.doc.type.schema.nodeFromJSON(
+					parseDescription(text),
+				);
+				return sliceOf(doc.content);
+			},
+		}),
+		[id, label, labelledBy, describedBy, placeholder, className, minHeight],
+	);
+	const editor = useEditor({
+		extensions,
+		content,
+		immediatelyRender: true,
+		onCreate: ({ editor }) => {
+			given.current.written = serializeDescription(editor.getJSON());
+		},
+		onUpdate: ({ editor }) => {
+			const written = serializeDescription(editor.getJSON());
+			known.current =
+				written === given.current.written ? given.current.value : written;
+			onChange(known.current);
+		},
+		onBlur,
+		editorProps,
+	});
+
+	// Text from outside, like fresh data from the server.
+	useLayoutEffect(() => {
+		if (value === known.current) return;
+		known.current = value;
+		editor
+			.chain()
+			.setMeta("addToHistory", false)
+			.setContent(parseDescription(value), { emitUpdate: false })
+			.run();
+		given.current = {
+			value,
+			written: serializeDescription(editor.getJSON()),
+		};
+	}, [editor, value]);
+
+	return <EditorContent editor={editor} />;
+}
+
+/** Pasted blocks; a paragraph at either end joins the text around it. */
+function sliceOf(content: Fragment): Slice {
+	const isParagraph = (node: { type: { name: string } } | null) =>
+		node?.type.name === "paragraph";
+	return new Slice(
+		Fragment.from(content),
+		isParagraph(content.firstChild) ? 1 : 0,
+		isParagraph(content.lastChild) ? 1 : 0,
+	);
+}
+
+function openLink(_view: EditorView, _pos: number, event: MouseEvent) {
+	if (event.button !== 0 || !(event.target instanceof Element)) return false;
+	const href = event.target.closest("a")?.getAttribute("href");
+	if (!href || !isLinkAddress(href)) return false;
+	window.open(href, "_blank", "noopener,noreferrer");
+	return true;
+}
+
+/**
+ * Markdown copied in VS Code also comes as HTML, where it is only coloured
+ * text (and Tiptap would make it a code block), so take its text.
+ */
+function pasteFromEditor(view: EditorView, event: ClipboardEvent) {
+	const data = event.clipboardData?.getData("vscode-editor-data") ?? "";
+	if (!/"mode":"(?:markdown|plaintext)"/.test(data)) return false;
+	return view.pasteText(event.clipboardData?.getData("text/plain") ?? "");
+}

@@ -18,6 +18,7 @@ import {
 	vi,
 } from "vitest";
 
+import { descriptionBox } from "#/features/cards/description-testing";
 import { toDay } from "#/features/cards/due-date";
 
 import { type BoardActions, BoardNotFound, BoardPage } from "./BoardPage";
@@ -665,9 +666,7 @@ describe("BoardPage Cards", () => {
 		});
 
 		const dialog = screen.getByRole("dialog", { name: "Buy seeds" });
-		expect(
-			within(dialog).getByRole("textbox", { name: "Description" }),
-		).toHaveValue("Peas.");
+		expect(await descriptionBox()).toHaveTextContent("Peas.");
 		await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
 		expect(onOpenCard).toHaveBeenCalledWith(null);
