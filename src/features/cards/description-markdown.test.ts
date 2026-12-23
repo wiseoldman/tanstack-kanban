@@ -66,6 +66,29 @@ describe("Markdown the editor has a format for", () => {
 		expect(roundTrip(markdown)).toBe(markdown);
 	});
 
+	it.each([
+		"Steps:\n  ```\n  npm i\n  ```\nDone",
+		"- Run:\n   ```\n   npm i\n   ```",
+		"> Run:\n>  ```\n>  npm i\n>  ```",
+		"  ~~~\nnpm i",
+	])("keeps the code between indented fences: %j", (markdown) => {
+		expect(read(markdown)).toContain("npm i");
+		expect(roundTrip(markdown)).toContain("npm i");
+		expect(roundTrip(markdown)).toContain("```");
+	});
+
+	it.each([
+		"10. ten\n9. nine\n8. eight",
+		"5. five\n3. three",
+		"[](https://example.com)",
+	])(
+		"keeps what the format would hide, by leaving it as text: %j",
+		(markdown) => {
+			expect(read(markdown)).toBe(markdown);
+			expect(read(roundTrip(markdown))).toBe(markdown);
+		},
+	);
+
 	it("keeps formats next to each other and inside each other", () => {
 		const markdown = [
 			"# Plan **now**",

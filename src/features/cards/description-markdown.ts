@@ -1,5 +1,4 @@
 import { MarkdownManager } from "@tiptap/markdown";
-import { Plugin, TextSelection } from "@tiptap/pm/state";
 import {
 	type AnyExtension,
 	Extension,
@@ -7,6 +6,8 @@ import {
 	type MarkdownToken,
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+
+import { leaveCodeBlock, listItemKeys } from "./description-keys";
 
 // Reads a Card's description (Markdown) into the editor's document and writes
 // it back, without losing anything the User wrote (ADR 0006). Markdown the
@@ -122,32 +123,6 @@ function parseItem(
 	return blocks;
 }
 
-const leaveCodeBlock = new Plugin({
-	appendTransaction: (transactions, before, { selection, tr }) => {
-		const { $from, empty } = selection;
-		const code = $from.parent;
-		const typed =
-			transactions.some(({ docChanged }) => docChanged) &&
-			before.selection.$from.parent.type === code.type &&
-			before.selection.$from.parent.content.size === code.content.size - 1;
-		if (
-			!typed ||
-			!empty ||
-			code.type.name !== "codeBlock" ||
-			$from.parentOffset < code.content.size ||
-			!code.textContent.endsWith("\n\n\n")
-		) {
-			return null;
-		}
-		const { paragraph } = code.type.schema.nodes;
-		if (!paragraph) return null;
-		tr.delete($from.pos - 3, $from.pos);
-		const after = tr.selection.$from.after();
-		tr.insert(after, paragraph.create());
-		return tr.setSelection(TextSelection.create(tr.doc, after + 1));
-	},
-});
-
 /** Changes to Tiptap's formats, most where its own way would lose text. */
 const CHANGES: Record<string, Partial<AnyExtension["config"]>> = {
 	doc: {
@@ -196,16 +171,8 @@ const CHANGES: Record<string, Partial<AnyExtension["config"]>> = {
 				: [],
 	},
 	listItem: {
-		// Tab leaves the editor, as in any text box, so it doesn't nest items.
 		addKeyboardShortcuts() {
-			const inList = () => this.editor.isActive(this.name);
-			// Read each time: it holds the text as it is when read.
-			const commands = () => this.editor.commands;
-			return {
-				Enter: () => commands().splitListItem(this.name),
-				"Mod-]": () => inList() && (commands().sinkListItem(this.name) || true),
-				"Mod-[": () => inList() && (commands().liftListItem(this.name) || true),
-			};
+			return listItemKeys(this.editor);
 		},
 		parseMarkdown: (token, helpers) => ({
 			type: "listItem",
@@ -235,11 +202,16 @@ const CHANGES: Record<string, Partial<AnyExtension["config"]>> = {
 		},
 	},
 	codeBlock: {
-		// Enter three times leaves it, as Tiptap's shortcut does. A touch keyboard
-		// sends new text instead of the key, and has no arrow keys to get out with.
 		addProseMirrorPlugins() {
 			return [...(this.parent?.() ?? []), leaveCodeBlock];
 		},
+		// Tiptap's own drops a block whose fence is indented.
+		parseMarkdown: (token, helpers) =>
+			helpers.createNode(
+				"codeBlock",
+				{ language: token.lang || null },
+				token.text ? [helpers.createTextNode(token.text)] : [],
+			),
 		renderMarkdown: (node) => {
 			const code = node.content?.map((child) => child.text).join("") ?? "";
 			const longest = Math.max(
@@ -371,6 +343,27 @@ function createManager() {
 			} as never;
 		}
 
+		/** The editor numbers a list itself: "3. 2. 1." is text, to stay so. */
+		override list(src: string) {
+			const list = super.list(src);
+			if (!list?.ordered) return list;
+			const numbers = list.items.map((item) => Number.parseInt(item.raw, 10));
+			const [first = 1] = numbers;
+			if (
+				numbers.every((number, index) => number === first + index) ||
+				// Markdown's shorthand: every item "1.".
+				numbers.every((number) => number === 1)
+			) {
+				return list;
+			}
+			const [text = ""] = list.raw.split(/\n[ \t]*(?:\n|$)/, 1);
+			return {
+				type: "line",
+				raw: text,
+				tokens: this.lexer.inline(text),
+			} as never;
+		}
+
 		override paragraph(src: string) {
 			const lines = src.split("\n");
 			const end = lines.findIndex(
@@ -392,6 +385,8 @@ function createManager() {
 			if (link?.type !== "link" || !isLinkAddress(link.href)) return undefined;
 			// marked has taken the backslashes out of the text already.
 			const text = this.rules.inline.link.exec(src)?.[1] ?? "";
+			// Nothing would show it.
+			if (!text.trim()) return undefined;
 			this.lexer.state.inLink = true;
 			const tokens = nest(() => this.lexer.inlineTokens(text));
 			this.lexer.state.inLink = false;

@@ -15,7 +15,7 @@ const PLACEHOLDER = "Add a description…";
 
 /** Textarea's looks (components/ui/textarea.tsx), for formatted text. */
 const BOX =
-	"card-description block max-h-[45svh] w-full overflow-y-auto rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
+	"card-description block max-h-[45svh] w-full overflow-y-auto rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 export interface DescriptionEditorProps {
 	id?: string;
@@ -31,8 +31,11 @@ export interface DescriptionEditorProps {
 	onChange: (value: string) => void;
 	onBlur?: () => void;
 	className: string;
-	/** In pixels: as high as what it takes the place of. */
-	minHeight: number;
+	/**
+	 * In pixels, of what it takes the place of, if anything. It stays that high
+	 * until the User changes the text, so that the dialog doesn't jump.
+	 */
+	height: number | undefined;
 }
 
 const DescriptionEditor = lazy(() =>
@@ -61,7 +64,7 @@ export function DescriptionBox({
 	className?: string;
 }) {
 	const errorId = useId();
-	const [minHeight, setMinHeight] = useState(0);
+	const [height, setHeight] = useState<number>();
 	const over = value.length - CARD_DESCRIPTION_MAX_LENGTH;
 
 	return (
@@ -71,7 +74,7 @@ export function DescriptionBox({
 					<Loading
 						value={value}
 						className={`${BOX} ${className}`}
-						onHeight={setMinHeight}
+						onHeight={setHeight}
 					/>
 				}
 			>
@@ -81,7 +84,7 @@ export function DescriptionBox({
 					placeholder={PLACEHOLDER}
 					describedBy={over > 0 ? errorId : undefined}
 					className={`${BOX} ${className}`}
-					minHeight={minHeight}
+					height={height}
 				/>
 			</Suspense>
 			{over > 0 && (
@@ -128,7 +131,7 @@ function PlainEditor({
 	value,
 	onChange,
 	onBlur,
-	minHeight,
+	height,
 }: DescriptionEditorProps) {
 	return (
 		<Textarea
@@ -142,7 +145,7 @@ function PlainEditor({
 			onChange={(event) => onChange(event.target.value)}
 			onBlur={onBlur}
 			className="max-h-[45svh]"
-			style={{ minHeight }}
+			style={{ minHeight: height }}
 		/>
 	);
 }

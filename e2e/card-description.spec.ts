@@ -192,27 +192,35 @@ test("opening and closing a Card saves nothing, and the keyboard alone gets in a
 	expect(posts).toEqual([]);
 });
 
+/** The editor's own chunk. */
+const EDITOR = /\/DescriptionEditor[^/]*\.js/;
+
 test("the editor loads with the first dialog, not with the Board, and the dialog keeps its place", async ({
 	page,
 }) => {
+	const context = page.context();
 	await openBoard(page);
+
+	// Without the editor there is a plain box, which takes the Markdown as it is.
+	await context.route(EDITOR, (route) => route.abort());
+	await page.reload();
 	await openNewCard(page, "Dig beds");
-	await description(newCard(page)).click();
-	await page.keyboard.type("Front and back.");
+	const compact = Array.from({ length: 6 }, (_, bed) => `# Bed ${bed}\nDig it`);
+	await description(newCard(page)).fill(compact.join("\n"));
 	await create(page);
 
-	const editor = /\/DescriptionEditor[^/]*\.js/;
-	const loaded: string[] = [];
-	page.on("request", (request) => {
-		if (editor.test(request.url())) loaded.push(request.url());
-	});
-	await page.context().route(editor, async (route) => {
-		await release;
-		await route.continue();
-	});
+	await context.unroute(EDITOR);
 	let letGo = () => {};
 	const release = new Promise<void>((resolve) => {
 		letGo = resolve;
+	});
+	await context.route(EDITOR, async (route) => {
+		await release;
+		await route.continue();
+	});
+	const loaded: string[] = [];
+	page.on("request", (request) => {
+		if (EDITOR.test(request.url())) loaded.push(request.url());
 	});
 	await page.reload();
 	await waitForHydration(page);
@@ -222,14 +230,15 @@ test("the editor loads with the first dialog, not with the Board, and the dialog
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await clickUntil(page.getByRole("button", { name: "Dig beds" }), dialog);
 	// Readable while the editor is on its way.
-	await expect(dialog.getByText("Front and back.")).toBeVisible();
+	await expect(dialog.getByText("# Bed 5")).toBeVisible();
 	await expect(description(dialog)).toHaveCount(0);
 	await dialog.evaluate((element) =>
 		Promise.all(element.getAnimations().map((animation) => animation.finished)),
 	);
 	const before = await dialog.boundingBox();
 	letGo();
-	await expect(description(dialog)).toHaveText("Front and back.");
+	// Formatted, this text is taller.
+	await expect(description(dialog).getByRole("heading")).toHaveCount(6);
 	expect(await dialog.boundingBox()).toEqual(before);
 	expect(loaded).not.toEqual([]);
 });
@@ -285,7 +294,7 @@ test("Make template and Use template keep the Markdown", async ({ page }) => {
 		]);
 		await expect(box.locator("ul > li")).toHaveText(["Fork", "Spade"]);
 		await expect(box.locator("ol > li")).toHaveText(["Dig", "Rake"]);
-		await expect(box.locator("blockquote")).toHaveText("Mind the roots");
+		await expect(box.locator("blockquote")).toContainText("Mind the roots");
 		await page.keyboard.press("Escape");
 	}
 	async function make(menu: string, item: string, name: string, url: RegExp) {
@@ -308,6 +317,22 @@ test("Make template and Use template keep the Markdown", async ({ page }) => {
 		/\/templates\/[0-9a-f-]{36}$/,
 	);
 	await expectMarkdown();
+
+	// A Template's Card is edited the same way.
+	let dialog = await openCard(page, "Dig beds");
+	await description(dialog).getByText("Mind the roots").click();
+	await page.keyboard.press("End");
+	await page.keyboard.type(" **and worms**");
+	const save = saved(page);
+	await page.keyboard.press("Escape");
+	await save;
+	await page.reload();
+	dialog = await openCard(page, "Dig beds");
+	await expect(description(dialog).locator("blockquote strong")).toHaveText(
+		"and worms",
+	);
+	await page.keyboard.press("Escape");
+
 	await make(
 		"Template actions",
 		"Use template",

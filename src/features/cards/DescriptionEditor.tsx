@@ -27,18 +27,19 @@ export default function DescriptionEditor({
 	onChange,
 	onBlur,
 	className,
-	minHeight,
+	height,
 }: DescriptionEditorProps) {
 	// As the editor was given it, and as the editor writes the same text: that
 	// can differ, and isn't a change by the User.
 	const given = useRef({ value, written: "" });
-	/** What the parent has, unless it changes the text itself. */
-	const known = useRef(value);
+	/** The text the parent has, unless it changed it itself. */
+	const latest = useRef(value);
 
 	const extensions = useMemo(
 		() => [...descriptionFormats, Placeholder.configure({ placeholder })],
 		[placeholder],
 	);
+	const [size, setSize] = useState("height");
 	const [content] = useState(() => parseDescription(value));
 	const editorProps = useMemo(
 		() => ({
@@ -54,7 +55,7 @@ export default function DescriptionEditor({
 					"aria-invalid": "true",
 				}),
 				class: className,
-				style: `min-height: ${minHeight}px`,
+				...(height && { style: `${size}: ${height}px` }),
 			},
 			handleClick: openLink,
 			handlePaste: pasteFromEditor,
@@ -65,7 +66,7 @@ export default function DescriptionEditor({
 				return sliceOf(doc.content);
 			},
 		}),
-		[id, label, labelledBy, describedBy, placeholder, className, minHeight],
+		[id, label, labelledBy, describedBy, placeholder, className, height, size],
 	);
 	const editor = useEditor({
 		extensions,
@@ -75,10 +76,11 @@ export default function DescriptionEditor({
 			given.current.written = serializeDescription(editor.getJSON());
 		},
 		onUpdate: ({ editor }) => {
+			setSize("min-height");
 			const written = serializeDescription(editor.getJSON());
-			known.current =
+			latest.current =
 				written === given.current.written ? given.current.value : written;
-			onChange(known.current);
+			onChange(latest.current);
 		},
 		onBlur,
 		editorProps,
@@ -86,8 +88,8 @@ export default function DescriptionEditor({
 
 	// Text from outside, like fresh data from the server.
 	useLayoutEffect(() => {
-		if (value === known.current) return;
-		known.current = value;
+		if (value === latest.current) return;
+		latest.current = value;
 		editor
 			.chain()
 			.setMeta("addToHistory", false)

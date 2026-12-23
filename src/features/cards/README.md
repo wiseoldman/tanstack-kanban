@@ -15,7 +15,7 @@ Every Card is in one Column (`card.column_id`, deleted with it, and so with its 
 Saved as Markdown and edited formatted, in both dialogs (why, and what the User may find in the saved text: ADR 0006).
 
 - `DescriptionBox` is what the dialogs use. It loads `DescriptionEditor` (Tiptap, a large chunk) when a dialog first shows it. Until then the Markdown is there to read, in a box of the same height. If the editor can't be loaded, a plain text box takes its place.
-- `description-markdown.ts` holds the formats and turns Markdown into the editor's document and back. What isn't one of the formats stays text, as typed.
+- `description-markdown.ts` holds the formats and turns Markdown into the editor's document and back. What isn't one of the formats stays text, as typed. So does a numbered list that doesn't count up, since the editor numbers lists itself. `description-keys.ts` has what keys do in lists and code blocks.
 - The User formats by typing Markdown (`# `, `- `, `1. `, `> `, three backticks, `**bold**`, `[text](address)`) or with Tiptap's shortcuts (Ctrl or Cmd with B, I or E). Enter starts a new paragraph and Shift+Enter a new line.
 - Tab leaves the editor, as in any text box. In a list, Ctrl or Cmd with `]` indents an item and with `[` moves it back out.
 - A description that the User opened but didn't change, or changed back, saves nothing, even where the editor would write its Markdown differently.

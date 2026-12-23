@@ -116,7 +116,7 @@ describe("CardDialog", () => {
 		expect(actions.update).toHaveBeenCalledWith({ title: "Dig beds!" });
 	});
 
-	it("saves the description, as typed, when leaving the box", async () => {
+	it("saves the description when leaving the box", async () => {
 		const { actions, user } = renderDialog();
 
 		await typeDescription(user, "{Enter}Use the fork.");
