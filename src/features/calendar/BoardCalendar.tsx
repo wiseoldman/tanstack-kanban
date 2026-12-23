@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -31,6 +31,18 @@ export interface CalendarCard {
 	dueOn?: string | null;
 }
 
+/** What `BoardPage` asks the calendar for when a Card's dialog closes. */
+export interface CalendarHandle {
+	/**
+	 * The buttons that can take focus back for a Card, best first: the Card
+	 * itself, then its day's "+3 more" button, which may be hiding it. The other
+	 * way round when that button's list opened the Card. Some may be hidden, as
+	 * the grid and the phone's list are both rendered. None when the Card isn't
+	 * in the month shown.
+	 */
+	placesOf: (cardId: string) => HTMLElement[];
+}
+
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /**
@@ -44,12 +56,14 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * current one) to the next, so quick clicks in a row all count.
  */
 export function BoardCalendar({
+	ref,
 	cards,
 	month,
 	onMonthChange,
 	onOpenCard,
 	filtered = false,
 }: {
+	ref?: Ref<CalendarHandle>;
 	cards: ReadonlyArray<CalendarCard>;
 	month?: string;
 	onMonthChange: (
@@ -64,6 +78,30 @@ export function BoardCalendar({
 	const shown = month ?? currentMonth;
 	const days = shown ? daysOfMonth(shown, cards) : [];
 	const empty = days.every((day) => day.cards.length === 0);
+	const sectionRef = useRef<HTMLElement>(null);
+	/** The Card last opened from a day's "+3 more" list, and that day. */
+	const openedFromList = useRef<{ cardId: string; day: string } | null>(null);
+
+	useImperativeHandle(ref, () => ({
+		placesOf(cardId) {
+			const day = cards.find((card) => card.id === cardId)?.dueOn;
+			if (!day) return [];
+			const buttons = [
+				...(sectionRef.current?.querySelectorAll("button") ?? []),
+			];
+			const own = buttons.filter((button) => button.dataset.cardId === cardId);
+			const more = buttons.filter((button) => button.dataset.moreOn === day);
+			const opened = openedFromList.current;
+			return opened?.cardId === cardId && opened.day === day
+				? [...more, ...own]
+				: [...own, ...more];
+		},
+	}));
+
+	function openCard(cardId: string, fromListOf?: string) {
+		openedFromList.current = fromListOf ? { cardId, day: fromListOf } : null;
+		onOpenCard(cardId);
+	}
 
 	function step(count: number) {
 		if (!currentMonth) return;
@@ -72,6 +110,7 @@ export function BoardCalendar({
 
 	return (
 		<section
+			ref={sectionRef}
 			aria-label="Calendar"
 			className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 md:px-8"
 		>
@@ -120,9 +159,9 @@ export function BoardCalendar({
 						blanks={daysBefore(shown)}
 						days={days}
 						today={today}
-						onOpenCard={onOpenCard}
+						onOpenCard={openCard}
 					/>
-					<DayList days={days} today={today} onOpenCard={onOpenCard} />
+					<DayList days={days} today={today} onOpenCard={openCard} />
 				</>
 			)}
 		</section>
@@ -132,7 +171,8 @@ export function BoardCalendar({
 interface DaysProps {
 	days: ReadonlyArray<MonthDay<CalendarCard>>;
 	today: string | null;
-	onOpenCard: (cardId: string) => void;
+	/** `fromListOf` is the day whose "+3 more" list the Card was opened from. */
+	onOpenCard: (cardId: string, fromListOf?: string) => void;
 }
 
 /**
@@ -248,6 +288,7 @@ function GridDay({
 								<PopoverTrigger asChild>
 									<button
 										type="button"
+										data-more-on={day}
 										className="block h-6 w-full cursor-pointer truncate rounded-sm px-1.5 text-left font-medium text-muted-foreground text-xs hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 									>
 										+{more} more
@@ -267,7 +308,7 @@ function GridDay({
 													today={today}
 													onOpen={(cardId) => {
 														setOpen(false);
-														onOpenCard(cardId);
+														onOpenCard(cardId, day);
 													}}
 												/>
 											</li>
@@ -344,6 +385,7 @@ function CardButton({
 			type="button"
 			onClick={() => onOpen(card.id)}
 			title={oneLine ? card.title : undefined}
+			data-card-id={card.id}
 			data-overdue={overdue || undefined}
 			className={cn(
 				"block w-full cursor-pointer touch-manipulation rounded-sm border bg-card px-2 py-1.5 text-left text-sm hover:bg-card-hover focus-visible:outline-2 focus-visible:outline-ring",

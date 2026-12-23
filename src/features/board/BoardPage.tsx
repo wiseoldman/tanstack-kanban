@@ -25,7 +25,10 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { BoardCalendar } from "#/features/calendar/BoardCalendar";
+import {
+	BoardCalendar,
+	type CalendarHandle,
+} from "#/features/calendar/BoardCalendar";
 import { CardDialog } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
@@ -51,6 +54,7 @@ import { FILLS_SCREEN } from "./column-classes";
 import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
 import type { Board, Column } from "./schema";
+import { useReturnFocus } from "./use-return-focus";
 
 /**
  * What the board view can change. Each promise resolves once the change is
@@ -230,7 +234,7 @@ export function BoardPage({
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
 	/** The actions menu button. */
-	const returnFocusTo = useRef<HTMLButtonElement>(null);
+	const menuButtonRef = useRef<HTMLButtonElement>(null);
 
 	/**
 	 * Opens and closes one of the header's dialogs. A menu item that opened
@@ -243,7 +247,7 @@ export function BoardPage({
 			onOpenChange: (open: boolean) => setMenuDialog(open ? which : null),
 			onCloseAutoFocus: (event: Event) => {
 				event.preventDefault();
-				returnFocusTo.current?.focus();
+				menuButtonRef.current?.focus();
 			},
 		};
 	}
@@ -252,6 +256,28 @@ export function BoardPage({
 	const [addingTo, setAddingTo] = useState<string | null>(null);
 	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
 	const shownCards = filterCards(cards, filter);
+
+	const pageRef = useRef<HTMLDivElement>(null);
+	const viewTabsRef = useRef<HTMLDivElement>(null);
+	const calendarRef = useRef<CalendarHandle>(null);
+	const pageButtons = () => [
+		...(pageRef.current?.querySelectorAll("button") ?? []),
+	];
+	const returnFocus = useReturnFocus({
+		/** The Card's button, or in the calendar the "+3 more" hiding it. */
+		card: (cardId) =>
+			calendarRef.current?.placesOf(cardId) ??
+			pageButtons().filter((button) => button.dataset.cardId === cardId),
+		addCard: (columnId) =>
+			pageButtons().filter((button) => button.dataset.addCardTo === columnId),
+		/** The selected view's tab, or on a Template the actions menu. */
+		fallback: () => [
+			viewTabsRef.current?.querySelector<HTMLElement>(
+				'[role="tab"][aria-selected="true"]',
+			),
+			menuButtonRef.current,
+		],
+	});
 
 	/** A drop among the shown Cards, placed among all of them. */
 	function dropCard(cardId: string, columnId: string, toIndex: number) {
@@ -376,7 +402,7 @@ export function BoardPage({
 				<div className="flex items-center gap-2 max-md:flex-wrap max-md:gap-x-1 md:shrink-0">
 					{kind === "board" && (
 						<>
-							<TabsList aria-label="View">
+							<TabsList ref={viewTabsRef} aria-label="View">
 								<ViewTab value="board" icon={SquareKanbanIcon} name="Board" />
 								<ViewTab
 									value="calendar"
@@ -398,7 +424,7 @@ export function BoardPage({
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<Button
-								ref={returnFocusTo}
+								ref={menuButtonRef}
 								variant="ghost"
 								size="icon"
 								aria-label={words.menu}
@@ -508,6 +534,7 @@ export function BoardPage({
 						className={PANEL_CLASSES}
 					>
 						<BoardCalendar
+							ref={calendarRef}
 							cards={shownCards}
 							month={month}
 							onMonthChange={onMonthChange}
@@ -525,6 +552,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
+					onCloseAutoFocus={(event) => returnFocus.toAddCard(event, addingTo)}
 					actions={{
 						create: actions.addCard,
 						createLabel: (name, color) => actions.createLabel(name, color),
@@ -541,6 +569,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
+					onCloseAutoFocus={(event) => returnFocus.toCard(event, openCard.id)}
 					labelActions={{
 						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
 						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),
@@ -564,6 +593,7 @@ export function BoardPage({
 	const layout = "flex min-h-0 w-full flex-1 flex-col gap-0";
 	return kind === "board" ? (
 		<Tabs
+			ref={pageRef}
 			{...FILLS_SCREEN}
 			className={layout}
 			value={view}
@@ -572,7 +602,7 @@ export function BoardPage({
 			{page}
 		</Tabs>
 	) : (
-		<div {...FILLS_SCREEN} className={layout}>
+		<div ref={pageRef} {...FILLS_SCREEN} className={layout}>
 			{page}
 		</div>
 	);

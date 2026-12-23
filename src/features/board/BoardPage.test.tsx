@@ -6,6 +6,7 @@ import {
 	within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import {
 	afterEach,
@@ -1284,5 +1285,336 @@ describe("BoardPage's views", () => {
 		expect(
 			screen.getByRole("button", { name: "Add column" }),
 		).toBeInTheDocument();
+	});
+});
+
+/** A page that keeps its own Cards and open Card, as the route does. */
+function LivePage({
+	cards: initial = cards,
+	openCardId = null,
+	saving = Promise.resolve(),
+	...props
+}: Omit<Partial<ComponentProps<typeof BoardPage>>, "cards" | "openCardId"> & {
+	cards?: typeof cards;
+	openCardId?: string | null;
+	/** A changed Card shows only once this resolves. */
+	saving?: Promise<void>;
+}) {
+	const [shown, setShown] = useState(initial);
+	const [open, setOpen] = useState<string | null>(openCardId);
+	return (
+		<BoardPage
+			board={board}
+			columns={columns}
+			labels={labels}
+			month="2099-12"
+			{...props}
+			cards={shown}
+			openCardId={open ?? undefined}
+			onOpenCard={setOpen}
+			actions={actions({
+				addCard: async (card) =>
+					setShown((all) => [...all, { ...card, id: "new", labelIds: [] }]),
+				updateCard: async (id, changes) => {
+					await saving;
+					setShown((all) =>
+						all.map((card) =>
+							card.id === id ? { ...card, ...changes } : card,
+						),
+					);
+				},
+				moveCard: (id, columnId) =>
+					setShown((all) => {
+						const moved = all.filter((card) => card.id === id);
+						return [
+							...all.filter((card) => card.id !== id),
+							...moved.map((card) => ({ ...card, columnId })),
+						];
+					}),
+				deleteCard: async (id) =>
+					setShown((all) => all.filter((card) => card.id !== id)),
+				tickLabel: async (id, labelId, on) =>
+					setShown((all) =>
+						all.map((card) =>
+							card.id === id
+								? { ...card, labelIds: on ? [labelId] : [] }
+								: card,
+						),
+					),
+			})}
+		/>
+	);
+}
+
+describe("BoardPage's focus after a dialog closes", () => {
+	const dueOn = (id: string, day: string) =>
+		cards.map((card) => (card.id === id ? { ...card, dueOn: day } : card));
+
+	function renderLive(props: ComponentProps<typeof LivePage> = {}) {
+		// jsdom has none, and a Column scrolls to a Card added to it.
+		const original = Element.prototype.scrollTo;
+		Element.prototype.scrollTo = () => {};
+		onTestFinished(() => {
+			Element.prototype.scrollTo = original;
+		});
+		render(<LivePage {...props} />);
+		return userEvent.setup();
+	}
+
+	/** A save that ends when `save` is called. */
+	function slowSave() {
+		let save = () => {};
+		const saving = new Promise<void>((resolve) => {
+			save = resolve;
+		});
+		return { save: () => save(), saving };
+	}
+
+	const cardIn = (list: string, title: string) =>
+		within(screen.getByRole("list", { name: list })).getByRole("button", {
+			name: new RegExp(`^${title}`),
+		});
+	const viewTab = (name: string) => screen.getByRole("tab", { name });
+	const addCardIn = (column: string) =>
+		within(screen.getByRole("listitem", { name: column })).getByRole("button", {
+			name: "Add card",
+		});
+
+	/** Closes the open dialog with Escape, and waits until it is gone. */
+	async function pressEscape(user: ReturnType<typeof userEvent.setup>) {
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
+	}
+
+	it.each(["board", "template"] as const)(
+		"goes back to the Card, on a %s",
+		async (kind) => {
+			const user = renderLive({ kind });
+
+			await user.click(cardIn("Cards in To do", "Sow peas"));
+			await pressEscape(user);
+
+			await waitFor(() =>
+				expect(cardIn("Cards in To do", "Sow peas")).toHaveFocus(),
+			);
+		},
+	);
+
+	it("goes back to the Card from the close button", async () => {
+		const user = renderLive();
+
+		await user.click(cardIn("Cards in To do", "Sow peas"));
+		await user.click(screen.getByRole("button", { name: "Close" }));
+
+		await waitFor(() =>
+			expect(cardIn("Cards in To do", "Sow peas")).toHaveFocus(),
+		);
+	});
+
+	it("goes to the Card in the Column it moved to", async () => {
+		const user = renderLive();
+
+		await user.click(cardIn("Cards in To do", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
+		await pressEscape(user);
+
+		await waitFor(() =>
+			expect(cardIn("Cards in Done", "Dig beds")).toHaveFocus(),
+		);
+	});
+
+	it.each([
+		["board", "tab", "Board"],
+		["template", "button", "Template actions"],
+	] as const)(
+		"goes to the header when the Card is deleted, on a %s",
+		async (kind, role, name) => {
+			const user = renderLive({ kind });
+
+			await user.click(cardIn("Cards in To do", "Dig beds"));
+			await user.click(screen.getByRole("button", { name: "Delete card" }));
+			await user.click(screen.getByRole("button", { name: "Delete" }));
+
+			await waitFor(() =>
+				expect(screen.getByRole(role, { name })).toHaveFocus(),
+			);
+		},
+	);
+
+	it("goes to the view tab when the Label filter hides the Card", async () => {
+		const user = renderLive({
+			cards: cards.map((card) => ({ ...card, labelIds: ["weeds"] })),
+			labelFilter: ["weeds"],
+		});
+
+		await user.click(cardIn("Cards in To do", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(screen.getByRole("checkbox", { name: "Weeds" }));
+		await user.keyboard("{Escape}");
+		await pressEscape(user);
+
+		await waitFor(() => expect(viewTab("Board")).toHaveFocus());
+	});
+
+	it("goes to the Card when a link to it opened the page", async () => {
+		const user = renderLive({ openCardId: "buy" });
+
+		await pressEscape(user);
+
+		await waitFor(() =>
+			expect(cardIn("Cards in Done", "Buy seeds")).toHaveFocus(),
+		);
+	});
+
+	it("goes back to the Card in the calendar", async () => {
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+		});
+
+		await user.click(cardIn("Days", "Dig beds"));
+		await pressEscape(user);
+
+		await waitFor(() => expect(cardIn("Days", "Dig beds")).toHaveFocus());
+	});
+
+	it("follows the Card to its new day, even when that saves after closing", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+			saving,
+		});
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(screen.getByRole("button", { name: /December 29th/ }));
+		await pressEscape(user);
+		const before = cardIn("Days", "Dig beds");
+		await waitFor(() => expect(before).toHaveFocus());
+
+		save();
+
+		await waitFor(() => expect(before).not.toBeInTheDocument());
+		expect(cardIn("Days", "Dig beds")).toHaveFocus();
+	});
+
+	it("follows the Card from the “more” button to its new day", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			cards: [...cards, { ...cards[0], id: "rake", title: "Rake" }].map(
+				(card) => ({ ...card, dueOn: "2099-12-24" }),
+			),
+			saving,
+		});
+		const more = () => screen.getByRole("button", { name: /^\+\d more/ });
+		await user.click(more());
+		await user.click(
+			within(screen.getByRole("dialog")).getByRole("button", { name: "Rake" }),
+		);
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(screen.getByRole("button", { name: /December 29th/ }));
+		await pressEscape(user);
+		await waitFor(() => expect(more()).toHaveFocus());
+
+		save();
+
+		await waitFor(() => expect(cardIn("Days", "Rake")).toHaveFocus());
+		expect(more()).toBeInTheDocument();
+	});
+
+	it("goes from the view tab to the Card once it is saved on a day shown", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			openCardId: "dig",
+			cards: dueOn("dig", "2099-11-24"),
+			saving,
+		});
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(
+			screen.getByRole("button", { name: "Go to the Next Month" }),
+		);
+		await user.click(screen.getByRole("button", { name: /December 12th/ }));
+		await pressEscape(user);
+		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
+
+		save();
+
+		await waitFor(() => expect(cardIn("Days", "Dig beds")).toHaveFocus());
+	});
+
+	it("doesn't follow the Card once the User has moved on", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+			saving,
+		});
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(screen.getByRole("button", { name: /December 29th/ }));
+		await pressEscape(user);
+		const before = cardIn("Days", "Dig beds");
+		await waitFor(() => expect(before).toHaveFocus());
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		await user.keyboard("{Escape}");
+
+		save();
+
+		await waitFor(() => expect(before).not.toBeInTheDocument());
+		expect(screen.getByRole("button", { name: "Board actions" })).toHaveFocus();
+	});
+
+	it("goes to the view tab when a Card is deleted in the calendar", async () => {
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+		});
+
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await user.click(screen.getByRole("button", { name: "Delete" }));
+
+		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
+	});
+
+	it("goes to the view tab when the Card moved to another month", async () => {
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+		});
+
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(
+			screen.getByRole("button", { name: "Go to the Next Month" }),
+		);
+		await user.click(screen.getByRole("button", { name: /January 12th/ }));
+		await pressEscape(user);
+
+		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
+	});
+
+	it("goes back to the Add card button when a new Card is cancelled", async () => {
+		const user = renderLive();
+
+		await user.click(addCardIn("Doing"));
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(addCardIn("Doing")).toHaveFocus());
+	});
+
+	it("goes back to the Add card button when a new Card is created", async () => {
+		const user = renderLive();
+
+		await user.click(addCardIn("Done"));
+		await user.keyboard("Weed{Enter}");
+
+		await waitFor(() => expect(addCardIn("Done")).toHaveFocus());
+		expect(cardTitles("Done")).toEqual(["Buy seeds", "Weed"]);
 	});
 });

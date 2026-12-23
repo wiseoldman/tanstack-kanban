@@ -1,9 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BoardCalendar, type CalendarCard } from "./BoardCalendar";
+import {
+	BoardCalendar,
+	type CalendarCard,
+	type CalendarHandle,
+} from "./BoardCalendar";
 
 // jsdom applies no CSS, so the month grid and the phone's list both show here.
 // e2e/board-calendar.spec.ts checks which one shows at which width.
@@ -27,15 +32,20 @@ function renderCalendar(
 ) {
 	const onMonthChange = vi.fn();
 	const onOpenCard = vi.fn();
+	const ref = createRef<CalendarHandle>();
 	render(
 		<BoardCalendar
+			ref={ref}
 			cards={cards}
 			onMonthChange={onMonthChange}
 			onOpenCard={onOpenCard}
 			{...props}
 		/>,
 	);
-	return { onMonthChange, onOpenCard, user: userEvent.setup() };
+	/** The places focus can go back to for a Card, best first, by their text. */
+	const placesOf = (cardId: string) =>
+		ref.current?.placesOf(cardId).map((place) => place.textContent);
+	return { onMonthChange, onOpenCard, placesOf, user: userEvent.setup() };
 }
 
 const grid = () => screen.getByRole("list", { name: "Days" });
@@ -123,6 +133,36 @@ describe("BoardCalendar", () => {
 		await user.click(within(grid()).getByRole("button", { name: "Card a" }));
 
 		expect(onOpenCard).toHaveBeenCalledExactlyOnceWith("a");
+	});
+
+	it("sends focus back to a Card, or to the “more” button that hides it", () => {
+		const { placesOf } = renderCalendar([
+			...["a", "b", "c"].map((id) => card(id, "2026-12-24")),
+			card("later", "2027-01-02"),
+			card("undated", null),
+		]);
+
+		// In the grid, then in the phone's list, which hides no Cards.
+		const more = "+2 more on Thursday 24 December";
+		expect(placesOf("a")).toEqual(["Card a", "Card a", more]);
+		expect(placesOf("c")).toEqual(["Card c", more]);
+		expect(placesOf("later")).toEqual([]);
+		expect(placesOf("undated")).toEqual([]);
+	});
+
+	it("sends focus back to the “more” button whose list opened the Card", async () => {
+		const { user, placesOf } = renderCalendar(
+			["a", "b", "c"].map((id) => card(id, "2026-12-24")),
+		);
+		const more = "+2 more on Thursday 24 December";
+
+		await user.click(screen.getByRole("button", { name: /^\+2 more/ }));
+		const all = screen.getByRole("dialog");
+		await user.click(within(all).getByRole("button", { name: "Card a" }));
+		expect(placesOf("a")).toEqual([more, "Card a", "Card a"]);
+
+		await user.click(within(grid()).getByRole("button", { name: "Card a" }));
+		expect(placesOf("a")).toEqual(["Card a", "Card a", more]);
 	});
 
 	it("changes the month from the latest one asked for", async () => {
