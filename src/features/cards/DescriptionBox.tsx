@@ -11,7 +11,7 @@ import { Textarea } from "#/components/ui/textarea";
 
 import { CARD_DESCRIPTION_MAX_LENGTH } from "./card-text";
 
-const PLACEHOLDER = "Add a description…";
+const PLACEHOLDER = "Add a description, or type / for formats…";
 
 /** Textarea's looks (components/ui/textarea.tsx), for formatted text. */
 const BOX =
@@ -127,7 +127,6 @@ function PlainEditor({
 	label,
 	labelledBy,
 	describedBy,
-	placeholder,
 	value,
 	onChange,
 	onBlur,
@@ -140,7 +139,7 @@ function PlainEditor({
 			aria-labelledby={labelledBy}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy !== undefined}
-			placeholder={placeholder}
+			placeholder="Add a description…"
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 			onBlur={onBlur}

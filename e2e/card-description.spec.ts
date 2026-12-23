@@ -5,7 +5,8 @@ import { clickUntil } from "./helpers/click";
 import { waitForHydration } from "./helpers/hydration";
 
 // Card descriptions in Markdown (#274): typed, saved and shown formatted, in
-// the Card dialog and the New card dialog.
+// the Card dialog and the New card dialog. And the / menu, which inserts the
+// formats (#275).
 
 const MARKDOWN = [
 	"# Beds",
@@ -340,4 +341,194 @@ test("Make template and Use template keep the Markdown", async ({ page }) => {
 		/\/boards\/[0-9a-f-]{36}$/,
 	);
 	await expectMarkdown();
+});
+
+/** What the / menu offers, and what "Beds" is saved as in each format. */
+const FORMATS = [
+	["Heading 1", "h1"],
+	["Heading 2", "h2"],
+	["Heading 3", "h3"],
+	["Bullet list", "ul > li"],
+	["Ordered list", "ol > li"],
+	["Blockquote", "blockquote"],
+	["Code block", "pre"],
+] as const;
+
+const menu = (page: Page) => page.getByRole("listbox", { name: "Formats" });
+
+/** Starts a line under the text that is there, out of any list or block. */
+async function newLine(page: Page) {
+	await page.keyboard.press("ControlOrMeta+End");
+	for (let times = 0; times < 3; times++) await page.keyboard.press("Enter");
+}
+
+async function expectMenuFormats(box: Locator) {
+	for (const [name, element] of FORMATS) {
+		await expect(box.locator(element)).toHaveText(name);
+	}
+}
+
+/** All of it is on the screen, and it is what is on top there. */
+async function expectOnScreen(page: Page, element: Locator) {
+	await expect(async () => {
+		const box = await element.boundingBox();
+		const size = page.viewportSize();
+		if (!box || !size) throw new Error("not shown");
+		expect(box.y).toBeGreaterThanOrEqual(0);
+		expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+		expect(
+			await element.evaluate((shown) => {
+				const { x, y, width, height } = shown.getBoundingClientRect();
+				const top = document.elementFromPoint(x + width / 2, y + height / 2);
+				return shown.contains(top);
+			}),
+		).toBe(true);
+	}).toPass();
+}
+
+test("the / menu inserts every format with the keyboard in the New card dialog", async ({
+	page,
+}) => {
+	await openBoard(page);
+	await openNewCard(page, "Dig beds");
+	const box = description(newCard(page));
+	await box.click();
+	for (const [index, [name]] of FORMATS.entries()) {
+		if (index > 0) await newLine(page);
+		await page.keyboard.type("/");
+		await expect(menu(page).getByRole("option")).toHaveText(
+			FORMATS.map(([format]) => format),
+		);
+		for (let down = 0; down < index; down++) {
+			await page.keyboard.press("ArrowDown");
+		}
+		await expect(
+			menu(page).getByRole("option", { name, selected: true }),
+		).toBeVisible();
+		await page.keyboard.press("Enter");
+		await expect(menu(page)).toBeHidden();
+		await page.keyboard.type(name);
+	}
+	await expectMenuFormats(box);
+	await create(page);
+
+	await page.reload();
+	await expectMenuFormats(description(await openCard(page, "Dig beds")));
+});
+
+test("the / menu inserts every format with a click or tap in the Card dialog, which saves nothing yet", async ({
+	page,
+	hasTouch,
+}) => {
+	await openBoard(page);
+	await openNewCard(page, "Dig beds");
+	await create(page);
+	const dialog = await openCard(page, "Dig beds");
+	const box = description(dialog);
+	const posts: string[] = [];
+	page.on("request", (request) => {
+		if (request.method() === "POST") posts.push(request.url());
+	});
+	await box.click();
+	for (const [index, [name]] of FORMATS.entries()) {
+		if (index > 0) await newLine(page);
+		await page.keyboard.type("/");
+		const option = menu(page).getByRole("option", { name });
+		await (hasTouch ? option.tap() : option.click());
+		await expect(menu(page)).toBeHidden();
+		await expect(box).toBeFocused();
+		await page.keyboard.type(name);
+	}
+	await expectMenuFormats(box);
+	expect(posts).toEqual([]);
+
+	const save = saved(page);
+	await dialog.getByRole("button", { name: "Close" }).click();
+	await save;
+	await page.reload();
+	await expectMenuFormats(description(await openCard(page, "Dig beds")));
+});
+
+test("the / menu filters, and Escape closes it but not its dialog", async ({
+	page,
+}) => {
+	await openBoard(page);
+	await openNewCard(page, "Dig beds");
+	await create(page);
+	const dialog = await openCard(page, "Dig beds");
+	const box = description(dialog);
+	await box.click();
+	await page.keyboard.type("/head");
+	await expect(menu(page).getByRole("option")).toHaveText([
+		"Heading 1",
+		"Heading 2",
+		"Heading 3",
+	]);
+	await page.keyboard.type("x");
+	await expect(menu(page)).toBeHidden();
+	await expect(dialog.getByText("No matching format").last()).toBeVisible();
+	await page.keyboard.press("Backspace");
+	await expect(menu(page)).toBeVisible();
+
+	await page.keyboard.press("Escape");
+	await expect(menu(page)).toBeHidden();
+	await expect(dialog).toBeVisible();
+	await expect(box).toBeFocused();
+	await expect(box).toHaveText("/head");
+	const save = saved(page);
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await save;
+});
+
+for (const height of [720, 420, 300]) {
+	test(`the / menu stays on a screen ${height} pixels high`, async ({
+		page,
+	}) => {
+		await openBoard(page);
+		await openNewCard(page, "Dig beds");
+		await description(newCard(page)).click();
+		// As high as a phone's keyboard leaves it, for the low ones.
+		await page.setViewportSize({
+			width: page.viewportSize()?.width ?? 412,
+			height,
+		});
+		// The last line that the box shows.
+		for (let line = 0; line < 12; line++) {
+			await page.keyboard.type(`Bed ${line}`);
+			await page.keyboard.press("Enter");
+		}
+		await page.keyboard.type("/");
+
+		await expectOnScreen(page, menu(page).locator(".."));
+		// Up goes to the last one, which may take scrolling.
+		await page.keyboard.press("ArrowUp");
+		const last = menu(page).getByRole("option", { name: "Code block" });
+		await expectOnScreen(page, last);
+		await page.keyboard.press("ArrowDown");
+		await expectOnScreen(
+			page,
+			menu(page).getByRole("option", { name: "Heading 1" }),
+		);
+	});
+}
+
+test("Enter on an Android keyboard, which isn't a key, picks from the / menu", async ({
+	page,
+}, { project }) => {
+	test.skip(project.name !== "phone", "only the phone project is Android");
+	await openBoard(page);
+	await openNewCard(page, "Dig beds");
+	const box = description(newCard(page));
+	await box.click();
+	await page.keyboard.insertText("/quote");
+	await expect(menu(page)).toBeVisible();
+	await page.evaluate(() => document.execCommand("insertParagraph"));
+	await expect(menu(page)).toBeHidden();
+	await page.keyboard.insertText("Beds");
+
+	await expect(box.locator("blockquote")).toHaveText("Beds");
+	await expect(box).toHaveText("Beds");
 });
