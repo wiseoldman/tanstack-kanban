@@ -239,7 +239,7 @@ export function BoardPage({
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
 	/** The actions menu button. */
-	const returnFocusTo = useRef<HTMLButtonElement>(null);
+	const menuButtonRef = useRef<HTMLButtonElement>(null);
 
 	/**
 	 * Opens and closes one of the header's dialogs. A menu item that opened
@@ -252,7 +252,7 @@ export function BoardPage({
 			onOpenChange: (open: boolean) => setMenuDialog(open ? which : null),
 			onCloseAutoFocus: (event: Event) => {
 				event.preventDefault();
-				returnFocusTo.current?.focus();
+				menuButtonRef.current?.focus();
 			},
 		};
 	}
@@ -281,7 +281,7 @@ export function BoardPage({
 			viewTabsRef.current?.querySelector<HTMLElement>(
 				'[role="tab"][aria-selected="true"]',
 			),
-			returnFocusTo.current,
+			menuButtonRef.current,
 		],
 	});
 
@@ -430,7 +430,7 @@ export function BoardPage({
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<Button
-								ref={returnFocusTo}
+								ref={menuButtonRef}
 								variant="ghost"
 								size="icon"
 								aria-label={words.menu}
@@ -558,7 +558,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
-					onCloseAutoFocus={(event) => returnFocus(event, "addCard", addingTo)}
+					onCloseAutoFocus={(event) => returnFocus.toAddCard(event, addingTo)}
 					actions={{
 						create: actions.addCard,
 						createLabel: (name, color) => actions.createLabel(name, color),
@@ -575,7 +575,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
-					onCloseAutoFocus={(event) => returnFocus(event, "card", openCard.id)}
+					onCloseAutoFocus={(event) => returnFocus.toCard(event, openCard.id)}
 					labelActions={{
 						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
 						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),
@@ -637,53 +637,63 @@ type FocusPlaces = ReadonlyArray<HTMLElement | null | undefined>;
 
 /**
  * Sends focus back where it came from when a dialog without a button of its
- * own closes; Radix would leave it on `<body>`. The function returned handles
+ * own closes; Radix would leave it on `<body>`. The functions returned handle
  * the dialog's `onCloseAutoFocus`: focus goes to the first of the places for
- * that Card, or that Column's Add card, that is on screen, or else to
+ * that Card, or for that Column's Add card, that is on screen, or else to
  * `fallback`.
  *
  * The places are looked up after the page has rendered without the dialog, so
  * a Card that was moved or deleted is found where it is now. One whose change
- * is still being saved moves later: focus then follows it, unless the User has
- * gone on to something else.
+ * is still being saved moves later: focus then follows it, until the User
+ * presses a key or the pointer.
  */
 function useReturnFocus(places: {
 	card: (cardId: string) => FocusPlaces;
 	addCard: (columnId: string) => FocusPlaces;
 	fallback: () => FocusPlaces;
 }) {
-	// The closing dialog holds on to the function from its last render, which
+	// The closing dialog holds on to the functions from its last render, which
 	// would look for the Card where it was then.
 	const latest = useRef(places);
-	/** The place that got focus back for a Card, while it still has it. */
-	const returned = useRef<{ cardId: string; to: HTMLElement } | null>(null);
+	/** The Card focus follows, and the place that has focus for it. */
+	const following = useRef<{ cardId: string; at: HTMLElement } | null>(null);
 
 	function focusCard(cardId: string) {
 		const { card, fallback } = latest.current;
-		const to = focusFirst(card(cardId));
-		returned.current = to ? { cardId, to } : null;
-		if (!to) focusFirst(fallback());
+		const at = focusFirst([...card(cardId), ...fallback()]);
+		following.current = at && { cardId, at };
 	}
 
 	useEffect(() => {
 		latest.current = places;
-		if (!returned.current) return;
-		const { cardId, to } = returned.current;
-		const focused = document.activeElement;
-		const removed = !to.isConnected && focused === document.body;
-		if (focused !== to && !removed) {
-			// The User has gone on to something else.
-			returned.current = null;
-		} else if (!places.card(cardId).includes(to)) {
-			focusCard(cardId);
-		}
+		if (!following.current) return;
+		const { cardId, at } = following.current;
+		if (!places.card(cardId).includes(at)) focusCard(cardId);
 	});
 
-	return (event: Event, place: "card" | "addCard", id: string) => {
-		event.preventDefault();
-		if (place === "card") return focusCard(id);
-		const { addCard, fallback } = latest.current;
-		focusFirst([...addCard(id), ...fallback()]);
+	useEffect(() => {
+		const stopFollowing = () => {
+			following.current = null;
+		};
+		const options = { capture: true };
+		document.addEventListener("keydown", stopFollowing, options);
+		document.addEventListener("pointerdown", stopFollowing, options);
+		return () => {
+			document.removeEventListener("keydown", stopFollowing, options);
+			document.removeEventListener("pointerdown", stopFollowing, options);
+		};
+	}, []);
+
+	return {
+		toCard(event: Event, cardId: string) {
+			event.preventDefault();
+			focusCard(cardId);
+		},
+		toAddCard(event: Event, columnId: string) {
+			event.preventDefault();
+			const { addCard, fallback } = latest.current;
+			focusFirst([...addCard(columnId), ...fallback()]);
+		},
 	};
 }
 

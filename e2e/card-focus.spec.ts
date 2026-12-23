@@ -74,7 +74,7 @@ async function openedDialog(page: Page, title: string) {
 }
 
 for (const kind of ["board", "template"] as const) {
-	test(`closing a Card on a ${kind} goes back to it, moved or not`, async ({
+	test(`closing a Card on a ${kind} goes back to it, also moved, and to the header once deleted`, async ({
 		page,
 	}) => {
 		await newPage(page, kind);

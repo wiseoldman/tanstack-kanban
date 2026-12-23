@@ -1361,6 +1361,15 @@ describe("BoardPage's focus after a dialog closes", () => {
 		return userEvent.setup();
 	}
 
+	/** A save that ends when `save` is called. */
+	function slowSave() {
+		let save = () => {};
+		const saving = new Promise<void>((resolve) => {
+			save = resolve;
+		});
+		return { save: () => save(), saving };
+	}
+
 	const cardIn = (list: string, title: string) =>
 		within(screen.getByRole("list", { name: list })).getByRole("button", {
 			name: new RegExp(`^${title}`),
@@ -1473,10 +1482,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 	});
 
 	it("follows the Card to its new day, even when that saves after closing", async () => {
-		let save = () => {};
-		const saving = new Promise<void>((resolve) => {
-			save = resolve;
-		});
+		const { save, saving } = slowSave();
 		const user = renderLive({
 			view: "calendar",
 			cards: dueOn("dig", "2099-12-24"),
@@ -1496,10 +1502,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 	});
 
 	it("follows the Card from the “more” button to its new day", async () => {
-		let save = () => {};
-		const saving = new Promise<void>((resolve) => {
-			save = resolve;
-		});
+		const { save, saving } = slowSave();
 		const user = renderLive({
 			view: "calendar",
 			cards: [...cards, { ...cards[0], id: "rake", title: "Rake" }].map(
@@ -1507,7 +1510,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 			),
 			saving,
 		});
-		const more = () => cardIn("Days", "\\+\\d more");
+		const more = () => screen.getByRole("button", { name: /^\+\d more/ });
 		await user.click(more());
 		await user.click(
 			within(screen.getByRole("dialog")).getByRole("button", { name: "Rake" }),
@@ -1521,6 +1524,62 @@ describe("BoardPage's focus after a dialog closes", () => {
 
 		await waitFor(() => expect(cardIn("Days", "Rake")).toHaveFocus());
 		expect(more()).toBeInTheDocument();
+	});
+
+	it("goes from the view tab to the Card once it is saved on a day shown", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			openCardId: "dig",
+			cards: dueOn("dig", "2099-11-24"),
+			saving,
+		});
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(
+			screen.getByRole("button", { name: "Go to the Next Month" }),
+		);
+		await user.click(screen.getByRole("button", { name: /December 12th/ }));
+		await pressEscape(user);
+		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
+
+		save();
+
+		await waitFor(() => expect(cardIn("Days", "Dig beds")).toHaveFocus());
+	});
+
+	it("doesn't follow the Card once the User has moved on", async () => {
+		const { save, saving } = slowSave();
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+			saving,
+		});
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: /^Due/ }));
+		await user.click(screen.getByRole("button", { name: /December 29th/ }));
+		await pressEscape(user);
+		const before = cardIn("Days", "Dig beds");
+		await waitFor(() => expect(before).toHaveFocus());
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		await user.keyboard("{Escape}");
+
+		save();
+
+		await waitFor(() => expect(before).not.toBeInTheDocument());
+		expect(screen.getByRole("button", { name: "Board actions" })).toHaveFocus();
+	});
+
+	it("goes to the view tab when a Card is deleted in the calendar", async () => {
+		const user = renderLive({
+			view: "calendar",
+			cards: dueOn("dig", "2099-12-24"),
+		});
+
+		await user.click(cardIn("Days", "Dig beds"));
+		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await user.click(screen.getByRole("button", { name: "Delete" }));
+
+		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
 	});
 
 	it("goes to the view tab when the Card moved to another month", async () => {
@@ -1540,15 +1599,21 @@ describe("BoardPage's focus after a dialog closes", () => {
 		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
 	});
 
-	it("goes back to the Add card button that opened the New card dialog", async () => {
+	it("goes back to the Add card button when a new Card is cancelled", async () => {
 		const user = renderLive();
 
 		await user.click(addCardIn("Doing"));
 		await user.click(screen.getByRole("button", { name: "Cancel" }));
+
 		await waitFor(() => expect(addCardIn("Doing")).toHaveFocus());
+	});
+
+	it("goes back to the Add card button when a new Card is created", async () => {
+		const user = renderLive();
 
 		await user.click(addCardIn("Done"));
 		await user.keyboard("Weed{Enter}");
+
 		await waitFor(() => expect(addCardIn("Done")).toHaveFocus());
 		expect(cardTitles("Done")).toEqual(["Buy seeds", "Weed"]);
 	});
