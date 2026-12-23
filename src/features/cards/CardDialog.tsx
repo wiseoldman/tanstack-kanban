@@ -55,7 +55,8 @@ export interface CardActions {
  * to add, remove or create them, its due date (on a Board, given
  * `dueDates`), which saves as soon as it is picked, Move to another Column, Copy link (only
  * with an identifier), and Delete after confirming. A blank title is never
- * saved; the old one comes back.
+ * saved; the old one comes back. The URL opens it, not a button, so
+ * `onCloseAutoFocus` says where focus goes when it closes.
  */
 export function CardDialog({
 	card,
@@ -64,6 +65,7 @@ export function CardDialog({
 	actions,
 	labelActions,
 	dueDates = false,
+	onCloseAutoFocus,
 }: {
 	card: Pick<Card, "id" | "columnId" | "title" | "description"> & {
 		/** The ids of the Labels it carries. */
@@ -80,6 +82,7 @@ export function CardDialog({
 	labelActions?: LabelPickerActions;
 	/** Offers a due date; a Template's Cards have none. */
 	dueDates?: boolean;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const labelIds = card.labelIds ?? [];
 	const column = columns.find((c) => c.id === card.columnId);
@@ -117,6 +120,7 @@ export function CardDialog({
 					event.preventDefault();
 					(event.target as HTMLElement).focus();
 				}}
+				onCloseAutoFocus={onCloseAutoFocus}
 			>
 				<DialogHeader>
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>

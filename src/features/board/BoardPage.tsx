@@ -12,7 +12,13 @@ import {
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ComponentProps, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type RefObject,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 
 import { Badge } from "#/components/ui/badge";
@@ -25,7 +31,10 @@ import {
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { BoardCalendar } from "#/features/calendar/BoardCalendar";
+import {
+	BoardCalendar,
+	type CalendarHandle,
+} from "#/features/calendar/BoardCalendar";
 import { CardDialog } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
@@ -253,6 +262,29 @@ export function BoardPage({
 	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
 	const shownCards = filterCards(cards, filter);
 
+	const pageRef = useRef<HTMLDivElement>(null);
+	const viewTabsRef = useRef<HTMLDivElement>(null);
+	const calendarRef = useRef<CalendarHandle>(null);
+	const returnFocus = useReturnFocus({
+		/** The Card's button, or in the calendar the "+3 more" hiding it. */
+		card: (cardId) => {
+			if (calendarRef.current) return calendarRef.current.placesOf(cardId);
+			const columnId = shownCards.find((c) => c.id === cardId)?.columnId;
+			const index = shownCards
+				.filter((card) => card.columnId === columnId)
+				.findIndex((card) => card.id === cardId);
+			return [columnButtons(pageRef, columns, columnId).cards[index]];
+		},
+		addCard: (columnId) => [columnButtons(pageRef, columns, columnId).addCard],
+		/** The selected view's tab, or on a Template the actions menu. */
+		fallback: () => [
+			viewTabsRef.current?.querySelector<HTMLElement>(
+				'[role="tab"][aria-selected="true"]',
+			),
+			returnFocusTo.current,
+		],
+	});
+
 	/** A drop among the shown Cards, placed among all of them. */
 	function dropCard(cardId: string, columnId: string, toIndex: number) {
 		actions.moveCard(
@@ -376,7 +408,7 @@ export function BoardPage({
 				<div className="flex items-center gap-2 max-md:flex-wrap max-md:gap-x-1 md:shrink-0">
 					{kind === "board" && (
 						<>
-							<TabsList aria-label="View">
+							<TabsList ref={viewTabsRef} aria-label="View">
 								<ViewTab value="board" icon={SquareKanbanIcon} name="Board" />
 								<ViewTab
 									value="calendar"
@@ -508,6 +540,7 @@ export function BoardPage({
 						className={PANEL_CLASSES}
 					>
 						<BoardCalendar
+							ref={calendarRef}
 							cards={shownCards}
 							month={month}
 							onMonthChange={onMonthChange}
@@ -525,6 +558,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
+					onCloseAutoFocus={(event) => returnFocus(event, "addCard", addingTo)}
 					actions={{
 						create: actions.addCard,
 						createLabel: (name, color) => actions.createLabel(name, color),
@@ -541,6 +575,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
+					onCloseAutoFocus={(event) => returnFocus(event, "card", openCard.id)}
 					labelActions={{
 						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
 						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),
@@ -564,6 +599,7 @@ export function BoardPage({
 	const layout = "flex min-h-0 w-full flex-1 flex-col gap-0";
 	return kind === "board" ? (
 		<Tabs
+			ref={pageRef}
 			{...FILLS_SCREEN}
 			className={layout}
 			value={view}
@@ -572,10 +608,92 @@ export function BoardPage({
 			{page}
 		</Tabs>
 	) : (
-		<div {...FILLS_SCREEN} className={layout}>
+		<div ref={pageRef} {...FILLS_SCREEN} className={layout}>
 			{page}
 		</div>
 	);
+}
+
+/**
+ * A Column's Card buttons, top to bottom, and its Add card, as they are on the
+ * page (cards/CardList.tsx and AddCard.tsx, inside ColumnList.tsx).
+ */
+function columnButtons(
+	pageRef: RefObject<HTMLElement | null>,
+	columns: ReadonlyArray<{ id: string }>,
+	columnId: string | undefined,
+) {
+	const scroller = pageRef.current?.querySelectorAll(
+		'[data-slot="column-cards"]',
+	)[columns.findIndex((column) => column.id === columnId)];
+	return {
+		cards: [...(scroller?.querySelectorAll("button") ?? [])],
+		addCard: scroller?.nextElementSibling?.querySelector("button"),
+	};
+}
+
+/** Elements that may take focus, best first; missing ones are skipped. */
+type FocusPlaces = ReadonlyArray<HTMLElement | null | undefined>;
+
+/**
+ * Sends focus back where it came from when a dialog without a button of its
+ * own closes; Radix would leave it on `<body>`. The function returned handles
+ * the dialog's `onCloseAutoFocus`: focus goes to the first of the places for
+ * that Card, or that Column's Add card, that is on screen, or else to
+ * `fallback`.
+ *
+ * The places are looked up after the page has rendered without the dialog, so
+ * a Card that was moved or deleted is found where it is now. One whose change
+ * is still being saved moves later: focus then follows it, unless the User has
+ * gone on to something else.
+ */
+function useReturnFocus(places: {
+	card: (cardId: string) => FocusPlaces;
+	addCard: (columnId: string) => FocusPlaces;
+	fallback: () => FocusPlaces;
+}) {
+	// The closing dialog holds on to the function from its last render, which
+	// would look for the Card where it was then.
+	const latest = useRef(places);
+	/** The place that got focus back for a Card, while it still has it. */
+	const returned = useRef<{ cardId: string; to: HTMLElement } | null>(null);
+
+	function focusCard(cardId: string) {
+		const { card, fallback } = latest.current;
+		const to = focusFirst(card(cardId));
+		returned.current = to ? { cardId, to } : null;
+		if (!to) focusFirst(fallback());
+	}
+
+	useEffect(() => {
+		latest.current = places;
+		if (!returned.current) return;
+		const { cardId, to } = returned.current;
+		const focused = document.activeElement;
+		const removed = !to.isConnected && focused === document.body;
+		if (focused !== to && !removed) {
+			// The User has gone on to something else.
+			returned.current = null;
+		} else if (!places.card(cardId).includes(to)) {
+			focusCard(cardId);
+		}
+	});
+
+	return (event: Event, place: "card" | "addCard", id: string) => {
+		event.preventDefault();
+		if (place === "card") return focusCard(id);
+		const { addCard, fallback } = latest.current;
+		focusFirst([...addCard(id), ...fallback()]);
+	};
+}
+
+/** Focuses the first place that takes focus: a hidden one doesn't. */
+function focusFirst(places: FocusPlaces): HTMLElement | null {
+	for (const place of places) {
+		place?.focus();
+		if (place && document.activeElement === place) return place;
+	}
+	return null;
 }
 
 /**

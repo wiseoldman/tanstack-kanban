@@ -48,7 +48,8 @@ export interface NewCardDialogActions {
  * closes it. The title is required, and the Column starts on `columnId`.
  * Picking Labels only changes the selection; creating one adds it to the
  * Board at once. Cancel or Escape creates nothing; a failed save keeps
- * everything as typed and shows a toast.
+ * everything as typed and shows a toast. `onCloseAutoFocus` says where focus
+ * goes when it closes.
  */
 export function NewCardDialog({
 	columnId,
@@ -56,6 +57,7 @@ export function NewCardDialog({
 	labels = [],
 	actions,
 	dueDates = false,
+	onCloseAutoFocus,
 }: {
 	/** The Column whose Add card opened it. */
 	columnId: string;
@@ -66,6 +68,7 @@ export function NewCardDialog({
 	actions: NewCardDialogActions;
 	/** Offers a due date; a Template's Cards have none. */
 	dueDates?: boolean;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
@@ -106,7 +109,10 @@ export function NewCardDialog({
 		// Closing while the Card is being saved would hide a Card that still
 		// appears, so it waits for the save.
 		<Dialog open onOpenChange={(open) => open || busy || actions.close()}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent
+				className="sm:max-w-lg"
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<form onSubmit={submit} className="grid gap-4">
 					<DialogHeader>
 						<DialogTitle>New card</DialogTitle>
