@@ -419,7 +419,10 @@ export function ColumnList({
 							    panel's minimum height (COLUMN_CLASSES, a flex column),
 							    right below the Cards otherwise. */}
 							<div className="mt-auto p-2">
-								<AddCard onClick={() => onAddCard(column.id)} />
+								<AddCard
+									columnId={column.id}
+									onClick={() => onAddCard(column.id)}
+								/>
 							</div>
 						</ColumnPanel>
 					))}

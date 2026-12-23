@@ -12,13 +12,7 @@ import {
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import {
-	type ComponentProps,
-	type RefObject,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "#/components/ui/badge";
@@ -60,6 +54,7 @@ import { FILLS_SCREEN } from "./column-classes";
 import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
 import type { Board, Column } from "./schema";
+import { useReturnFocus } from "./use-return-focus";
 
 /**
  * What the board view can change. Each promise resolves once the change is
@@ -265,17 +260,16 @@ export function BoardPage({
 	const pageRef = useRef<HTMLDivElement>(null);
 	const viewTabsRef = useRef<HTMLDivElement>(null);
 	const calendarRef = useRef<CalendarHandle>(null);
+	const pageButtons = () => [
+		...(pageRef.current?.querySelectorAll("button") ?? []),
+	];
 	const returnFocus = useReturnFocus({
 		/** The Card's button, or in the calendar the "+3 more" hiding it. */
-		card: (cardId) => {
-			if (calendarRef.current) return calendarRef.current.placesOf(cardId);
-			const columnId = shownCards.find((c) => c.id === cardId)?.columnId;
-			const index = shownCards
-				.filter((card) => card.columnId === columnId)
-				.findIndex((card) => card.id === cardId);
-			return [columnButtons(pageRef, columns, columnId).cards[index]];
-		},
-		addCard: (columnId) => [columnButtons(pageRef, columns, columnId).addCard],
+		card: (cardId) =>
+			calendarRef.current?.placesOf(cardId) ??
+			pageButtons().filter((button) => button.dataset.cardId === cardId),
+		addCard: (columnId) =>
+			pageButtons().filter((button) => button.dataset.addCardTo === columnId),
 		/** The selected view's tab, or on a Template the actions menu. */
 		fallback: () => [
 			viewTabsRef.current?.querySelector<HTMLElement>(
@@ -612,98 +606,6 @@ export function BoardPage({
 			{page}
 		</div>
 	);
-}
-
-/**
- * A Column's Card buttons, top to bottom, and its Add card, as they are on the
- * page (cards/CardList.tsx and AddCard.tsx, inside ColumnList.tsx).
- */
-function columnButtons(
-	pageRef: RefObject<HTMLElement | null>,
-	columns: ReadonlyArray<{ id: string }>,
-	columnId: string | undefined,
-) {
-	const scroller = pageRef.current?.querySelectorAll(
-		'[data-slot="column-cards"]',
-	)[columns.findIndex((column) => column.id === columnId)];
-	return {
-		cards: [...(scroller?.querySelectorAll("button") ?? [])],
-		addCard: scroller?.nextElementSibling?.querySelector("button"),
-	};
-}
-
-/** Elements that may take focus, best first; missing ones are skipped. */
-type FocusPlaces = ReadonlyArray<HTMLElement | null | undefined>;
-
-/**
- * Sends focus back where it came from when a dialog without a button of its
- * own closes; Radix would leave it on `<body>`. The functions returned handle
- * the dialog's `onCloseAutoFocus`: focus goes to the first of the places for
- * that Card, or for that Column's Add card, that is on screen, or else to
- * `fallback`.
- *
- * The places are looked up after the page has rendered without the dialog, so
- * a Card that was moved or deleted is found where it is now. One whose change
- * is still being saved moves later: focus then follows it, until the User
- * presses a key or the pointer.
- */
-function useReturnFocus(places: {
-	card: (cardId: string) => FocusPlaces;
-	addCard: (columnId: string) => FocusPlaces;
-	fallback: () => FocusPlaces;
-}) {
-	// The closing dialog holds on to the functions from its last render, which
-	// would look for the Card where it was then.
-	const latest = useRef(places);
-	/** The Card focus follows, and the place that has focus for it. */
-	const following = useRef<{ cardId: string; at: HTMLElement } | null>(null);
-
-	function focusCard(cardId: string) {
-		const { card, fallback } = latest.current;
-		const at = focusFirst([...card(cardId), ...fallback()]);
-		following.current = at && { cardId, at };
-	}
-
-	useEffect(() => {
-		latest.current = places;
-		if (!following.current) return;
-		const { cardId, at } = following.current;
-		if (!places.card(cardId).includes(at)) focusCard(cardId);
-	});
-
-	useEffect(() => {
-		const stopFollowing = () => {
-			following.current = null;
-		};
-		const options = { capture: true };
-		document.addEventListener("keydown", stopFollowing, options);
-		document.addEventListener("pointerdown", stopFollowing, options);
-		return () => {
-			document.removeEventListener("keydown", stopFollowing, options);
-			document.removeEventListener("pointerdown", stopFollowing, options);
-		};
-	}, []);
-
-	return {
-		toCard(event: Event, cardId: string) {
-			event.preventDefault();
-			focusCard(cardId);
-		},
-		toAddCard(event: Event, columnId: string) {
-			event.preventDefault();
-			const { addCard, fallback } = latest.current;
-			focusFirst([...addCard(columnId), ...fallback()]);
-		},
-	};
-}
-
-/** Focuses the first place that takes focus: a hidden one doesn't. */
-function focusFirst(places: FocusPlaces): HTMLElement | null {
-	for (const place of places) {
-		place?.focus();
-		if (place && document.activeElement === place) return place;
-	}
-	return null;
 }
 
 /**

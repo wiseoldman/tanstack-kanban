@@ -148,6 +148,8 @@ function CardItem({
 		>
 			<button
 				type="button"
+				// How the Board finds it, to give focus back when its dialog closes.
+				data-card-id={card.id}
 				onClick={onOpen}
 				className={cn(
 					"w-full cursor-pointer touch-manipulation rounded-md border bg-card px-3 py-2 text-left text-sm shadow-xs hover:bg-card-hover focus-visible:outline-2 focus-visible:outline-ring",
