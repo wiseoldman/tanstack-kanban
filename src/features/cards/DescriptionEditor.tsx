@@ -2,15 +2,17 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Fragment, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DescriptionEditorProps } from "./DescriptionBox";
+import { DescriptionMenu, optionId } from "./DescriptionMenu";
 import {
 	descriptionFormats,
 	isLinkAddress,
 	parseDescription,
 	serializeDescription,
 } from "./description-markdown";
+import { descriptionMenu, type OpenMenu } from "./description-menu";
 
 /**
  * The description as formatted text that the User edits in place, for
@@ -35,8 +37,18 @@ export default function DescriptionEditor({
 	/** The text the parent has, unless it changed it itself. */
 	const latest = useRef(value);
 
+	const [menu, setMenu] = useState<OpenMenu | null>(null);
+	const menuId = useId();
+	const options = menu?.formats.length ? menuId : undefined;
+	const format = menu?.formats[menu.selected];
+	const selected = format && optionId(menuId, format);
+
 	const extensions = useMemo(
-		() => [...descriptionFormats, Placeholder.configure({ placeholder })],
+		() => [
+			...descriptionFormats,
+			Placeholder.configure({ placeholder }),
+			descriptionMenu(setMenu),
+		],
 		[placeholder],
 	);
 	const [size, setSize] = useState("height");
@@ -54,6 +66,10 @@ export default function DescriptionEditor({
 					"aria-describedby": describedBy,
 					"aria-invalid": "true",
 				}),
+				// Focus stays in the text while the arrows move through the menu.
+				"aria-haspopup": "listbox",
+				...(options && { "aria-controls": options }),
+				...(selected && { "aria-activedescendant": selected }),
 				class: className,
 				...(height && { style: `${size}: ${height}px` }),
 			},
@@ -66,7 +82,18 @@ export default function DescriptionEditor({
 				return sliceOf(doc.content);
 			},
 		}),
-		[id, label, labelledBy, describedBy, placeholder, className, height, size],
+		[
+			id,
+			label,
+			labelledBy,
+			describedBy,
+			placeholder,
+			options,
+			selected,
+			className,
+			height,
+			size,
+		],
 	);
 	const editor = useEditor({
 		extensions,
@@ -101,7 +128,16 @@ export default function DescriptionEditor({
 		};
 	}, [editor, value]);
 
-	return <EditorContent editor={editor} />;
+	return (
+		<>
+			<EditorContent editor={editor} />
+			<DescriptionMenu
+				id={menuId}
+				menu={menu}
+				editorElement={editor.view.dom}
+			/>
+		</>
+	);
 }
 
 /** Pasted blocks; a paragraph at either end joins the text around it. */

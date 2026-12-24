@@ -1,10 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DescriptionBox } from "./DescriptionBox";
 import { descriptionBox, typeDescription } from "./description-testing";
+
+const PLACEHOLDER = "Add a description, or type / for formats…";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,6 +53,14 @@ function renderBox(markdown = "") {
 	};
 }
 
+/** Moves the text cursor, as a click in the text does. */
+function putCaret(node: Node | null | undefined, offset: number) {
+	act(() => {
+		document.getSelection()?.collapse(node ?? null, offset);
+		document.dispatchEvent(new Event("selectionchange"));
+	});
+}
+
 /** Pastes into the editor, as a browser does: what was copied, in each type. */
 function paste(box: HTMLElement, copied: Record<string, string>) {
 	fireEvent.paste(box, {
@@ -78,10 +88,10 @@ describe("DescriptionBox", () => {
 
 		const box = await descriptionBox();
 		expect(box).toHaveAttribute("aria-multiline", "true");
-		expect(box).toHaveAttribute("aria-placeholder", "Add a description…");
+		expect(box).toHaveAttribute("aria-placeholder", PLACEHOLDER);
 		expect(box.querySelector("[data-placeholder]")).toHaveAttribute(
 			"data-placeholder",
-			"Add a description…",
+			PLACEHOLDER,
 		);
 	});
 
@@ -230,5 +240,236 @@ describe("DescriptionBox", () => {
 		expect(box).toBeInvalid();
 		expect(box).toHaveAccessibleDescription(/2 characters too long/);
 		expect(onChange.mock.lastCall?.[0]).toHaveLength(10_002);
+	});
+
+	describe("the / menu", () => {
+		const menu = () => screen.queryByRole("listbox", { name: "Formats" });
+		const noMatch = () =>
+			screen.queryByText("No matching format", { ignore: "[role=status]" });
+		const options = () =>
+			screen.queryAllByRole("option").map((option) => option.textContent);
+		const selected = () =>
+			screen.getByRole("option", { selected: true }).textContent;
+
+		it("opens at the start of a line with every format, and says so", async () => {
+			const { user } = renderBox();
+			const box = await descriptionBox();
+			expect(menu()).not.toBeInTheDocument();
+
+			await typeDescription(user, "/");
+
+			expect(options()).toEqual([
+				"Heading 1",
+				"Heading 2",
+				"Heading 3",
+				"Bullet list",
+				"Ordered list",
+				"Blockquote",
+				"Code block",
+			]);
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"Format menu open, 7 formats",
+			);
+			expect(box).toHaveFocus();
+			expect(box).toHaveAttribute("aria-controls", menu()?.id);
+			expect(box).toHaveAttribute(
+				"aria-activedescendant",
+				screen.getByRole("option", { name: "Heading 1" }).id,
+			);
+		});
+
+		it.each([
+			["Heading 1", "# Beds"],
+			["Heading 2", "## Beds"],
+			["Heading 3", "### Beds"],
+			["Bullet list", "- Beds"],
+			["Ordered list", "1. Beds"],
+			["Blockquote", "> Beds"],
+			["Code block", "```\nBeds\n```"],
+		])("makes the line a %s with a click", async (format, markdown) => {
+			const { onBlur, onChange, user } = renderBox();
+			await typeDescription(user, "/");
+
+			await user.click(screen.getByRole("option", { name: format }));
+			expect(menu()).not.toBeInTheDocument();
+			expect(await descriptionBox()).toHaveFocus();
+			await user.keyboard("Beds");
+
+			expect(onChange).toHaveBeenLastCalledWith(markdown);
+			expect(onBlur).not.toHaveBeenCalled();
+		});
+
+		it("moves with Up and Down, around the ends, and picks with Enter", async () => {
+			const { onChange, user } = renderBox();
+			const box = await descriptionBox();
+			await typeDescription(user, "/");
+			expect(selected()).toBe("Heading 1");
+
+			await user.keyboard("{ArrowUp}");
+			expect(selected()).toBe("Code block");
+			await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+			expect(selected()).toBe("Bullet list");
+			expect(box).toHaveAttribute(
+				"aria-activedescendant",
+				screen.getByRole("option", { name: "Bullet list" }).id,
+			);
+			await user.keyboard("{Enter}Fork");
+
+			expect(onChange).toHaveBeenLastCalledWith("- Fork");
+			expect(box).not.toHaveAttribute("aria-activedescendant");
+		});
+
+		it.each([
+			["head", ["Heading 1", "Heading 2", "Heading 3"]],
+			["LIST", ["Bullet list", "Ordered list"]],
+			["heading 2", ["Heading 2"]],
+			["codeb", ["Code block"]],
+		])("filters by what is typed on: /%s", async (query, left) => {
+			const { onChange, user } = renderBox();
+			await typeDescription(user, `/{ArrowDown}${query}`);
+
+			expect(options()).toEqual(left);
+			expect(selected()).toBe(left[0]);
+			expect(screen.getByRole("status")).toHaveTextContent(
+				left.length === 1 ? "1 format" : `${left.length} formats`,
+			);
+			await user.keyboard("{Enter}Fork");
+			expect(onChange.mock.lastCall?.[0]).not.toContain("/");
+		});
+
+		it("says that nothing matches, and then Enter is a new line", async () => {
+			const { onChange, user } = renderBox();
+			await typeDescription(user, "/etc");
+
+			expect(menu()).not.toBeInTheDocument();
+			expect(noMatch()).toBeVisible();
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"No matching format",
+			);
+			await user.keyboard("{Enter}Soon");
+
+			expect(noMatch()).not.toBeInTheDocument();
+			expect(onChange).toHaveBeenLastCalledWith("/etc\n\nSoon");
+		});
+
+		it.each(["/etc/hosts", "/etc is", "/ head"])(
+			"is gone once the line can't be a format: %s",
+			async (text) => {
+				const { onChange, user } = renderBox();
+				await typeDescription(user, text);
+
+				expect(menu()).not.toBeInTheDocument();
+				expect(noMatch()).not.toBeInTheDocument();
+				expect(onChange).toHaveBeenLastCalledWith(text);
+			},
+		);
+
+		it("closes with Escape, which leaves the text", async () => {
+			const { onChange, user } = renderBox();
+			await typeDescription(user, "/he{Escape}");
+
+			expect(menu()).not.toBeInTheDocument();
+			await user.keyboard("ad");
+			expect(menu()).not.toBeInTheDocument();
+			expect(onChange).toHaveBeenLastCalledWith("/head");
+		});
+
+		it("closes when the User leaves the editor with Tab", async () => {
+			const { onBlur, user } = renderBox();
+			await typeDescription(user, "/");
+			await user.tab();
+
+			expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
+			expect(menu()).not.toBeInTheDocument();
+			expect(onBlur).toHaveBeenCalledOnce();
+		});
+
+		it.each([
+			["mid-line", "Front ", "/"],
+			["after formatted text", "Front **and**", "/"],
+			["in a code block", "```\ndig()\n```", "{Enter}/"],
+		])("doesn't open %s", async (_where, markdown, keys) => {
+			const { onChange, user } = renderBox(markdown);
+			await typeDescription(user, keys);
+
+			expect(menu()).not.toBeInTheDocument();
+			expect(onChange.mock.lastCall?.[0]).toContain("/");
+		});
+
+		it("doesn't open for a / that was there already, or was pasted", async () => {
+			const { user } = renderBox("/head");
+			const box = await descriptionBox();
+			await user.click(box);
+			putCaret(screen.getByText("/head").firstChild, 3);
+			expect(menu()).not.toBeInTheDocument();
+			await typeDescription(user, "{Enter}");
+			paste(box, { "text/plain": "/list" });
+
+			expect(box).toHaveTextContent("/head/list");
+			expect(menu()).not.toBeInTheDocument();
+		});
+
+		it("formats only its own line of a paragraph", async () => {
+			const { onChange, user } = renderBox("Front");
+			await typeDescription(user, "{Shift>}{Enter}{/Shift}/h");
+			await user.keyboard("{Enter}Beds");
+
+			expect(onChange).toHaveBeenLastCalledWith("Front\n\n# Beds");
+		});
+
+		it("leaves the lines above and below it, and the text after it, as they are", async () => {
+			const { onChange, user } = renderBox("Front\nBeds\nBack");
+			await user.click(await descriptionBox());
+			putCaret(screen.getByText(/Beds/).childNodes[2], 0);
+			await user.keyboard("/quote{Enter}");
+
+			expect(onChange).toHaveBeenLastCalledWith("Front\n\n> Beds\n\nBack");
+		});
+
+		it.each([
+			["- Fork", "{Enter}/heading 1{Enter}Beds", "- Fork\n\n# Beds"],
+			["- Fork", "{Enter}/quote{Enter}Beds", "- Fork\n\n> Beds"],
+			["- Fork", "{Enter}/bullet{Enter}Spade", "- Fork\n- Spade"],
+			["- Fork", "{Enter}/ordered{Enter}Dig", "- Fork\n\n1. Dig"],
+			["- Fork", "{Enter}/code{Enter}dig()", "- Fork\n\n```\ndig()\n```"],
+			["> - Fork", "{Enter}/quote{Enter}Beds", "> - Fork\n>\n> Beds"],
+			["> Fork", "{Enter}/quote{Enter}Spade", "> Fork\n>\n> Spade"],
+		])("in %j, %j", async (markdown, keys, result) => {
+			const { onChange, user } = renderBox(markdown);
+			await typeDescription(user, keys);
+
+			expect(onChange).toHaveBeenLastCalledWith(result);
+		});
+
+		it.each([
+			["/bullet", "- Tools\n  1. Fork\n- Beds"],
+			["/ordered", "- Tools\n  1. Fork\n  2. Beds"],
+			["/heading 1", "- Tools\n  1. Fork\n\n# Beds"],
+		])("in a list inside a list, %s", async (query, result) => {
+			const { onChange, user } = renderBox("- Tools\n  1. Fork");
+			await user.click(await descriptionBox());
+			putCaret(screen.getByText("Fork").firstChild, 4);
+			await user.keyboard(`{Enter}${query}{Enter}Beds`);
+
+			expect(onChange).toHaveBeenLastCalledWith(result);
+		});
+
+		it("formats an empty line between two others, not the next one", async () => {
+			const { onChange, user } = renderBox("Front\nBack");
+			await user.click(await descriptionBox());
+			putCaret(screen.getByText(/Front/).firstChild, 5);
+			await user.keyboard("{Shift>}{Enter}{/Shift}/quote{Enter}Beds");
+
+			expect(onChange).toHaveBeenLastCalledWith("Front\n\n> Beds\n\nBack");
+		});
+
+		it("is undone in one step", async () => {
+			const { onChange, user } = renderBox("Front");
+			await typeDescription(user, "{Enter}/quote{Enter}");
+			await user.keyboard("{Control>}z{/Control}");
+
+			expect(onChange.mock.lastCall?.[0]).not.toContain(">");
+			expect(menu()).not.toBeInTheDocument();
+		});
 	});
 });
