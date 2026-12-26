@@ -52,11 +52,9 @@ export function createAuth({
 			encryptOAuthTokens: true,
 		},
 		databaseHooks: {
-			// encryptOAuthTokens leaves the id token plain, and nothing here reads
-			// it after sign-in, so it is never stored.
 			account: {
-				create: { before: async () => ({ data: { idToken: null } }) },
-				update: { before: async () => ({ data: { idToken: null } }) },
+				create: { before: dropIdToken },
+				update: { before: dropIdToken },
 			},
 			user: {
 				create: {
@@ -116,6 +114,14 @@ export async function getSessionUser(
 	if (!session) return null;
 	const { id, email, name } = session.user;
 	return { id, email, name };
+}
+
+/**
+ * `encryptOAuthTokens` leaves the id token plain, and nothing here reads it
+ * after sign-in, so it is never stored.
+ */
+async function dropIdToken() {
+	return { data: { idToken: null } };
 }
 
 function defaultDisplayName(email: string): string {

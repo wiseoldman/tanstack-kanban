@@ -13,9 +13,9 @@ Sign-in with magic links, Google and GitHub, sessions and the route guard (ADR 0
 - `guard.ts`: the root route's `beforeLoad`, and `safeRedirect()`.
 - `SignInPage.tsx`, `UserMenu.tsx`, `auth-client.ts`: the UI and Better Auth's browser client.
 
-## What the database holds
-
-- **Magic links**: only a SHA-256 hash of the link's token, in `verification`, until the link is used or expires. The token itself is only in the link that was sent.
-- **Google and GitHub tokens**: access and refresh tokens in `account`, encrypted with `BETTER_AUTH_SECRET`. Google's id token isn't stored, since Better Auth would keep it plain and nothing reads it. Rows from before #285 may hold plain tokens until that User next signs in with the provider, which replaces them. Sign-in never reads the stored tokens, so changing the secret doesn't lock anyone out.
-
 Routes: `src/routes/sign-in.tsx`, `src/routes/api/auth/$.ts` (Better Auth's endpoints), `src/routes/api/dev/outbox.ts`, `src/routes/api/preview/tester-sign-in.ts`.
+
+## How magic links and provider tokens are stored
+
+- **Magic links**: only a SHA-256 hash of the link's token, in `verification`. The token itself is only in the link that was sent.
+- **Google and GitHub tokens**: access and refresh tokens in `account`, encrypted with `BETTER_AUTH_SECRET`. Google's id token isn't stored, since Better Auth would keep it plain and nothing reads it. Rows from before #285 may hold plain tokens until that User next signs in with the provider, which replaces them. Sign-in never reads the stored tokens, so changing the secret doesn't lock anyone out.
