@@ -73,7 +73,7 @@ export function createAuth({
 									// Google may send none, whatever the type says.
 									fitDisplayName(user.name ?? "") ||
 									fitDisplayName(defaultDisplayName(user.email)),
-								image: isImageAddress(user.image) ? user.image : null,
+								image: isHttpsUrl(user.image) ? user.image : null,
 							},
 						};
 					},
@@ -82,7 +82,7 @@ export function createAuth({
 					// Better Auth's update endpoint takes any name and image, so
 					// they are checked here. A null image clears it.
 					before: async ({ name, image }) => {
-						if (image != null && !isImageAddress(image)) {
+						if (image != null && !isHttpsUrl(image)) {
 							throw new APIError("BAD_REQUEST", {
 								message: "Profile image must be an https:// address",
 							});
@@ -143,11 +143,11 @@ function checkedDisplayName(name: unknown): string {
 	return text.trim();
 }
 
-/** Whether `image` is a web address starting with https://. */
-function isImageAddress(image: unknown): image is string {
+/** Whether `value` is a web address starting with https://. */
+function isHttpsUrl(value: unknown): value is string {
 	return (
-		typeof image === "string" &&
-		/^https:\/\//i.test(image) &&
-		URL.canParse(image)
+		typeof value === "string" &&
+		/^https:\/\//i.test(value) &&
+		URL.canParse(value)
 	);
 }

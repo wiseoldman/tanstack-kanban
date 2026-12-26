@@ -15,8 +15,8 @@ export function displayNameError(name: string): string | null {
 }
 
 /**
- * `name` made to follow the rules, for names nobody is there to correct (a
- * Google or GitHub profile's): trimmed and cut to DISPLAY_NAME_MAX_LENGTH.
+ * `name` made to follow the rules, for a new User's name, which nobody is
+ * there to correct: trimmed and cut to DISPLAY_NAME_MAX_LENGTH.
  * Empty when `name` is blank, so the caller picks another.
  */
 export function fitDisplayName(name: string): string {
