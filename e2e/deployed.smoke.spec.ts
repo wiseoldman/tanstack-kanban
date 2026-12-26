@@ -5,6 +5,12 @@ import { expect, test } from "@playwright/test";
 // fast and read-only: it runs against the shared test database, so it never
 // signs in (a sign-in writes a User and a session).
 
+const SECURITY_HEADERS = {
+	"x-content-type-options": "nosniff",
+	"referrer-policy": "strict-origin-when-cross-origin",
+	"content-security-policy": "frame-ancestors 'none'",
+};
+
 test("a signed-out visitor is sent to the sign-in page @smoke", async ({
 	page,
 }) => {
@@ -29,4 +35,26 @@ test("the auth API answers @smoke", async ({ request }) => {
 
 	expect(response.status()).toBe(200);
 	expect(await response.json()).toBeNull();
+});
+
+test("a page carries the security headers @smoke", async ({ request }) => {
+	const response = await request.get("/sign-in");
+
+	expect(response.status()).toBe(200);
+	expect(response.headers()).toMatchObject(SECURITY_HEADERS);
+});
+
+// Vercel's CDN serves static files without running the app, so their headers
+// come from the routing config in the build, which only a deployed app uses.
+test("a static file carries the security headers @smoke", async ({
+	request,
+}) => {
+	test.skip(
+		!process.env.PLAYWRIGHT_BASE_URL,
+		"`vite preview` serves static files without Vercel's headers",
+	);
+	const response = await request.get("/favicon.svg");
+
+	expect(response.status()).toBe(200);
+	expect(response.headers()).toMatchObject(SECURITY_HEADERS);
 });
