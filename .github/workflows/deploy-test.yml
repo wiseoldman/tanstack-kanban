@@ -24,7 +24,8 @@ concurrency:
   queue: max
 
 env:
-  # Pinned so a deploy never picks up a new CLI unannounced.
+  # Pinned so a deploy never picks up a new CLI unannounced. Every copy to
+  # change with it: docs/agents/dependabot.md.
   VERCEL_CLI: vercel@68.9.0
 
 jobs:
