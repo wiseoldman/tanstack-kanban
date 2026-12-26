@@ -13,6 +13,7 @@ import {
 } from "../board/holder.ts";
 import { boardColumn } from "../board/schema.ts";
 import { card } from "../cards/schema.ts";
+import { hasNullCharacter, PlannedError } from "../errors/planned-error.ts";
 import {
 	isLabelColor,
 	LABEL_NAME_MAX_LENGTH,
@@ -245,18 +246,21 @@ async function assertNameFree(
 		);
 	if (taken && taken.id !== exceptId) {
 		const where = "boardId" in holder ? "board" : "template";
-		throw new Error(`This ${where} already has a label named “${name}”`);
+		throw new PlannedError(`This ${where} already has a label named “${name}”`);
 	}
 }
 
-/** Trimmed; throws when blank or too long. */
+/** Trimmed; throws when blank, too long or with a null character. */
 function labelName(raw: string): string {
 	const name = raw.trim();
-	if (!name) throw new Error("A Label needs a name");
+	if (!name) throw new PlannedError("A Label needs a name");
 	if (name.length > LABEL_NAME_MAX_LENGTH) {
-		throw new Error(
+		throw new PlannedError(
 			`A Label name is at most ${LABEL_NAME_MAX_LENGTH} characters`,
 		);
+	}
+	if (hasNullCharacter(name)) {
+		throw new PlannedError("A Label name can't contain a null character");
 	}
 	return name;
 }
@@ -264,6 +268,6 @@ function labelName(raw: string): string {
 /** Throws unless it is one of LABEL_COLORS. */
 function labelColor(raw: unknown): LabelColor {
 	if (!isLabelColor(raw))
-		throw new Error(`“${String(raw)}” isn't a Label colour`);
+		throw new PlannedError(`“${String(raw)}” isn't a Label colour`);
 	return raw;
 }

@@ -15,6 +15,7 @@ import {
 import { keyBetween } from "../board/position.ts";
 import { retryOnUniqueClash } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
+import { hasNullCharacter, PlannedError } from "../errors/planned-error.ts";
 import { allLabelsOn } from "../labels/queries.ts";
 import { cardLabel } from "../labels/schema.ts";
 import {
@@ -88,7 +89,8 @@ export async function addCard(
 	const dueOn = cardDueDate(values.dueOn ?? null);
 	const holder = await ownedColumnHolder(db, ownerId, columnId);
 	if (!holder) return undefined;
-	if (dueOn && !("boardId" in holder)) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
+	if (dueOn && !("boardId" in holder))
+		throw new PlannedError(NO_DUE_DATE_ON_TEMPLATE);
 	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
 	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
@@ -189,7 +191,8 @@ export async function updateCard(
 		// holds when the update runs.
 		const current = await findCard(db, ownerId, cardId);
 		if (!current) return undefined;
-		if (current.boardId === null) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
+		if (current.boardId === null)
+			throw new PlannedError(NO_DUE_DATE_ON_TEMPLATE);
 	}
 	const [updated] = await db
 		.update(card)
@@ -330,24 +333,30 @@ async function ownedColumnHolder(
 	return found && holderOf(found);
 }
 
-/** Trimmed; throws when blank or too long. */
+/** Trimmed; throws when blank, too long or with a null character. */
 function cardTitle(raw: string): string {
 	const title = raw.trim();
-	if (!title) throw new Error("A Card needs a title");
+	if (!title) throw new PlannedError("A Card needs a title");
 	if (title.length > CARD_TITLE_MAX_LENGTH) {
-		throw new Error(
+		throw new PlannedError(
 			`A Card title is at most ${CARD_TITLE_MAX_LENGTH} characters`,
 		);
+	}
+	if (hasNullCharacter(title)) {
+		throw new PlannedError("A Card title can't contain a null character");
 	}
 	return title;
 }
 
-/** As typed; throws when too long. */
+/** As typed; throws when too long or with a null character. */
 function cardDescription(raw: string): string {
 	if (raw.length > CARD_DESCRIPTION_MAX_LENGTH) {
-		throw new Error(
+		throw new PlannedError(
 			`A Card description is at most ${CARD_DESCRIPTION_MAX_LENGTH} characters`,
 		);
+	}
+	if (hasNullCharacter(raw)) {
+		throw new PlannedError("A Card description can't contain a null character");
 	}
 	return raw;
 }
@@ -364,6 +373,6 @@ function cardDueDate(raw: string | null): string | null {
 		!raw.startsWith("0000-") &&
 		!Number.isNaN(day.getTime()) &&
 		day.toISOString().startsWith(raw);
-	if (!real) throw new Error("A due date must be a valid date");
+	if (!real) throw new PlannedError("A due date must be a valid date");
 	return raw;
 }

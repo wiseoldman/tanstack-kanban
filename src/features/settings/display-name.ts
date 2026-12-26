@@ -1,15 +1,25 @@
 // Kept apart from queries.ts so the browser can use it without pulling in
 // database code.
 
+import { hasNullCharacter } from "../errors/planned-error";
+
 /** The longest a display name may be, after trimming. */
 export const DISPLAY_NAME_MAX_LENGTH = 50;
+
+/** Every message `displayNameError` gives. The User sees them as they are. */
+export const DISPLAY_NAME_ERRORS = {
+	blank: "Display name is required",
+	tooLong: `Display name is at most ${DISPLAY_NAME_MAX_LENGTH} characters`,
+	nullCharacter: "Display name can't contain a null character",
+};
 
 /** Why `name` can't be a display name, or null when it can. Trims first. */
 export function displayNameError(name: string): string | null {
 	const trimmed = name.trim();
-	if (!trimmed) return "Display name is required";
+	if (!trimmed) return DISPLAY_NAME_ERRORS.blank;
 	if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
-		return `Display name is at most ${DISPLAY_NAME_MAX_LENGTH} characters`;
+		return DISPLAY_NAME_ERRORS.tooLong;
 	}
+	if (hasNullCharacter(trimmed)) return DISPLAY_NAME_ERRORS.nullCharacter;
 	return null;
 }
