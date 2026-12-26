@@ -136,7 +136,7 @@ jobs:
           # prompt: the owner, whoever opened the thread, whoever mentions
           # Claude (the job's `if:` has vetted both) and this repo's bots.
           # Everyone else's are left out. It takes names, not roles, so add
-          # any other collaborator here.
+          # any other collaborator here. Keep the bots in step with the `if:`.
           include_comments_by_actor: >-
             ${{ github.repository_owner }},
             ${{ github.event.issue.user.login || github.event.pull_request.user.login }},

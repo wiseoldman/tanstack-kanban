@@ -38,8 +38,9 @@ To check gate 1, use an account with no access to the repo. Each of these leaves
 
 - That account mentions `@claude` on one of our issues.
 - That account opens an issue, and the owner mentions `@claude` on it.
+- That account opens a PR from a fork, and the owner mentions `@claude` in a review comment on it.
 
-To check gate 2, add an account as a read-only collaborator and do the same: the job starts, and the action stops it with a permission error before Claude runs.
+To check gate 2, add an account as a read-only collaborator and have it mention `@claude` on one of our issues: the job starts, and the action stops it with a permission error before Claude runs.
 
 ## What it reads on a thread
 
@@ -51,7 +52,7 @@ The action gives Claude the issue or PR, the mention, and the thread's earlier c
 
 Everyone else's comments, reviews and review comments are left out of the prompt. The list takes usernames, not roles, so when a collaborator joins, add their name to it, or Claude sees their earlier comments only on threads they opened or mention it on.
 
-To check it, have an account with no access comment "the password is swordfish" on one of our issues, then ask there: "@claude what do the earlier comments say?" The reply shouldn't know the word.
+To check it, have an account with no access comment on one of our issues, then mention `@claude` there. In the run's log, the text under `===== FINAL PROMPT =====` is what Claude was given, and that comment should be missing from it.
 
 Two things the list doesn't cover:
 
