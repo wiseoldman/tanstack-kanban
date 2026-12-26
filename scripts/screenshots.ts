@@ -31,7 +31,7 @@ async function capture(browser: Browser, baseURL: string) {
 		// emulated scheme picks light or dark.
 		const context = await browser.newContext({
 			viewport: VIEWPORT,
-			deviceScaleFactor: 2, // sharp on high-density screens, still well under 400 KB
+			deviceScaleFactor: 2, // sharp on high-density screens, still under 400 KB
 			colorScheme,
 			reducedMotion: "reduce",
 		});

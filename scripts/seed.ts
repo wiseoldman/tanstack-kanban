@@ -63,7 +63,7 @@ interface DemoBoard {
  * The demo Boards, newest last. Each leaves exactly one Column empty, and
  * has Cards with Labels and Cards without, and Cards due before, on and after
  * the day of seeding. The one due that day puts a Card in the calendar's
- * month of seeding even on its first or last day; later months stay empty.
+ * month of seeding even on its first or last day.
  *
  * "Mobile app launch" is also the README's picture (scripts/screenshots.ts):
  * it has enough Cards to fill most of a 16:9 screen without any being cut off.
