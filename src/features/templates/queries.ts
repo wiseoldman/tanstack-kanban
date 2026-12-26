@@ -13,6 +13,7 @@ import {
 import type { Db } from "../../db.ts";
 import { BOARD_NAME_MAX_LENGTH } from "../board/board-name.ts";
 import { type Holder, isUuid, ownsHolder } from "../board/holder.ts";
+import { checkRoomForCopy, checkUserHasRoom } from "../board/limit-checks.ts";
 import { keyBetween } from "../board/position.ts";
 import { boardName, cleanName, withNewBoardKey } from "../board/queries.ts";
 import { type Board, board, boardColumn } from "../board/schema.ts";
@@ -55,7 +56,8 @@ export function listTemplates(
 
 /**
  * A new, empty Template owned by the User. Names follow `createBoard`'s
- * rules: trimmed, may repeat, and blank or too long throws.
+ * rules: trimmed, may repeat, and blank or too long throws, and so
+ * does one Template more than the User can have (board/limits.ts).
  */
 export async function createTemplate(
 	db: Db,
@@ -63,6 +65,7 @@ export async function createTemplate(
 	values: { name: string },
 ): Promise<Template> {
 	const name = templateName(values.name);
+	await checkUserHasRoom(db, ownerId, "templates");
 	const [created] = await db
 		.insert(template)
 		.values({ name, ownerId })
@@ -155,7 +158,8 @@ export async function createBoardFromTemplate(
  * Board's Columns, Cards, Labels and which Labels each Card carries, or
  * undefined when the Board is missing or not theirs. The name follows
  * `createTemplate`'s rules. Like any copy, later changes to either never
- * reach the other.
+ * reach the other. A copy that would pass a limit (board/limits.ts) throws
+ * and saves nothing.
  */
 export async function makeTemplate(
 	db: Db,
@@ -166,6 +170,7 @@ export async function makeTemplate(
 	const name = templateName(values.name);
 	const contents = await readContents(db, ownerId, { boardId });
 	if (!contents) return undefined;
+	await checkRoomForCopy(db, ownerId, "templates", contents);
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,
@@ -210,7 +215,8 @@ export async function readContents(
  * came from. Like `createBoard`, it gets a Board key from its name, and its
  * Cards are numbered 1, 2, 3… Column by Column, top to bottom. The name
  * follows `createBoard`'s rules; a Card naming a Label that isn't in
- * `contents` throws.
+ * `contents` throws, and so does a copy that would pass a limit
+ * (board/limits.ts).
  */
 export async function copyContents(
 	db: Db,
@@ -219,6 +225,7 @@ export async function copyContents(
 	contents: TemplateContents,
 ): Promise<Board> {
 	const name = boardName(values.name);
+	await checkRoomForCopy(db, ownerId, "boards", contents);
 	const boardId = crypto.randomUUID();
 	const lastCardNumber = contents.columns.reduce(
 		(sum, column) => sum + column.cards.length,

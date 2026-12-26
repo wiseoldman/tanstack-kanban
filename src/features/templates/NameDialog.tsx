@@ -18,7 +18,8 @@ import { useBoardNameDialog } from "#/features/board/use-board-name-dialog";
 /**
  * A button (`trigger`) that opens a dialog asking for one name, for a new
  * Board or Template, and hands it, trimmed, to `onSubmit`. Closes when that
- * resolves; stays open with `failed` shown if it rejects. Without a
+ * resolves; stays open if it rejects, showing the
+ * limit it would have passed, or else `failed`. Without a
  * `trigger`, `open` and `onOpenChange` open and close it (e.g. from a menu
  * item), and `onCloseAutoFocus` can send focus somewhere sensible.
  */
@@ -31,7 +32,7 @@ export function NameDialog({
 	description,
 	nameLabel,
 	submitLabel,
-	failed: failedText,
+	failed,
 	onSubmit,
 }: {
 	trigger?: ReactNode;
@@ -45,9 +46,10 @@ export function NameDialog({
 	failed: string;
 	onSubmit: (name: string) => Promise<void>;
 }) {
-	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
+	const { open, changeOpen, name, setName, canSubmit, failure, submit } =
 		useBoardNameDialog(
 			onSubmit,
+			failed,
 			undefined,
 			controlledOpen === undefined
 				? undefined
@@ -74,9 +76,9 @@ export function NameDialog({
 							autoComplete="off"
 						/>
 					</div>
-					{failed && (
+					{failure && (
 						<p role="alert" className="text-destructive text-sm">
-							{failedText}
+							{failure}
 						</p>
 					)}
 					<DialogFooter>
