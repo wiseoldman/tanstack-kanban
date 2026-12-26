@@ -12,6 +12,7 @@ import {
 	ownedBy,
 	ownsHolder,
 } from "../board/holder.ts";
+import { checkRoomForCards } from "../board/limit-checks.ts";
 import { keyBetween } from "../board/position.ts";
 import { retryOnUniqueClash } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
@@ -67,7 +68,8 @@ export async function listCards(
  * theirs, or a Label isn't on the Column's Board or Template. Titles are
  * trimmed and may repeat; blank ones, ones over CARD_TITLE_MAX_LENGTH, and
  * descriptions over CARD_DESCRIPTION_MAX_LENGTH throw, and so does an
- * invalid due date, or any due date on a Template. On a Board, the Card
+ * invalid due date, any due date on a Template, or one Card more than the
+ * User can have (board/limits.ts). On a Board, the Card
  * takes the Board's next number. The Card, its number and its Labels are
  * written in one statement, so either all of it is saved or none of it.
  */
@@ -90,6 +92,7 @@ export async function addCard(
 	if (!holder) return undefined;
 	if (dueOn && !("boardId" in holder)) throw new Error(NO_DUE_DATE_ON_TEMPLATE);
 	if (!(await allLabelsOn(db, holder, labelIds))) return undefined;
+	await checkRoomForCards(db, ownerId);
 	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: card.position })

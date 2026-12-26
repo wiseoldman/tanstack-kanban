@@ -11,6 +11,7 @@ import {
 	ownedBy,
 	ownsHolder,
 } from "../board/holder.ts";
+import { checkHolderHasRoom } from "../board/limit-checks.ts";
 import { boardColumn } from "../board/schema.ts";
 import { card } from "../cards/schema.ts";
 import {
@@ -45,7 +46,8 @@ export async function listLabels(
  * A new Label on the User's Board or Template, or undefined when it is
  * missing or not theirs. Names are trimmed; blank ones, ones over
  * LABEL_NAME_MAX_LENGTH, ones it already has (in any case) and colours
- * outside LABEL_COLORS throw.
+ * outside LABEL_COLORS throw, and so does one Label more than it can have
+ * (board/limits.ts).
  */
 export async function createLabel(
 	db: Db,
@@ -57,6 +59,7 @@ export async function createLabel(
 	const color = labelColor(values.color);
 	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
 	await assertNameFree(db, holder, name);
+	await checkHolderHasRoom(db, holder, "labels");
 	const [created] = await db
 		.insert(label)
 		.values({ ...holder, name, color })

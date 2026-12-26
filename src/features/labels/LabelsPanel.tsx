@@ -22,6 +22,7 @@ import {
 import { Input } from "#/components/ui/input";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
 import { InlineName } from "#/features/board/InlineName";
+import { failureText } from "#/features/board/limits";
 
 import { type LabelView, Swatch } from "./LabelChip";
 import { colorName } from "./label-colors";
@@ -213,8 +214,8 @@ function NewLabelForm({
 			await onCreate(trimmed, chosenColor);
 			setName("");
 			setColor(null);
-		} catch {
-			setError("Couldn't add the label. Try again.");
+		} catch (error) {
+			setError(failureText(error, "Couldn't add the label. Try again."));
 		} finally {
 			setBusy(false);
 		}
