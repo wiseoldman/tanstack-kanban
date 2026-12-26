@@ -25,6 +25,9 @@ env:
   NEON_PARENT_BRANCH: test
   # Hidden marker that finds this workflow's comment so later runs update it.
   COMMENT_MARKER: "<!-- preview-deploy -->"
+  # Pinned to match deploy-test.yml. Every copy to change with it:
+  # docs/agents/dependabot.md.
+  VERCEL_CLI: vercel@68.9.0
 
 jobs:
   deploy:
@@ -57,12 +60,12 @@ jobs:
       group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Reads the pnpm version from package.json's packageManager field.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: pnpm
@@ -116,7 +119,7 @@ jobs:
           # No --prod: this is a preview deployment, behind Vercel's
           # deployment protection. DATABASE_URL is set for this deployment's
           # runtime only, so the preview target's own env stays untouched.
-          url=$(pnpm dlx vercel@68 deploy --prebuilt --token="$VERCEL_TOKEN" \
+          url=$(pnpm dlx "$VERCEL_CLI" deploy --prebuilt --token="$VERCEL_TOKEN" \
             --env DATABASE_URL="$DATABASE_URL" \
             --meta githubPr=${{ github.event.pull_request.number }} \
             --meta githubCommitSha=${{ github.event.pull_request.head.sha }})
@@ -172,7 +175,7 @@ jobs:
     steps:
       # A closed PR's merge ref can be gone, so this checks out its head.
       # Only the script is needed: it runs without `pnpm install`.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           sparse-checkout: scripts/neon-branch.ts
@@ -191,7 +194,7 @@ jobs:
             git show FETCH_HEAD:scripts/neon-branch.ts >scripts/neon-branch.ts
           fi
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
 
