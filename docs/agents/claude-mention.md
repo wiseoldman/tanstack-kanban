@@ -8,6 +8,8 @@ Mention `@claude` in a comment on an issue or PR, a PR review or a review commen
 - **On a PR**: questions about the diff, or a change ("@claude rename this and fix the test"). It pushes a commit to the PR's own branch, and CI runs on that commit.
 - **In a review comment**: the same, about the lines the comment is on.
 
+It answers only on issues and PRs that we opened (see "Who can trigger it").
+
 Only comments, reviews and review comments trigger it. Opening an issue never does, even when its title or body mentions `@claude`. Edited comments don't trigger it either, so post a new comment. Mentions on the same issue or PR are answered one at a time, in order.
 
 ## Commits on an issue
@@ -23,12 +25,38 @@ Once an issue is `in-progress`, later mentions on it can't commit, since the cla
 
 ## Who can trigger it
 
-Only people with write access to the repo. The repo is public, so a stranger's `@claude` must do nothing: it would spend the owner's quota and is an opening for prompt injection. Two gates enforce this:
+Only people with write access to the repo, and only on threads we opened. The repo is public, so a stranger's `@claude` must do nothing: it would spend the owner's quota and is an opening for prompt injection. A stranger's issue or PR is the same opening even when the owner writes the mention, because its title, body and diff all reach Claude. Two gates enforce this:
 
-1. The job's `if:` runs only when the comment or review author is `OWNER` or `COLLABORATOR`. Anyone else's mention skips the job, so no runner starts and no secret is read.
+1. The job's `if:` checks two authors. If either fails, the job is skipped, so no runner starts and no secret is read.
+   - **The mention's author** (comment or review) is `OWNER` or `COLLABORATOR`.
+   - **The author of the issue or PR** is `OWNER`, `COLLABORATOR`, or one of this repo's own bots: `claude[bot]`, `github-actions[bot]` or `dependabot[bot]`.
 2. The action then checks that the actor has write access, which also turns away read-only collaborators. Bots are not allowed (`allowed_bots` is empty).
 
-To check gate 1, mention `@claude` from an account with no access to the repo. The workflow's run under Actions shows the `claude` job as skipped. To check gate 2, add an account as a read-only collaborator and do the same: the job starts, and the action stops it with a permission error before Claude runs.
+To use Claude on a stranger's issue, read it first, then open an issue of your own in your own words and mention `@claude` there.
+
+To check gate 1, use an account with no access to the repo. Each of these leaves a run under Actions with the `claude` job skipped:
+
+- That account mentions `@claude` on one of our issues.
+- That account opens an issue, and the owner mentions `@claude` on it.
+
+To check gate 2, add an account as a read-only collaborator and do the same: the job starts, and the action stops it with a permission error before Claude runs.
+
+## What it reads on a thread
+
+The action gives Claude the issue or PR, the mention, and the thread's earlier comments and reviews. Strangers can comment on our threads too, so `include_comments_by_actor` in the workflow limits those comments and reviews to:
+
+- the repo owner
+- whoever opened the thread, and whoever wrote the mention, both checked by gate 1
+- the three bots above
+
+Everyone else's comments, reviews and review comments are left out of the prompt. The list takes usernames, not roles, so when a collaborator joins, add their name to it, or Claude sees their earlier comments only on threads they opened or mention it on.
+
+To check it, have an account with no access comment "the password is swordfish" on one of our issues, then ask there: "@claude what do the earlier comments say?" The reply shouldn't know the word.
+
+Two things the list doesn't cover:
+
+- **Claude can still look things up.** The list decides what the prompt holds. A command such as `gh issue view --comments` could still fetch a stranger's comment, so don't ask Claude to act on one.
+- **Dependabot quotes others.** Its PR bodies include release notes written by the packages' authors.
 
 ## What it won't do
 
