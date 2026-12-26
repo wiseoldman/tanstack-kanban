@@ -64,6 +64,9 @@ interface DemoBoard {
  * has Cards with Labels and Cards without, and Cards due before, on and after
  * the day of seeding. The one due that day puts a Card in the calendar's
  * month of seeding even on its first or last day; later months stay empty.
+ *
+ * "Mobile app launch" is also the README's picture (scripts/screenshots.ts):
+ * it has enough Cards to fill most of a 16:9 screen without any being cut off.
  */
 const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 	{
@@ -106,6 +109,13 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 			Backlog: [
 				{ title: "Offline mode", labelIds: ["feature"] },
 				{ title: "Write the App Store description", dueInDays: 6 },
+				{ title: "Home screen widget", labelIds: ["feature"] },
+				{
+					title: "Search results flicker while typing",
+					labelIds: ["bug"],
+				},
+				{ title: "Collect feedback from the beta testers", dueInDays: 12 },
+				{ title: "Remove the old onboarding screens", labelIds: ["chore"] },
 			],
 			"To Do": [
 				{
@@ -115,6 +125,17 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 					dueInDays: -1,
 				},
 				{ title: "Update dependencies", labelIds: ["chore"] },
+				{
+					title: "Add a dark app icon",
+					labelIds: ["feature"],
+					dueInDays: 4,
+				},
+				{ title: "Agree on a launch date with marketing", dueInDays: 1 },
+				{
+					title: "Keyboard covers the comment box",
+					description: "Seen on small iPhones, in landscape.",
+					labelIds: ["bug"],
+				},
 			],
 			"In Progress": [
 				{
@@ -123,6 +144,12 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 					dueInDays: 0,
 				},
 				{ title: "Take screenshots for the store listing", dueInDays: 3 },
+				{
+					title: "Photos upload twice on a slow connection",
+					labelIds: ["bug"],
+					dueInDays: 2,
+				},
+				{ title: "Cut the app's start-up time", labelIds: ["chore"] },
 			],
 			"Code Review": [],
 			Done: [
@@ -131,6 +158,13 @@ const DEMO_BOARDS: ReadonlyArray<DemoBoard> = [
 					title: "Sign in with an email link",
 					labelIds: ["feature", "bug"],
 				},
+				{ title: "Pull to refresh", labelIds: ["feature"] },
+				{ title: "Pick a name for the app" },
+				{
+					title: "Links open in the wrong browser",
+					labelIds: ["bug"],
+				},
+				{ title: "Invite the first beta testers" },
 			],
 		},
 	},

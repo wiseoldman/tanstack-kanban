@@ -286,7 +286,7 @@ test("the seed User sees the two demo Boards, with their Cards", async ({
 	await signIn(page, { email: "seed@example.test" });
 
 	await expect(boardLinks(page)).toHaveText([
-		/^Mobile app launch\s*8 cards$/,
+		/^Mobile app launch\s*21 cards$/,
 		/^Kitchen renovation\s*5 cards$/,
 	]);
 });
