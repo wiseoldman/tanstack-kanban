@@ -25,17 +25,27 @@ permissions: {}
 jobs:
   claude:
     name: claude
-    # Two gates keep a stranger's @claude from running Claude on this public
-    # repo. This `if:` skips the job unless the author is the owner or a
-    # collaborator, so no runner starts and no secret is read. The action
-    # then checks that the actor has write access, which also turns away
-    # read-only collaborators. Bots never pass: allowed_bots is left empty.
-    # A comment event carries the comment, a review event the review; it is
-    # their author who must pass, not the issue's or PR's.
+    # Two gates keep strangers' text from running or steering Claude on this
+    # public repo. This `if:` skips the job, so no runner starts and no secret
+    # is read, unless both of these hold:
+    # - the mention's author is the owner or a collaborator. A comment event
+    #   carries the comment, a review event the review;
+    # - the issue or PR was opened by the owner, a collaborator or one of this
+    #   repo's own bots. Its title, body and diff all reach Claude, so nobody's
+    #   mention works on a stranger's thread, not even the owner's.
+    # The action then checks that the actor has write access, which also turns
+    # away read-only collaborators. Bots' mentions never pass: allowed_bots is
+    # left empty.
     if: >-
       contains(fromJSON('["OWNER", "COLLABORATOR"]'),
         github.event.comment.author_association ||
         github.event.review.author_association) &&
+      (contains(fromJSON('["OWNER", "COLLABORATOR"]'),
+        github.event.issue.author_association ||
+        github.event.pull_request.author_association) ||
+      contains(fromJSON('["claude[bot]", "github-actions[bot]", "dependabot[bot]"]'),
+        github.event.issue.user.login ||
+        github.event.pull_request.user.login)) &&
       contains(github.event.comment.body || github.event.review.body, '@claude')
     runs-on: ubuntu-latest
     # The time limit. A run that hits it is cancelled: commits already
@@ -122,6 +132,18 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
+          # Whose earlier comments and reviews the action puts in Claude's
+          # prompt: the owner, whoever opened the thread, whoever mentions
+          # Claude (the job's `if:` has vetted both) and this repo's bots.
+          # Everyone else's are left out. It takes names, not roles, so add
+          # any other collaborator here. Keep the bots in step with the `if:`.
+          include_comments_by_actor: >-
+            ${{ github.repository_owner }},
+            ${{ github.event.issue.user.login || github.event.pull_request.user.login }},
+            ${{ github.event.comment.user.login || github.event.review.user.login }},
+            claude[bot],
+            github-actions[bot],
+            dependabot[bot]
           # The claude[bot] account's ID (gh api 'users/claude[bot]'). The
           # default, 41898282, is github-actions[bot]'s, so GitHub credited
           # Claude's commits to that account instead.
