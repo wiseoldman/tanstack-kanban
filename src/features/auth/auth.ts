@@ -47,8 +47,15 @@ export function createAuth({
 			// Auth links only when the provider says the email is verified and
 			// the User's own is too (magic links verify it).
 			accountLinking: { enabled: true },
+			// Access and refresh tokens, with `secret`. Rows from before this
+			// hold plain ones until the User next signs in with that provider.
+			encryptOAuthTokens: true,
 		},
 		databaseHooks: {
+			account: {
+				create: { before: dropIdToken },
+				update: { before: dropIdToken },
+			},
 			user: {
 				create: {
 					// Google and GitHub bring a display name from the profile. Magic
@@ -73,6 +80,8 @@ export function createAuth({
 		plugins: [
 			magicLink({
 				expiresIn: MAGIC_LINK_TTL_SECONDS,
+				// The database keeps only a hash, so reading it signs nobody in.
+				storeToken: "hashed",
 				sendMagicLink: async ({ email, url }) => {
 					// The preview tester's one-click sign-in takes its link back
 					// instead of emailing it (#158).
@@ -105,6 +114,14 @@ export async function getSessionUser(
 	if (!session) return null;
 	const { id, email, name } = session.user;
 	return { id, email, name };
+}
+
+/**
+ * `encryptOAuthTokens` leaves the id token plain, and nothing here reads it
+ * after sign-in, so it is never stored.
+ */
+async function dropIdToken() {
+	return { data: { idToken: null } };
 }
 
 function defaultDisplayName(email: string): string {
