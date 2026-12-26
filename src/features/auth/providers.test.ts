@@ -22,6 +22,8 @@ interface Profile {
 	name?: string;
 	/** GitHub only: the login, used when the profile has no name. */
 	login?: string;
+	/** The profile image's address. */
+	picture?: string;
 	emailVerified?: boolean;
 }
 
@@ -53,6 +55,7 @@ function fakeProviders(profile: Profile) {
 						email: profile.email,
 						email_verified: verified,
 						name: profile.name,
+						picture: profile.picture,
 					}),
 				});
 			case "github.com/login/oauth/access_token":
@@ -63,7 +66,7 @@ function fakeProviders(profile: Profile) {
 					login: profile.login ?? "octocat",
 					name: profile.name ?? null,
 					email: null,
-					avatar_url: null,
+					avatar_url: profile.picture ?? null,
 				});
 			case "api.github.com/user/emails":
 				return json([{ email: profile.email, primary: true, verified }]);
@@ -205,6 +208,55 @@ describe("auth (Google and GitHub)", () => {
 
 		expect((await userFor(cookie))?.name).toBe("gracehopper");
 	});
+
+	it("names a Google User after their email when the profile has no name", async () => {
+		const { cookie } = await signInWith("google", { email: "ada@example.com" });
+
+		expect((await userFor(cookie))?.name).toBe("ada");
+	});
+
+	it.each(["google", "github"] as const)(
+		"cuts a long name from the %s profile to 50 characters",
+		async (provider) => {
+			const { cookie } = await signInWith(provider, {
+				email: "ada@example.com",
+				name: "a".repeat(60),
+			});
+
+			expect((await userFor(cookie))?.name).toBe("a".repeat(50));
+		},
+	);
+
+	it.each([
+		[
+			"google",
+			"keeps",
+			"https://example.com/a.png",
+			"https://example.com/a.png",
+		],
+		["google", "drops", "http://example.com/a.png", null],
+		[
+			"github",
+			"keeps",
+			"https://example.com/a.png",
+			"https://example.com/a.png",
+		],
+		["github", "drops", "javascript:alert(1)", null],
+	] as const)(
+		"on a %s sign-up %s the profile image %s",
+		async (provider, _, picture, saved) => {
+			const { cookie } = await signInWith(provider, {
+				email: "ada@example.com",
+				name: "Ada Lovelace",
+				picture,
+			});
+
+			const session = await auth.api.getSession({
+				headers: new Headers({ cookie }),
+			});
+			expect(session?.user.image).toBe(saved);
+		},
+	);
 
 	it("links a magic link and Google with the same email to one User", async () => {
 		const byLink = await userFor(await signInWithLink("alan@example.com"));
