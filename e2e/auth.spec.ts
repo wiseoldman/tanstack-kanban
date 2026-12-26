@@ -52,6 +52,34 @@ test("the first sign-in creates the User, named after the email, and a later one
 	await expect(page.getByRole("menu")).toContainText(email);
 });
 
+test("a signed-in User who opens a sign-in link to another site sees their Boards", async ({
+	page,
+	baseURL,
+}) => {
+	await signIn(page, { path: "/settings" });
+
+	for (const target of [
+		"https://evil.example",
+		"//evil.example",
+		"/\\evil.example",
+		"/\t/evil.example",
+		"/\n/evil.example",
+		"/settings/..//evil.example",
+		"//[",
+	]) {
+		await test.step(JSON.stringify(target), async () => {
+			const response = await page.goto(
+				`/sign-in?redirect=${encodeURIComponent(target)}`,
+			);
+			expect(response?.status()).toBe(200);
+			expect(page.url()).toBe(new URL("/", baseURL).href);
+			await expect(
+				page.getByRole("heading", { level: 1, name: "Boards" }),
+			).toBeVisible();
+		});
+	}
+});
+
 test("a used link says so and offers a new one", async ({ page }) => {
 	const email = await signIn(page, { path: "/templates" });
 	const used = await linkFor(page.request, email);

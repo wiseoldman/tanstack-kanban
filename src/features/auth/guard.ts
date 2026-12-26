@@ -26,12 +26,26 @@ export async function guard(
 	return { user };
 }
 
-/** `target` if it is a path on this site, else `/`: never an open redirect. */
+/** Stands in for this site's origin: only whether a path leaves it matters. */
+const SITE = "http://site.invalid";
+
+/**
+ * `target`, encoded as a browser would, if it is a path on this site, else
+ * `/`: never an open redirect. Browsers drop tabs and line breaks and read
+ * `\` as `/`, so a path holding any of those is refused outright.
+ */
 export function safeRedirect(target: unknown): string {
 	if (typeof target !== "string") return "/";
-	const onSite =
-		target.startsWith("/") &&
-		!target.startsWith("//") &&
-		!target.startsWith("/\\");
-	return onSite ? target : "/";
+	if (!target.startsWith("/") || /[\t\n\r\\]/.test(target)) return "/";
+	let url: URL;
+	try {
+		url = new URL(target, SITE);
+	} catch {
+		return "/";
+	}
+	if (url.origin !== SITE) return "/";
+	// `/.//other.example` resolves to the path `//other.example`, which would
+	// be another site the next time it is resolved.
+	if (url.pathname.startsWith("//")) return "/";
+	return url.pathname + url.search + url.hash;
 }
