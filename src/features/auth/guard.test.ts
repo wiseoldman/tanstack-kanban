@@ -64,6 +64,37 @@ describe("safeRedirect", () => {
 		expect(safeRedirect("/settings?tab=a#b")).toBe("/settings?tab=a#b");
 	});
 
+	it("falls back to / for paths a browser would read as another site", () => {
+		for (const target of [
+			"/\t/evil.example",
+			"/\n/evil.example",
+			"/\r/evil.example",
+			"/\t\\evil.example",
+			"/settings/..//evil.example",
+			"/.//evil.example",
+		]) {
+			expect(safeRedirect(target), JSON.stringify(target)).toBe("/");
+		}
+	});
+
+	it("falls back to / for tabs, line breaks and backslashes anywhere in it", () => {
+		for (const target of ["/set\ttings", "/settings\r\nX: y", "/a\\b"]) {
+			expect(safeRedirect(target), JSON.stringify(target)).toBe("/");
+		}
+	});
+
+	it("falls back to / for malformed addresses", () => {
+		for (const target of ["//", "///", "//["]) {
+			expect(safeRedirect(target), JSON.stringify(target)).toBe("/");
+		}
+	});
+
+	it("encodes a path the way a browser does, so it fits in a header", () => {
+		expect(safeRedirect("/日本?q=é#ü")).toBe(
+			"/%E6%97%A5%E6%9C%AC?q=%C3%A9#%C3%BC",
+		);
+	});
+
 	it("falls back to / for anything that could leave the site", () => {
 		for (const target of [
 			undefined,
