@@ -1,9 +1,14 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import type { Db } from "#/db";
+import {
+	displayNameError,
+	fitDisplayName,
+} from "#/features/settings/display-name";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 import { keepPreviewTesterLink } from "./preview-tester";
@@ -53,7 +58,8 @@ export function createAuth({
 				create: {
 					// Google and GitHub bring a display name from the profile. Magic
 					// links know only the email, so theirs starts as the part
-					// before the @.
+					// before the @. A long name is cut, so sign-up never fails
+					// over it.
 					before: async (user) => {
 						// Magic links create Users with a verified email. A provider
 						// that hasn't verified its email must not create one: the
@@ -63,9 +69,26 @@ export function createAuth({
 						return {
 							data: {
 								...user,
-								name: user.name || defaultDisplayName(user.email),
+								name:
+									// Google may send none, whatever the type says.
+									fitDisplayName(user.name ?? "") ||
+									fitDisplayName(defaultDisplayName(user.email)),
+								image: isImageAddress(user.image) ? user.image : null,
 							},
 						};
+					},
+				},
+				update: {
+					// Better Auth's update endpoint takes any name and image, so
+					// they are checked here. A null image clears it.
+					before: async ({ name, image }) => {
+						if (image != null && !isImageAddress(image)) {
+							throw new APIError("BAD_REQUEST", {
+								message: "Profile image must be an https:// address",
+							});
+						}
+						if (name === undefined) return;
+						return { data: { name: checkedDisplayName(name) } };
 					},
 				},
 			},
@@ -109,4 +132,22 @@ export async function getSessionUser(
 
 function defaultDisplayName(email: string): string {
 	return email.slice(0, email.indexOf("@")) || email;
+}
+
+/** `name` trimmed, or a 400 for the caller when it breaks the rules. */
+function checkedDisplayName(name: unknown): string {
+	// The endpoint doesn't check the type, whatever Better Auth's types say.
+	const text = typeof name === "string" ? name : "";
+	const message = displayNameError(text);
+	if (message) throw new APIError("BAD_REQUEST", { message });
+	return text.trim();
+}
+
+/** Whether `image` is a web address starting with https://. */
+function isImageAddress(image: unknown): image is string {
+	return (
+		typeof image === "string" &&
+		/^https:\/\//i.test(image) &&
+		URL.canParse(image)
+	);
 }

@@ -22,6 +22,7 @@ describe("auth (magic link)", () => {
 			secret: "test-secret-0123456789abcdefghijklmnop",
 			baseURL: BASE_URL,
 			sender: outboxSender(sent),
+			rateLimit: false,
 		});
 		vi.spyOn(console, "log").mockImplementation(() => {});
 	});
@@ -31,10 +32,11 @@ describe("auth (magic link)", () => {
 		vi.restoreAllMocks();
 	});
 
-	async function requestLink(email: string, callbackURL = "/") {
+	async function requestLink(email: string, callbackURL = "/", name?: string) {
 		await auth.api.signInMagicLink({
 			body: {
 				email,
+				name,
 				callbackURL,
 				errorCallbackURL: "/sign-in",
 			},
@@ -110,5 +112,106 @@ describe("auth (magic link)", () => {
 		await auth.api.signOut({ headers: new Headers({ cookie }) });
 
 		expect(await userFor(cookie)).toBeNull();
+	});
+
+	it.each([
+		["trimmed", "  Ada Lovelace ", "Ada Lovelace"],
+		["cut to 50 characters", "a".repeat(60), "a".repeat(50)],
+		["trimmed again after the cut", `${"a".repeat(49)} bcd`, "a".repeat(49)],
+		[
+			"cut before an emoji that doesn't fit",
+			`${"a".repeat(49)}😀`,
+			"a".repeat(49),
+		],
+		["taken from the email when blank", "   ", "ada"],
+	])(
+		"creates a User with the link request's name %s",
+		async (_, name, saved) => {
+			const url = await requestLink("ada@example.com", "/", name);
+
+			const { cookie } = await openLink(url);
+
+			expect((await userFor(cookie))?.name).toBe(saved);
+		},
+	);
+
+	it("cuts a display name taken from a long email", async () => {
+		const url = await requestLink(`${"a".repeat(60)}@example.com`);
+
+		const { cookie } = await openLink(url);
+
+		expect((await userFor(cookie))?.name).toBe("a".repeat(50));
+	});
+
+	/** Posts to Better Auth's update endpoint, as a browser with `cookie` would. */
+	const updateUser = (cookie: string, body: Record<string, unknown>) =>
+		auth.handler(
+			new Request(`${BASE_URL}/api/auth/update-user`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					origin: BASE_URL,
+					cookie,
+				},
+				body: JSON.stringify(body),
+			}),
+		);
+
+	it("saves a display name set through the update endpoint, trimmed", async () => {
+		const { cookie } = await openLink(await requestLink("ada@example.com"));
+
+		const response = await updateUser(cookie, { name: "  Ada Lovelace " });
+
+		expect(response.status).toBe(200);
+		expect((await userFor(cookie))?.name).toBe("Ada Lovelace");
+	});
+
+	it.each([
+		["blank", "   "],
+		["too long", "a".repeat(51)],
+		["not text", 42],
+		["null", null],
+	])(
+		"refuses a display name that is %s on the update endpoint",
+		async (_, name) => {
+			const { cookie } = await openLink(await requestLink("ada@example.com"));
+
+			const response = await updateUser(cookie, { name });
+
+			expect(response.status).toBe(400);
+			expect((await userFor(cookie))?.name).toBe("ada");
+		},
+	);
+
+	const imageFor = async (cookie: string) =>
+		(await auth.api.getSession({ headers: new Headers({ cookie }) }))?.user
+			.image;
+
+	it("saves an https:// profile image, and clears it with null", async () => {
+		const { cookie } = await openLink(await requestLink("ada@example.com"));
+		const image = "https://example.com/ada.png";
+
+		expect((await updateUser(cookie, { image })).status).toBe(200);
+		expect(await imageFor(cookie)).toBe(image);
+
+		expect((await updateUser(cookie, { image: null })).status).toBe(200);
+		expect(await imageFor(cookie)).toBeNull();
+	});
+
+	it.each([
+		["http://example.com/ada.png"],
+		["javascript:alert(1)"],
+		["data:image/png;base64,AAAA"],
+		["https://"],
+		["ada.png"],
+		[""],
+		[42],
+	])("refuses %j as a profile image on the update endpoint", async (image) => {
+		const { cookie } = await openLink(await requestLink("ada@example.com"));
+
+		const response = await updateUser(cookie, { image });
+
+		expect(response.status).toBe(400);
+		expect(await imageFor(cookie)).toBeNull();
 	});
 });
