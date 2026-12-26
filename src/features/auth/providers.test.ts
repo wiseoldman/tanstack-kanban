@@ -238,6 +238,43 @@ describe("auth (Google and GitHub)", () => {
 		expect((await userFor(third))?.name).toBe("Edsger Dijkstra");
 	});
 
+	it.each(["google", "github"] as const)(
+		"keeps %s's tokens out of the database",
+		async (provider) => {
+			const { cookie } = await signInWith(provider, {
+				email: "katherine@example.com",
+			});
+
+			const [stored] = await db.select().from(account);
+			expect(stored?.accessToken).toBeTruthy();
+			expect(stored?.accessToken).not.toContain(`${provider}-access`);
+			// Better Auth never encrypts the id token, so none is kept.
+			expect(stored?.idToken).toBeNull();
+			// The app's secret opens it again.
+			const opened = await auth.api.getAccessToken({
+				body: { accountId: stored?.id ?? "" },
+				headers: new Headers({ cookie }),
+			});
+			expect(opened.accessToken).toBe(`${provider}-access`);
+		},
+	);
+
+	it("signs in a User linked before tokens were encrypted, and replaces theirs", async () => {
+		const profile = { email: "dorothy@example.com", name: "Dorothy Vaughan" };
+		const before = await userFor((await signInWith("google", profile)).cookie);
+		await db
+			.update(account)
+			.set({ accessToken: "google-access", idToken: "plain-id-token" });
+
+		const { cookie } = await signInWith("google", profile);
+
+		expect((await userFor(cookie))?.id).toBe(before?.id);
+		const stored = await db.select().from(account);
+		expect(stored).toHaveLength(1);
+		expect(JSON.stringify(stored)).not.toMatch(/google-access|plain-id-token/);
+		expect(stored[0]?.idToken).toBeNull();
+	});
+
 	it("refuses to link an email the provider hasn't verified", async () => {
 		const byLink = await userFor(await signInWithLink("barbara@example.com"));
 

@@ -5,6 +5,7 @@ import { type Db, openMemoryDb } from "#/db";
 
 import { type Auth, createAuth, getSessionUser } from "./auth";
 import { latestLinkFor, type OutboxEntry } from "./outbox";
+import { verification } from "./schema";
 import { outboxSender } from "./sender";
 
 const BASE_URL = "http://localhost:3000";
@@ -22,6 +23,7 @@ describe("auth (magic link)", () => {
 			secret: "test-secret-0123456789abcdefghijklmnop",
 			baseURL: BASE_URL,
 			sender: outboxSender(sent),
+			rateLimit: false,
 		});
 		vi.spyOn(console, "log").mockImplementation(() => {});
 	});
@@ -90,6 +92,18 @@ describe("auth (magic link)", () => {
 
 		expect(again.location).toBe(`${BASE_URL}/sign-in?error=INVALID_TOKEN`);
 		expect(again.cookie).toBe("");
+	});
+
+	it("keeps the link's token out of the database", async () => {
+		const url = await requestLink("katherine@example.com");
+		const token = new URL(url).searchParams.get("token");
+
+		const stored = await db.select().from(verification);
+
+		expect(token).toMatch(/^\w{32}$/);
+		expect(stored).toHaveLength(1);
+		expect(JSON.stringify(stored)).not.toContain(token);
+		expect((await openLink(url)).cookie).toContain("session_token");
 	});
 
 	it("refuses a link after 15 minutes", async () => {
