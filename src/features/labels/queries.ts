@@ -13,7 +13,8 @@ import {
 } from "../board/holder.ts";
 import { boardColumn } from "../board/schema.ts";
 import { card } from "../cards/schema.ts";
-import { hasNullCharacter, PlannedError } from "../errors/planned-error.ts";
+import { refuseNullCharacter } from "../errors/null-character.ts";
+import { PlannedError } from "../errors/planned-error.ts";
 import {
 	isLabelColor,
 	LABEL_NAME_MAX_LENGTH,
@@ -259,9 +260,7 @@ function labelName(raw: string): string {
 			`A Label name is at most ${LABEL_NAME_MAX_LENGTH} characters`,
 		);
 	}
-	if (hasNullCharacter(name)) {
-		throw new PlannedError("A Label name can't contain a null character");
-	}
+	refuseNullCharacter(name, "A Label name");
 	return name;
 }
 

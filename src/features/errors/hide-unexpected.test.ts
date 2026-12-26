@@ -70,8 +70,11 @@ describe("What the browser is told when a server function fails", () => {
 			expect(await sent(error)).toMatchObject({
 				message: "Something went wrong. Try again.",
 			});
+			expect(log).toHaveBeenLastCalledWith(
+				"Server function saveThing failed:",
+				error,
+			);
 		}
-		expect(log).toHaveBeenCalledTimes(4);
 	});
 
 	it("sends a planned error as it is, and doesn't log it", async () => {

@@ -14,7 +14,8 @@ import {
 // seed script (#17), which runs outside Vite.
 import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
-import { hasNullCharacter, PlannedError } from "../errors/planned-error.ts";
+import { refuseNullCharacter } from "../errors/null-character.ts";
+import { PlannedError } from "../errors/planned-error.ts";
 import { boardKey, isBoardKey, normalizeBoardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
@@ -464,8 +465,6 @@ export function cleanName(raw: string, what: string, max: number): string {
 	if (name.length > max) {
 		throw new PlannedError(`A ${what} name is at most ${max} characters`);
 	}
-	if (hasNullCharacter(name)) {
-		throw new PlannedError(`A ${what} name can't contain a null character`);
-	}
+	refuseNullCharacter(name, `A ${what} name`);
 	return name;
 }

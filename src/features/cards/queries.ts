@@ -15,7 +15,8 @@ import {
 import { keyBetween } from "../board/position.ts";
 import { retryOnUniqueClash } from "../board/queries.ts";
 import { board, boardColumn } from "../board/schema.ts";
-import { hasNullCharacter, PlannedError } from "../errors/planned-error.ts";
+import { refuseNullCharacter } from "../errors/null-character.ts";
+import { PlannedError } from "../errors/planned-error.ts";
 import { allLabelsOn } from "../labels/queries.ts";
 import { cardLabel } from "../labels/schema.ts";
 import {
@@ -342,9 +343,7 @@ function cardTitle(raw: string): string {
 			`A Card title is at most ${CARD_TITLE_MAX_LENGTH} characters`,
 		);
 	}
-	if (hasNullCharacter(title)) {
-		throw new PlannedError("A Card title can't contain a null character");
-	}
+	refuseNullCharacter(title, "A Card title");
 	return title;
 }
 
@@ -355,9 +354,7 @@ function cardDescription(raw: string): string {
 			`A Card description is at most ${CARD_DESCRIPTION_MAX_LENGTH} characters`,
 		);
 	}
-	if (hasNullCharacter(raw)) {
-		throw new PlannedError("A Card description can't contain a null character");
-	}
+	refuseNullCharacter(raw, "A Card description");
 	return raw;
 }
 

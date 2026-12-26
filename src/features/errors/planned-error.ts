@@ -10,11 +10,3 @@
 export class PlannedError extends Error {
 	override name = "PlannedError";
 }
-
-/**
- * True when `text` has a null character (U+0000), which Postgres can't store:
- * names, titles and descriptions refuse it before it gets there.
- */
-export function hasNullCharacter(text: string): boolean {
-	return text.includes("\0");
-}

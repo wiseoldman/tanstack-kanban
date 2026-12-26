@@ -1,7 +1,7 @@
 // Kept apart from queries.ts so the browser can use it without pulling in
 // database code.
 
-import { hasNullCharacter } from "../errors/planned-error";
+import { hasNullCharacter } from "../errors/null-character";
 
 /** The longest a display name may be, after trimming. */
 export const DISPLAY_NAME_MAX_LENGTH = 50;
