@@ -98,6 +98,12 @@ Users are checked in three places, and each does a different job:
 2. **`requireUser`** (`src/features/auth/auth.functions.ts`) is middleware on every server function that reads or writes a User's data. A server function can be called directly, without the guard, so it checks the session itself: signed out it rejects with "Unauthorized", and otherwise it puts `user` on the function's context.
 3. **Board queries are scoped to the owner.** Every query in `src/features/board/queries.ts` takes the owner's id and filters on `board.owner_id`; the server functions pass it from `requireUser`, never from the caller. That is where the 404 above comes from.
 
+## Security headers
+
+`vite.config.ts` sets them once, as a Nitro route rule for `/**`: `nosniff`, a referrer policy, and a `Content-Security-Policy` that stops other sites from framing the app. The server adds them to pages, server functions and `/api/*`; for static files the build writes them into Vercel's routing config, so `pnpm preview` serves those files without them.
+
+`Content-Security-Policy-Report-Only` holds a stricter script policy that blocks nothing: browsers only log what it would block. Every page logs the inline scripts TanStack Start writes into its HTML. They differ per request, so enforcing the policy needs a nonce on them first.
+
 ## Environments
 
 Hosted environments come from deploys, not branches (ADR 0002). All three run on Vercel Hobby in `fra1` with Neon in `aws-eu-central-1` (ADR 0003). GitHub Actions does every deploy through the Vercel CLI; Vercel's Git auto-deploy is off.
