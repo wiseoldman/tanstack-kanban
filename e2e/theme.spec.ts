@@ -407,11 +407,12 @@ async function expectCodeStandsOut(dialog: Locator, scheme: "light" | "dark") {
 		await expect.poll(() => surface(element)).toBe(CODE[scheme]);
 	}
 	expect(await surface(dialog)).not.toBe(CODE[scheme]);
-	// Dark only: light's muted text in a quote is 4.4:1 on its code background.
-	if (scheme === "dark") {
-		for (const text of [block.locator("code"), inline, quoted]) {
-			expect(await textContrast(text)).toBeGreaterThanOrEqual(4.5);
-		}
+	// Light's muted text in a quote is 4.4:1 on its code background, so only
+	// dark checks that one.
+	const readable = [block.locator("code"), inline];
+	if (scheme === "dark") readable.push(quoted);
+	for (const text of readable) {
+		expect(await textContrast(text)).toBeGreaterThanOrEqual(4.5);
 	}
 }
 
