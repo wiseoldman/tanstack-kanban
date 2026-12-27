@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { Button } from "#/components/ui/button";
 import { DescriptionBox } from "#/features/cards/DescriptionBox";
 
@@ -22,8 +24,36 @@ export function CommentBox({
 	cardId: string;
 }) {
 	const { text, canPost, setText, post } = useCommentDraft(boardId, cardId);
+	const form = useRef<HTMLFormElement>(null);
+
+	// A phone's keyboard opens over what was just tapped: scroll all of the
+	// box above it, the button included.
+	useEffect(() => {
+		const box = form.current;
+		if (!box) return;
+		function stayInView() {
+			// Zooming in changes the viewport too, but covers nothing.
+			if ((window.visualViewport?.scale ?? 1) > 1.01) return;
+			if (!box?.contains(document.activeElement)) return;
+			box.scrollIntoView({ block: "nearest" });
+		}
+		// A dialog gets lower a moment after the viewport does.
+		const dialog = box.closest("[role=dialog]");
+		const observer =
+			typeof ResizeObserver === "undefined"
+				? null
+				: new ResizeObserver(stayInView);
+		if (dialog) observer?.observe(dialog);
+		window.visualViewport?.addEventListener("resize", stayInView);
+		return () => {
+			observer?.disconnect();
+			window.visualViewport?.removeEventListener("resize", stayInView);
+		};
+	}, []);
+
 	return (
 		<form
+			ref={form}
 			onSubmit={(event) => {
 				event.preventDefault();
 				void post();

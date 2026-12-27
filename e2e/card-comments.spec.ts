@@ -241,10 +241,14 @@ for (const place of ["dialog", "page"]) {
 		if (place === "dialog") await openCard(page);
 		const width = page.viewportSize()?.width ?? 412;
 		const menu = section(page).getByRole("listbox", { name: "Formats" });
-		// As high as a phone's keyboard leaves it, for the low one.
+		await page.setViewportSize({ width, height: 720 });
+		await box(page).click();
 		for (const height of [720, 420]) {
+			// The low one is as high as a phone's keyboard leaves it, which opens
+			// with the box in use: it and its button scroll above it.
 			await page.setViewportSize({ width, height });
-			await box(page).click();
+			await expectOnScreen(page, box(page));
+			await expectOnScreen(page, button(page));
 			await page.keyboard.type("/");
 			await expectOnScreen(page, menu.locator(".."));
 

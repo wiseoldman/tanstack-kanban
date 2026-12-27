@@ -749,6 +749,16 @@ test("the Card dialog works with the keyboard alone, Escape closing one thing at
 		page.getByRole("dialog", { name: "Due date" }),
 	);
 
+	// The comments and activity: one stop for the tabs, then the comment box.
+	await page.keyboard.press("Tab");
+	await expect(dialog.getByRole("tab", { name: "All" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(
+		dialog.getByRole("textbox", { name: "Write a comment" }),
+	).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(button("Comment")).toBeFocused();
+
 	await page.keyboard.press("Tab");
 	const actions = button("Card actions");
 	await openAndEscape(actions, menu);
