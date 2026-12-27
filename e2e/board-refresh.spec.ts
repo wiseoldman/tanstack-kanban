@@ -2,6 +2,7 @@ import { expect, type Page, type Request, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn, openAddColumn } from "./helpers/columns";
 import { arrow, nextFrame, pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 import { returnToTab } from "./helpers/navigation";
@@ -173,8 +174,7 @@ test("changing a Board that was deleted elsewhere shows it is not found", async 
 	const other = await elsewhere(page);
 	await deleteFromMenu(other, "board");
 
-	await page.getByRole("button", { name: "Add column" }).click();
-	const dialog = page.getByRole("dialog", { name: "Add column" });
+	const dialog = await openAddColumn(page);
 	await dialog.getByLabel("Name").fill("Later");
 	await dialog.getByRole("button", { name: "Add", exact: true }).click();
 
@@ -375,11 +375,7 @@ test.describe("on a desktop", () => {
 	}) => {
 		await openBoard(page, []);
 		const other = await elsewhere(page);
-		await other.getByRole("button", { name: "Add column" }).click();
-		const dialog = other.getByRole("dialog", { name: "Add column" });
-		await dialog.getByLabel("Name").fill("Later");
-		await dialog.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(dialog).toBeHidden();
+		await addColumn(other, "Later");
 		const names = page
 			.getByRole("list", { name: "Columns" })
 			// The dragged Column's own is hidden under its copy.

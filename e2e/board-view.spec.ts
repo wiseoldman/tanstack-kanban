@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn, openAddColumn } from "./helpers/columns";
 import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 
 // The board view (#112): rename and delete the Board, and add, rename,
@@ -51,26 +52,10 @@ async function openNewBoard(page: Page, name: string) {
 	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-const addColumnDialog = (page: Page) =>
-	page.getByRole("dialog", { name: "Add column" });
-
-/** Opens the header's Add column dialog. */
-async function openAddColumn(page: Page) {
-	await clickUntil(
-		page.getByRole("button", { name: "Add column" }),
-		addColumnDialog(page),
-	);
-	return addColumnDialog(page);
-}
-
 /** Adds each Column through the Add column dialog, waiting for it to show. */
 async function addColumns(page: Page, names: string[]) {
 	for (const name of names) {
-		const dialog = await openAddColumn(page);
-		await dialog.getByLabel("Name").fill(name);
-		await dialog.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(dialog).toBeHidden();
-		await expect(columnNames(page).last()).toHaveText(name);
+		await addColumn(page, name);
 	}
 }
 
@@ -172,22 +157,67 @@ test("adds, renames and deletes Columns, and they stay after a reload", async ({
 	await expect(columnNames(page)).toHaveText(["In progress", "Done"]);
 });
 
-test("Add column sits in the header and adds through a dialog that can be closed without adding", async ({
+test("an empty Board's Add column button works by mouse, touch and keyboard, and shows only while there are no Columns", async ({
+	page,
+	isMobile,
+}) => {
+	await openNewBoard(page, "Garden");
+	const add = page.getByRole("button", { name: "Add column" });
+	const menuButton = page.getByRole("button", { name: "Board actions" });
+	const dialog = page.getByRole("dialog", { name: "Add column" });
+	const press = (button: ReturnType<Page["getByRole"]>) =>
+		isMobile ? button.tap() : button.click();
+	await expect(page.getByText("No columns yet.")).toBeVisible();
+
+	// Closed without adding, focus goes back to the button that opened it.
+	await press(add);
+	await expect(dialog.getByLabel("Name")).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(add).toBeFocused();
+
+	// The first Column takes the button away, so focus goes to the menu's.
+	await page.keyboard.press("Enter");
+	await dialog.getByLabel("Name").fill("To do");
+	await page.keyboard.press("Enter");
+	await expect(dialog).toBeHidden();
+	await expect(columnNames(page)).toHaveText(["To do"]);
+	await expect(add).toHaveCount(0);
+	await expect(menuButton).toBeFocused();
+
+	// The menu's first item adds at the end, by keyboard and by pointer.
+	await page.keyboard.press("Enter");
+	const item = page.getByRole("menuitem", { name: "Add column" });
+	await expect(item).toBeFocused();
+	await page.keyboard.press("Enter");
+	await dialog.getByLabel("Name").fill("Doing");
+	await page.keyboard.press("Enter");
+	await expect(columnNames(page)).toHaveText(["To do", "Doing"]);
+	await expect(menuButton).toBeFocused();
+	await press(menuButton);
+	await press(item);
+	await dialog.getByLabel("Name").fill("Done");
+	await press(dialog.getByRole("button", { name: "Add", exact: true }));
+	await expect(columnNames(page)).toHaveText(["To do", "Doing", "Done"]);
+
+	// Deleting the last Column brings the button back.
+	for (const name of ["To do", "Doing", "Done"]) {
+		await expect(add).toHaveCount(0);
+		await page.getByRole("button", { name: `Delete column ${name}` }).click();
+		await page
+			.getByRole("alertdialog")
+			.getByRole("button", { name: "Delete" })
+			.click();
+		await expect(page.getByRole("heading", { level: 2, name })).toHaveCount(0);
+	}
+	await expect(add).toBeVisible();
+});
+
+test("the Add column dialog can be closed without adding, and stays open when a save fails", async ({
 	page,
 }) => {
 	await openNewBoard(page, "Garden");
-	// Add column sits immediately left of the actions menu, level with it.
-	const addBox = await page
-		.getByRole("button", { name: "Add column" })
-		.boundingBox();
-	const menuBox = await page
-		.getByRole("button", { name: "Board actions" })
-		.boundingBox();
-	if (!addBox || !menuBox) throw new Error("header buttons not on screen");
-	expect(addBox.x + addBox.width).toBeLessThanOrEqual(menuBox.x);
-	expect(menuBox.x - (addBox.x + addBox.width)).toBeLessThan(16);
-	expect(Math.abs(addBox.y - menuBox.y)).toBeLessThan(2);
-	await expect(page.getByRole("button", { name: "Add column" })).toHaveCount(1);
+	const menuButton = page.getByRole("button", { name: "Board actions" });
 
 	// Cancel, Escape and a click outside each close it and add nothing.
 	const closers = [
@@ -207,6 +237,7 @@ test("Add column sits in the header and adds through a dialog that can be closed
 		await dialog.getByLabel("Name").fill("Never");
 		await close(dialog);
 		await expect(dialog).toBeHidden();
+		await expect(menuButton).toBeFocused();
 	}
 	await expect(page.getByText("No columns yet.")).toBeVisible();
 
@@ -247,7 +278,7 @@ test("on a phone, a long Board name keeps the header buttons on-screen", async (
 	await openNewBoard(page, name);
 
 	const width = page.viewportSize()?.width ?? 0;
-	for (const label of ["Filter by label", "Add column", "Board actions"]) {
+	for (const label of ["Filter by label", "Board actions"]) {
 		const box = await page.getByRole("button", { name: label }).boundingBox();
 		if (!box) throw new Error(`${label} not on screen`);
 		expect(box.x).toBeGreaterThanOrEqual(0);
@@ -263,13 +294,13 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	await openNewBoard(page, "W".repeat(40));
 	const width = page.viewportSize()?.width ?? 0;
 
-	// Name, Filter, Add column and the menu share one row, all on-screen. A
+	// Name, Filter and the menu share one row, all on-screen. A
 	// phone gives the name a row of its own (e2e/board-phone.spec.ts).
 	if (!isMobile) {
 		const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
 		if (!heading) throw new Error("name not on screen");
 		let right = heading.x + heading.width;
-		for (const label of ["Filter by label", "Add column", "Board actions"]) {
+		for (const label of ["Filter by label", "Board actions"]) {
 			const box = await page.getByRole("button", { name: label }).boundingBox();
 			if (!box) throw new Error(`${label} not on screen`);
 			expect(box.x).toBeGreaterThanOrEqual(right);
@@ -282,12 +313,13 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	}
 	expect(await pageScrollsSideways(page)).toBe(false);
 
-	// The menu holds Labels, Edit key (#226), Make template, Archive board
+	// The menu holds Add column, Labels, Edit key (#226), Make template, Archive board
 	// (#209) and Delete board.
 	const button = page.getByRole("button", { name: "Board actions" });
 	const menu = page.getByRole("menu", { name: "Board actions" });
 	await clickUntil(button, menu);
 	await expect(menu.getByRole("menuitem")).toHaveText([
+		"Add column",
 		"Labels",
 		"Edit key",
 		"Make template",
@@ -298,8 +330,13 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 	await expect(menu).toBeHidden();
 	await expect(button).toBeFocused();
 
-	// By keyboard: Enter opens it on Labels, which opens a centred dialog.
+	// By keyboard: Enter opens it on Add column, and Labels, one down, opens a
+	// centred dialog.
 	await page.keyboard.press("Enter");
+	await expect(
+		menu.getByRole("menuitem", { name: "Add column" }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowDown");
 	await expect(menu.getByRole("menuitem", { name: "Labels" })).toBeFocused();
 	await page.keyboard.press("Enter");
 	const labels = page.getByRole("dialog", { name: "Labels" });
@@ -320,6 +357,7 @@ test("on a desktop the header is one row, and its actions menu works by mouse an
 
 	// Make template opens its dialog from the menu, by keyboard too.
 	await page.keyboard.press("Enter");
+	await page.keyboard.press("ArrowDown");
 	await expect(menu.getByRole("menuitem", { name: "Labels" })).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(menu.getByRole("menuitem", { name: "Edit key" })).toBeFocused();

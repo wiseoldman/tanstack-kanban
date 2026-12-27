@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 
 // Changing a Board's key (#226): Board actions › Edit key opens a dialog
 // with the current key. A key that isn't 2 to 5 of A-Z and 0-9, or that
@@ -45,11 +46,7 @@ test("a Board's key can be changed from Board actions, and its Cards take the ne
 	await newBoard(page, "Garden");
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 	await addCard(page, "To do", "Dig beds");
 	await addCard(page, "To do", "Plant peas");
 	await expect(cards(page, "To do")).toHaveText([

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 import { goTo } from "./helpers/navigation";
 
@@ -66,13 +67,7 @@ test("archiving a Board moves it to the Archived tab, which stays in the URL, an
 		page.getByRole("heading", { level: 1, name: "Garden" }),
 	).toBeVisible();
 	await waitForHydration(page);
-	await page.getByRole("button", { name: "Add column" }).click();
-	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await dialog.getByLabel("Name").fill("To do");
-	await dialog.getByRole("button", { name: "Add" }).click();
-	await expect(
-		page.getByRole("heading", { level: 2, name: "To do" }),
-	).toBeVisible();
+	await addColumn(page, "To do");
 	// Already archived, so not offered again.
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await expect(page.getByRole("menuitem", { name: "Labels" })).toBeVisible();

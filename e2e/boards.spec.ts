@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 import { goTo, returnToTab } from "./helpers/navigation";
 import { serverFnCalls } from "./helpers/server-calls";
@@ -123,12 +124,7 @@ test("each Board shows how many Cards are on it", async ({ page }) => {
 	await createBoard(page, "Garden");
 
 	await boardLinks(page).filter({ hasText: "Garden" }).click();
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await waitForHydration(page);
-	await page.getByRole("button", { name: "Add column" }).click();
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 
 	const newCard = page.getByRole("dialog", { name: "New card" });
 	for (const title of ["Buy seeds", "Dig beds"]) {

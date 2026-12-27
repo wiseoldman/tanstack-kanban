@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Board's calendar view (#265): Cards on their due dates, in a month grid
@@ -60,11 +61,7 @@ async function newBoard(page: Page) {
 	await dialog.getByLabel("Name").fill("Garden");
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 }
 
 /** Picks a day in the open due date picker: today, or one of next month's. */
@@ -126,7 +123,14 @@ test("switches views, changes month, and keeps both through a reload and Back", 
 	await viewTab(page, "Calendar").click();
 	await expect(monthHeading(page)).toHaveText(now.name);
 	await expect(page).toHaveURL(/\?view=calendar$/);
-	await expect(page.getByRole("button", { name: "Add column" })).toBeHidden();
+	const boardMenu = page.getByRole("menu", { name: "Board actions" });
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(boardMenu.getByRole("menuitem").first()).toHaveText("Labels");
+	await expect(
+		boardMenu.getByRole("menuitem", { name: "Add column" }),
+	).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(boardMenu).toBeHidden();
 	await expect(
 		calendar(page).getByRole("button", { name: /beds|peas|Some/ }),
 	).toHaveText(["Water beds"]);
@@ -178,7 +182,10 @@ test("switches views, changes month, and keeps both through a reload and Back", 
 	await expect(
 		page.getByRole("list", { name: "Cards in To do" }).getByRole("button"),
 	).toHaveCount(3);
-	await expect(page.getByRole("button", { name: "Add column" })).toBeVisible();
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(boardMenu.getByRole("menuitem").first()).toHaveText(
+		"Add column",
+	);
 
 	expect(errors).toEqual([]);
 });

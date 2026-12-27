@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 
 // The board view on a phone (#114): each Column takes most of the screen and
 // snaps into place, with the next one peeking in; Column tabs jump to a
@@ -33,17 +34,7 @@ async function openNewBoard(
 	}
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	for (const name of columns) {
-		await clickUntil(
-			page.getByRole("button", { name: "Add column" }),
-			addColumn,
-		);
-		await addColumn.getByLabel("Name").fill(name);
-		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(addColumn).toBeHidden();
-		await expect(column(page, name)).toBeAttached();
-	}
+	for (const name of columns) await addColumn(page, name);
 }
 
 /** The board view's header, with the name and its buttons. */
@@ -250,7 +241,8 @@ test.describe("on a phone", () => {
 		}) => {
 			// Pixel 7 is 412px wide; 390px is a common smaller phone.
 			await page.setViewportSize({ width: 390, height: 800 });
-			const name = "Mobile app launch checklist";
+			// The longest a name can be: 40 characters.
+			const name = "Mobile app launch checklist for the team";
 			await openNewBoard(page, ["To do"], {
 				name,
 				template: kind === "Template",
@@ -269,7 +261,6 @@ test.describe("on a phone", () => {
 			// Every button sits below the name, on one row, inside the screen.
 			const buttons = [
 				...(kind === "Board" ? ["Filter by label"] : []),
-				"Add column",
 				`${kind} actions`,
 			];
 			const tops = new Set<number>();
@@ -331,12 +322,13 @@ test.describe("on a desktop", () => {
 			page,
 		}) => {
 			await page.setViewportSize({ width, height: 720 });
-			const name = "Mobile app launch checklist";
+			// The longest a name can be: 40 characters.
+			const name = "Mobile app launch checklist for the team";
 			await openNewBoard(page, [], { name });
 
 			const nameBox = await box(header(page).getByRole("button", { name }));
 			const middle = nameBox.y + nameBox.height / 2;
-			for (const button of ["Filter by label", "Add column", "Board actions"]) {
+			for (const button of ["Filter by label", "Board actions"]) {
 				const { x, y, height } = await box(
 					header(page).getByRole("button", { name: button, exact: true }),
 				);

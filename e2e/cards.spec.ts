@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { nextFrame, pickUpWithKeyboard } from "./helpers/drag";
 
 // Cards on the board view (#113): add them, drag them within and across
@@ -19,17 +20,7 @@ async function openNewBoard(page: Page, columns: string[]) {
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	for (const name of columns) {
-		await clickUntil(
-			page.getByRole("button", { name: "Add column" }),
-			addColumn,
-		);
-		await addColumn.getByLabel("Name").fill(name);
-		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(addColumn).toBeHidden();
-		await expect(column(page, name)).toBeVisible();
-	}
+	for (const name of columns) await addColumn(page, name);
 }
 
 const column = (page: Page, name: string) =>

@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { goTo } from "./helpers/navigation";
 
 // Each Column's number of Cards next to its name (#172): in the Column's
@@ -51,15 +52,6 @@ async function expectCounts(
 			).toBeVisible();
 		}
 	}
-}
-
-async function addColumn(page: Page, name: string) {
-	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
-	await dialog.getByLabel("Name").fill(name);
-	await dialog.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect(column(page, name)).toBeAttached();
 }
 
 async function addCard(page: Page, columnName: string, title: string) {

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 import { goTo } from "./helpers/navigation";
@@ -71,15 +72,6 @@ async function nameIt(
 	await dialog.getByRole("textbox").fill(name);
 	await dialog.getByRole("button", { name: submit, exact: true }).click();
 	await expect(dialog).toBeHidden();
-}
-
-async function addColumn(page: Page, name: string) {
-	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
-	await dialog.getByLabel("Name").fill(name);
-	await dialog.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect(columnNames(page).last()).toHaveText(name);
 }
 
 async function addCard(page: Page, column: string, title: string) {
@@ -155,7 +147,16 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	).toHaveCount(0);
 	await expect(menuButton(page)).toBeVisible();
 
-	await addColumn(page, "To do");
+	// The first Column from the button on the empty Template, the next from
+	// the menu.
+	const addFirst = page.getByRole("button", { name: "Add column" });
+	await addFirst.click();
+	const firstColumn = page.getByRole("dialog", { name: "Add column" });
+	await firstColumn.getByLabel("Name").fill("To do");
+	await firstColumn.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(columnNames(page)).toHaveText(["To do"]);
+	await expect(addFirst).toHaveCount(0);
+	await expect(menuButton(page)).toBeFocused();
 	await addColumn(page, "Done");
 	await addCard(page, "To do", "Plan");
 	await addCard(page, "To do", "Ship");
@@ -521,7 +522,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
-	await fits("Sprint", ["Add column", "Template actions"]);
+	await fits("Sprint", ["Template actions"]);
 
 	await nameIt(
 		page,
@@ -531,7 +532,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 		"Create board",
 	);
 	await expect(page).toHaveURL(BOARD_URL);
-	await fits("Board", ["Filter by label", "Add column", "Board actions"]);
+	await fits("Board", ["Filter by label", "Board actions"]);
 });
 
 test("an unknown Template is not found", async ({ page }) => {
