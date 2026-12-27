@@ -4,6 +4,7 @@ import { count, eq } from "drizzle-orm";
 // queries that use it.
 import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
+import { cardComment } from "../comments/schema.ts";
 import { label } from "../labels/schema.ts";
 import type { TemplateContents } from "../templates/builtin.ts";
 import { template } from "../templates/schema.ts";
@@ -50,6 +51,15 @@ export async function checkRoomForCards(
 		.innerJoin(boardColumn, eq(card.columnId, boardColumn.id))
 		.where(ownedBy(boardColumn, ownerId));
 	checkFits("cards", row?.used ?? 0, adding);
+}
+
+/** Throws unless the User can have one more comment. */
+export async function checkRoomForComment(
+	db: Db,
+	userId: string,
+): Promise<void> {
+	const used = await db.$count(cardComment, eq(cardComment.userId, userId));
+	checkFits("comments", used, 1);
 }
 
 /**

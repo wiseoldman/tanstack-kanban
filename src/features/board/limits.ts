@@ -5,7 +5,8 @@ import { PlannedError } from "../errors/planned-error.ts";
 /**
  * The most a User can create, so one User can't fill the shared database:
  * Boards (archived ones included) and Templates per User, Columns and Labels
- * per Board or Template, and Cards per User across all of those.
+ * per Board or Template, and Cards per User across all of those. And the
+ * comments a User can have on their Cards.
  * `limit-checks.ts` enforces them.
  */
 export const LIMITS = {
@@ -14,6 +15,7 @@ export const LIMITS = {
 	columns: 30,
 	labels: 50,
 	cards: 5000,
+	comments: 5000,
 } as const;
 
 export type Limited = keyof typeof LIMITS;
@@ -25,6 +27,7 @@ const MESSAGES: Record<Limited, string> = {
 	columns: `A board or template can have at most ${LIMITS.columns} columns.`,
 	labels: `A board or template can have at most ${LIMITS.labels} labels.`,
 	cards: `You can have at most ${LIMITS.cards.toLocaleString("en")} cards across your boards and templates.`,
+	comments: `You can have at most ${LIMITS.comments.toLocaleString("en")} comments across your cards.`,
 };
 
 /** The error of a create that would pass a limit. */

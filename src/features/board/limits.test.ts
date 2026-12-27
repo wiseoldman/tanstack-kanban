@@ -5,6 +5,8 @@ import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
 import { addCard, listCards, updateCard } from "#/features/cards/queries";
 import { card } from "#/features/cards/schema";
+import { addComment } from "#/features/comments/queries";
+import { cardComment } from "#/features/comments/schema";
 import {
 	createLabel,
 	deleteLabel,
@@ -37,6 +39,8 @@ const NO_MORE_COLUMNS = "A board or template can have at most 30 columns";
 const NO_MORE_LABELS = "A board or template can have at most 50 labels";
 const NO_MORE_CARDS =
 	"You can have at most 5,000 cards across your boards and templates";
+const NO_MORE_COMMENTS =
+	"You can have at most 5,000 comments across your cards.";
 
 describe("Limits on what a User can create", () => {
 	let db: Db;
@@ -315,6 +319,46 @@ describe("Limits on what a User can create", () => {
 					templateId: "basic",
 				}),
 			).toBeDefined();
+		});
+	});
+
+	describe("Comments", () => {
+		async function cardOf(ownerId: string): Promise<string> {
+			const columnId = await columnOn(ownerId, {
+				boardId: await newBoard(ownerId),
+			});
+			const added = await addCard(db, ownerId, columnId, { title: "Dig" });
+			return added?.id ?? "";
+		}
+		const giveComments = (cardId: string, count: number) =>
+			db
+				.insert(cardComment)
+				.values(
+					numbers(count).map((n) => ({ cardId, userId: ada, body: `${n}` })),
+				);
+
+		it("allows 5,000 across Cards and refuses the next", async () => {
+			const full = await cardOf(ada);
+			const other = await cardOf(ada);
+			await giveComments(full, 4999);
+
+			expect(await addComment(db, ada, other, "Last")).toBeDefined();
+
+			await expect(addComment(db, ada, other, "Next")).rejects.toThrow(
+				NO_MORE_COMMENTS,
+			);
+			expect(await db.$count(cardComment)).toBe(5000);
+			// Another User has a limit of their own.
+			expect(await addComment(db, bob, await cardOf(bob), "Hi")).toBeDefined();
+		});
+
+		it("refuses one from a User past the limit", async () => {
+			const cardId = await cardOf(ada);
+			await giveComments(cardId, 5001);
+
+			await expect(addComment(db, ada, cardId, "Next")).rejects.toThrow(
+				NO_MORE_COMMENTS,
+			);
 		});
 	});
 });

@@ -10,15 +10,21 @@ export const ACTIVITY_KINDS = [
 
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
+/** What a Card's list can show: its comments, its activity, or both. */
+export const ACTIVITY_SHOWS = ["all", "activity", "comments"] as const;
+
+export type ActivityShow = (typeof ACTIVITY_SHOWS)[number];
+
 /**
- * One line of a Card's activity. `from` and `to` are the title, Column name,
+ * One line of a Card's activity, or a comment on it, whose Markdown is `to`.
+ * Of a change, `from` and `to` are the title, Column name,
  * Label name or due date ("YYYY-MM-DD") before and after the change, as they
  * were then; null when there was none, and for a description.
  */
 export interface ActivityLine {
-	/** Unique among the Card's lines, and the same on every load. */
+	/** Unique among the Card's lines and comments, and the same on every load. */
 	id: string;
-	kind: ActivityKind | "created";
+	kind: ActivityKind | "comment" | "created";
 	userName: string;
 	from: string | null;
 	to: string | null;
