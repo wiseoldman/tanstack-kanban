@@ -1,6 +1,7 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn, openAddColumn } from "./helpers/columns";
 import { arrow, nextFrame, pickUpWithKeyboard } from "./helpers/drag";
@@ -233,6 +234,8 @@ test("the open Card closes when it was deleted elsewhere", async ({ page }) => {
 	await comeBackLater(page);
 	await expect(dialog).toBeHidden();
 	await expect(cardTitles(page, "To do")).toHaveText(["Sow peas"]);
+	// The Board's address again, not the deleted Card's.
+	await expect(page).toHaveURL(/\/boards\/[0-9a-f-]{36}$/);
 });
 
 test("a refresh while a move is saving shows what is new, and never the old place", async ({
@@ -311,7 +314,7 @@ test("offline, a move goes back with a message, and isn't sent later", async ({
 	await context.setOffline(false);
 	await page.waitForLoadState("networkidle");
 	expect(sent).toEqual([]);
-	await page.reload();
+	await page.goto(dialogLink(page));
 	await expect(
 		dialog.getByRole("button", { name: "Column: To do" }),
 	).toBeVisible();

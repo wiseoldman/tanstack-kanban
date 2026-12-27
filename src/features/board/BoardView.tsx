@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useEffect, useRef } from "react";
 import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
@@ -60,7 +60,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * `rename` and `remove` save the Board's or Template's own name and deletion;
  * `leave` goes to the list it was on, after a delete or an archive. The open
  * Card, the Label filter, the view and its month live in the URL: `onSearch`
- * writes them there. `makeTemplate`, on a Board, puts Make template in the header's actions
+ * writes them there, and says when a Card's page is the address to show.
+ * `makeTemplate`, on a Board, puts Make template in the header's actions
  * menu; `makeBoard`, on a Template, puts Use template there. `archive`, on an
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
@@ -93,10 +94,15 @@ export function BoardView({
 	cards: PageProps["cards"];
 	labels: PageProps["labels"];
 	search: BoardSearch;
-	/** Writes the search params; `replace` keeps Back from undoing it. */
+	/**
+	 * Writes the search params; `replace` keeps Back from undoing it. With
+	 * `cardPage`, a Card identifier, the address bar shows that Card's page
+	 * instead of them.
+	 */
 	onSearch: (
 		update: (previous: BoardSearch) => BoardSearch,
 		replace: boolean,
+		cardPage?: string,
 	) => void;
 	rename: (name: string) => Promise<unknown>;
 	remove: () => Promise<unknown>;
@@ -134,17 +140,34 @@ export function BoardView({
 	/**
 	 * Opening a Card writes its identifier (its id on a Template) and adds a
 	 * history entry, so Back closes it; closing replaces its entry, so Back
-	 * never opens the Card again.
+	 * never opens the Card again. A Card with an identifier has a page, whose
+	 * address shows while the Card is open.
 	 */
 	function openCard(cardId: string | null) {
+		if (cardId === null) {
+			onSearch((previous) => ({ ...previous, card: undefined }), true);
+			return;
+		}
 		onSearch(
-			(previous) => ({
-				...previous,
-				card: cardId === null ? undefined : cardRef(cards, cardId),
-			}),
-			cardId === null,
+			(previous) => ({ ...previous, card: cardRef(cards, cardId) }),
+			false,
+			findCard(cards, cardId)?.identifier ?? undefined,
 		);
 	}
+
+	const openCardId = findCard(cards, search.card)?.id;
+	/** The `?card=` that last had a Card open. */
+	const opened = useRef<string>(undefined);
+	// The open Card is gone, deleted elsewhere: its page's address must not
+	// stay over the Board. A link that never opened a Card keeps its own.
+	useEffect(() => {
+		if (openCardId) {
+			opened.current = search.card;
+		} else if (search.card && search.card === opened.current) {
+			opened.current = undefined;
+			openCard(null);
+		}
+	});
 
 	/**
 	 * A new filter replaces the old one in history: Back doesn't undo it.
@@ -201,7 +224,7 @@ export function BoardView({
 			cards={cards}
 			labels={labels}
 			actions={actions}
-			openCardId={findCard(cards, search.card)?.id}
+			openCardId={openCardId}
 			onOpenCard={openCard}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}

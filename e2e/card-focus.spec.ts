@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
@@ -203,7 +204,7 @@ test("closing a Card opened from a link goes to the Card", async ({ page }) => {
 	const card = cardIn(page, "To do", "Sow peas");
 	await card.click();
 	await openedDialog(page, "Sow peas");
-	await page.reload();
+	await page.goto(dialogLink(page));
 	await waitForHydration(page);
 
 	const dialog = await openedDialog(page, "Sow peas");

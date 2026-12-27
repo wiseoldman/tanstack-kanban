@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
+import { complaints } from "./helpers/complaints";
 import { pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 
@@ -29,16 +31,6 @@ const card = (page: Page, title: string) =>
 		.filter({ hasText: title });
 
 const picker = (page: Page) => page.getByRole("dialog", { name: "Due date" });
-
-/** Everything the page complained about, hydration mismatches included. */
-function complaints(page: Page): string[] {
-	const seen: string[] = [];
-	page.on("pageerror", (error) => seen.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") seen.push(message.text());
-	});
-	return seen;
-}
 
 /** The 15th of the month `months` from now, as the browser sees it. */
 function the15th(page: Page, months: number) {
@@ -123,7 +115,7 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 	await expect(page.locator("li time")).toHaveText(changed);
 
 	// The server doesn't know this time zone, and must not guess.
-	await page.reload();
+	await page.goto(dialogLink(page));
 	await waitForHydration(page);
 	await expect(dialog.getByRole("button", { name: /^Due: / })).toContainText(
 		changed,
@@ -135,6 +127,7 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 		dialog.getByRole("button", { name: "Add due date" }),
 	).toBeVisible();
 	await expect(page.locator("li time")).toHaveCount(0);
+	// It keeps a `?card=` address, so a refresh opens the dialog again.
 	await page.reload();
 	await waitForHydration(page);
 	await expect(
