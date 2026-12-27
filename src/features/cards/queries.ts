@@ -230,7 +230,7 @@ export async function updateCard(
 				.where(sql`${card.id} = (select ${old.id} from ${old})`)
 				.returning(),
 		);
-	const both = {
+	const shared = {
 		cardId: sql`${updated.id}`,
 		source: sql`${updated} inner join ${old} on ${updated.id} = ${old.id}`,
 	};
@@ -239,19 +239,19 @@ export async function updateCard(
 	const recorded = db.$with("recorded", {}).as(
 		recordActivity(ownerId, [
 			{
-				...both,
+				...shared,
 				kind: "title",
 				from: sql`${old.title}`,
 				to: sql`${updated.title}`,
 				where: changed(updated.title, old.title),
 			},
 			{
-				...both,
+				...shared,
 				kind: "description",
 				where: changed(updated.description, old.description),
 			},
 			{
-				...both,
+				...shared,
 				kind: "due-date",
 				from: sql`${old.dueOn}`,
 				to: sql`${updated.dueOn}`,

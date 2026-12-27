@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
 	type ReactNode,
+	type Ref,
 	useCallback,
 	useId,
 	useLayoutEffect,
@@ -132,7 +133,7 @@ function ActivityList({
 }: {
 	lines: ReadonlyArray<ActivityLine>;
 	labelledBy: string;
-	ref: React.Ref<HTMLOListElement>;
+	ref: Ref<HTMLOListElement>;
 }) {
 	const now = useNow();
 	return (
@@ -156,7 +157,9 @@ function ActivityList({
 						<time
 							dateTime={line.at.toISOString()}
 							title={exactTime(line.at)}
-							className="text-xs"
+							// relative: holds the sr-only text, which is placed absolutely
+							// and could otherwise make the page longer.
+							className="relative whitespace-nowrap text-xs"
 						>
 							{timeAgo(line.at, now)}
 							<span className="sr-only">, {exactTime(line.at)}</span>

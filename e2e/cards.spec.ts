@@ -514,7 +514,7 @@ test("a Card opens on its heading-style title, unselected, with a border only on
 	await page.mouse.move(0, 0);
 	const border = () =>
 		title.evaluate((box) => getComputedStyle(box).borderTopColor);
-	expect(await border()).toBe(TRANSPARENT);
+	await expect.poll(border).toBe(TRANSPARENT);
 	if (!isMobile) {
 		await title.hover();
 		await expect.poll(border).not.toBe(TRANSPARENT);

@@ -149,6 +149,26 @@ describe("CardActivity", () => {
 		expect(items()[0]).toContain("Title 2");
 	});
 
+	it("shows a change made while it first loads", async () => {
+		const calls = serve();
+		const { refresh } = show();
+
+		// The first load may have been read before the change.
+		act(() => void refresh());
+		await nth(calls, 0).answer({ lines: titles(1, 1), older: null });
+		await nth(calls, 1).answer({ lines: titles(2, 2), older: null });
+
+		expect(items()).toHaveLength(2);
+	});
+
+	it("doesn't make a change wait for it", async () => {
+		serve();
+		const { refresh } = show();
+
+		// Never answered, so this would hang.
+		await act(refresh);
+	});
+
 	it("loads older lines below, and goes on to the first when there are no more", async () => {
 		const calls = serve();
 		const { user } = show();

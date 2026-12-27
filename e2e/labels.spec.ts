@@ -341,13 +341,15 @@ test("shortens a long Label name with … in the Card dialogs on a phone", async
 	// The Card dialog.
 	await card(page, "Dig beds").click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	// Not the Card's activity, which names the Label in full.
+	const chip = dialog.getByRole("group", { name: "Labels" }).getByText(long);
 	await pickLabel(page, dialog, long);
-	await expectShortenedInside(page, dialog, dialog.getByText(long));
+	await expectShortenedInside(page, dialog, chip);
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 	// Opening a Card that already carries it.
 	await card(page, "Dig beds").click();
-	await expectShortenedInside(page, dialog, dialog.getByText(long));
+	await expectShortenedInside(page, dialog, chip);
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 

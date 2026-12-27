@@ -37,7 +37,7 @@ The day a **Card** on a **Board** should be finished by. It is optional, and is 
 _Avoid_: Deadline, end date, reminder
 
 **Activity**:
-The history of a **Card** on a **Board**, newest first: who created it, and each later change to its title, description, **Column**, **Labels** or **Due date**. A line keeps names as they were when it happened. A new place in the same **Column** isn't part of it, and **Cards** on a **Template** have none.
+What happened to a **Card** on a **Board**, newest first: who created it, and each later change to its title, description, **Column**, **Labels** or **Due date**. A line keeps names as they were when it happened. A new place in the same **Column** isn't part of it, and **Cards** on a **Template** have none.
 _Avoid_: Log, history, audit trail, events
 
 **Label**:

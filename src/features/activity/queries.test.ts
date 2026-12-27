@@ -296,7 +296,7 @@ describe("Card activity", () => {
 		});
 	});
 
-	describe("a long history", () => {
+	describe("many lines", () => {
 		const at = new Date("2027-01-01T12:00:00Z");
 		/** `count` lines, all at the same time: titles "1", "2", … */
 		const rename = (count: number) =>
