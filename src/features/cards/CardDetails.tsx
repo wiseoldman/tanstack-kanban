@@ -123,7 +123,7 @@ export function CardText({
 					onChange={(event) => title.setDraft(event.target.value)}
 					onBlur={() => void title.commit()}
 					// The Card's heading, editable in place: a border only on hover
-					// and focus, and the text lined up with the dialog's (#194).
+					// and focus, and the text lined up with what is around it (#194).
 					className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
 				/>
 			</form>

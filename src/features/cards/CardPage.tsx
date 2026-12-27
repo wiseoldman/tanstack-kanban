@@ -12,6 +12,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "#/components/ui/alert-dialog";
+import { SIGN_IN_PATH } from "#/features/auth/guard";
 import type { LabelView } from "#/features/labels/LabelChip";
 import type { LabelPickerActions } from "#/features/labels/LabelPicker";
 
@@ -25,6 +26,12 @@ import {
 } from "./CardDetails";
 import { CardMenu } from "./CardMenu";
 
+/** The Board to go back to. */
+interface BoardRef {
+	id: string;
+	name: string;
+}
+
 /** The width and padding of the Card's page, found or not. */
 const PAGE = "mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8";
 
@@ -35,7 +42,7 @@ const PAGE = "mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8";
  *
  * Leaving the page saves what is still in the boxes. A description that is
  * too long to save asks first, and so does the browser when the tab closes or
- * reloads over a change that isn't saved.
+ * reloads over a title or description that isn't saved.
  */
 export function CardPage({
 	board,
@@ -45,7 +52,7 @@ export function CardPage({
 	actions,
 	labelActions,
 }: {
-	board: { id: string; name: string };
+	board: BoardRef;
 	card: OpenCard & { identifier: string };
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	/** The Board's Labels. */
@@ -57,7 +64,10 @@ export function CardPage({
 	const draft = useCardDraft(card, actions.update);
 	const text = useRef<HTMLDivElement>(null);
 	const leaving = useBlocker({
-		shouldBlockFn: () => !draft.saveAll(),
+		// Signing out has already ended the session by now, so staying couldn't
+		// save anything, and would keep the User's data on screen.
+		shouldBlockFn: ({ next }) =>
+			next.pathname !== SIGN_IN_PATH && !draft.saveAll(),
 		enableBeforeUnload: draft.hasUnsaved,
 		withResolver: true,
 	});
@@ -136,7 +146,7 @@ export function CardPage({
 }
 
 /** Goes back to the Board; a long name is cut short. */
-function BoardLink({ board }: { board: { id: string; name: string } }) {
+function BoardLink({ board }: { board: BoardRef }) {
 	return (
 		<Link
 			to="/boards/$boardId"
@@ -150,11 +160,7 @@ function BoardLink({ board }: { board: { id: string; name: string } }) {
 }
 
 /** No Card on the User's Board has the identifier in the address. */
-export function CardNotFound({
-	board,
-}: {
-	board: { id: string; name: string };
-}) {
+export function CardNotFound({ board }: { board: BoardRef }) {
 	return (
 		<div className={PAGE}>
 			<BoardLink board={board} />

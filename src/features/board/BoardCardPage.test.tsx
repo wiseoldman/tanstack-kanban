@@ -88,6 +88,11 @@ async function open(identifier: string, now: Garden | null = garden) {
 			}),
 			createRoute({
 				getParentRoute: () => root,
+				path: "/sign-in",
+				component: () => <h1>Sign in</h1>,
+			}),
+			createRoute({
+				getParentRoute: () => root,
 				path: "/boards/$boardId/cards/$card",
 				component: () => (
 					<BoardCardPage
@@ -117,6 +122,7 @@ async function open(identifier: string, now: Garden | null = garden) {
 	return {
 		server,
 		user: userEvent.setup(),
+		signedOut: () => act(() => router.navigate({ to: "/sign-in" })),
 		path: () => router.state.location.pathname,
 		refresh: () => act(() => refreshView(client, { boardId: "b1" })),
 	};
@@ -315,6 +321,18 @@ describe("leaving the Card's page", () => {
 
 		expect(path()).toBe("/boards/b1/cards/GAR-1");
 		await waitFor(async () => expect(await descriptionBox()).toHaveFocus());
+		expect(updateCardFn).not.toHaveBeenCalled();
+	});
+
+	it("doesn't ask on the way to sign-in, when the session is already over", async () => {
+		const { signedOut, path } = await open("GAR-1", {
+			...garden,
+			cards: [{ ...card(1, "todo", "Dig beds"), description: tooLong }],
+		});
+
+		await signedOut();
+
+		expect(path()).toBe("/sign-in");
 		expect(updateCardFn).not.toHaveBeenCalled();
 	});
 
