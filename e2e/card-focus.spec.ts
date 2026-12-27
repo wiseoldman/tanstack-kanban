@@ -217,7 +217,7 @@ test("closing the New card dialog goes back to its Add card button", async ({
 	const dialog = page.getByRole("dialog", { name: "New card" });
 
 	await button.click();
-	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await dialog.getByRole("button", { name: "Close" }).click();
 	await expect(dialog).toBeHidden();
 	await expect(button).toBeFocused();
 

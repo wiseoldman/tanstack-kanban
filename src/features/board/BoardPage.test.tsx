@@ -736,8 +736,8 @@ describe("BoardPage Cards", () => {
 		await user.click(within(doing).getByRole("button", { name: "Add card" }));
 		const dialog = screen.getByRole("dialog", { name: "New card" });
 		expect(
-			within(dialog).getByRole("combobox", { name: "Column" }),
-		).toHaveValue("doing");
+			within(dialog).getByRole("button", { name: "Column: Doing" }),
+		).toBeVisible();
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Title" }),
 			" Weed {Enter}",
@@ -1711,11 +1711,11 @@ describe("BoardPage's focus after a dialog closes", () => {
 		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());
 	});
 
-	it("goes back to the Add card button when a new Card is cancelled", async () => {
+	it("goes back to the Add card button when the New card dialog is closed", async () => {
 		const user = renderLive();
 
 		await user.click(addCardIn("Doing"));
-		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await user.click(screen.getByRole("button", { name: "Close" }));
 
 		await waitFor(() => expect(addCardIn("Doing")).toHaveFocus());
 	});
