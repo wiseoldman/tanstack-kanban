@@ -237,7 +237,10 @@ describe("Deleting a User", () => {
 
 		await deleteUser(db, "ada");
 
-		const left = await db.select().from(verification);
+		const left = await db
+			.select()
+			.from(verification)
+			.orderBy(verification.value);
 		expect(left.map(({ value }) => JSON.parse(value))).toEqual([
 			{ type: "magic-link", email: "Grace@Example.test" },
 			{ type: "other", email: "Ada@Example.test" },

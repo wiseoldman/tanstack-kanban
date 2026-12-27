@@ -91,14 +91,14 @@ export async function deleteUser(db: Db, userId: string): Promise<void> {
 /**
  * Better Auth's magic-link plugin keys each link by a hash of its token and
  * keeps the email inside the JSON `value`, so the rows are found by the
- * email in it and then checked exactly. It keeps the email as it was typed
- * but the User's own in lowercase, so capitals are ignored.
+ * email in it and then checked exactly. It keeps the email as it was typed,
+ * so capitals are ignored.
  */
 async function deleteMagicLinks(db: Db, email: string): Promise<void> {
 	const candidates = await db
 		.select({ id: verification.id, value: verification.value })
 		.from(verification)
-		.where(sql`position(${email} in lower(${verification.value})) > 0`);
+		.where(sql`position(lower(${email}) in lower(${verification.value})) > 0`);
 	const ids = candidates
 		.filter(({ value }) => isMagicLinkFor(value, email))
 		.map(({ id }) => id);
@@ -113,7 +113,7 @@ function isMagicLinkFor(value: string, email: string): boolean {
 		return (
 			parsed.type === "magic-link" &&
 			typeof parsed.email === "string" &&
-			parsed.email.toLowerCase() === email
+			parsed.email.toLowerCase() === email.toLowerCase()
 		);
 	} catch {
 		return false;
