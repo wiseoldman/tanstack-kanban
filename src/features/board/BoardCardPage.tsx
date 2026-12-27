@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { CardActivity } from "#/features/activity/CardActivity";
 import { CardNotFound, CardPage } from "#/features/cards/CardPage";
 import { findCardByIdentifier } from "#/features/cards/card-identifier";
 import { deleteCardFn } from "#/features/cards/cards.functions";
@@ -73,6 +74,7 @@ export function BoardCardPage({
 			labels={view.labels}
 			actions={{ ...open.actions, delete: deleteCard }}
 			labelActions={open.labelActions}
+			activity={<CardActivity boardId={boardId} cardId={cardId} />}
 		/>
 	);
 }

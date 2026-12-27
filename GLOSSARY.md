@@ -36,6 +36,10 @@ _Avoid_: Card id (that is the internal one), ticket number
 The day a **Card** on a **Board** should be finished by. It is optional, and is a calendar day with no time of day. A **Card** is overdue once that day has passed where it is looked at, in every **Column**. **Cards** on a **Template** have none.
 _Avoid_: Deadline, end date, reminder
 
+**Activity**:
+What happened to a **Card** on a **Board**, newest first: who created it, and each later change to its title, description, **Column**, **Labels** or **Due date**. A line keeps names as they were when it happened. A new place in the same **Column** isn't part of it, and **Cards** on a **Template** have none.
+_Avoid_: Log, history, audit trail, events
+
 **Label**:
 A named, coloured tag that belongs to one **Board** or **Template** and marks **Cards** on it. Its colour comes from a fixed set.
 _Avoid_: Tag, category

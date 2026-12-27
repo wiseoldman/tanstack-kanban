@@ -1,4 +1,6 @@
 import { type ComponentProps, useEffect, useRef } from "react";
+
+import { CardActivity } from "#/features/activity/CardActivity";
 import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
@@ -226,6 +228,13 @@ export function BoardView({
 			actions={actions}
 			openCardId={openCardId}
 			onOpenCard={openCard}
+			activityOf={
+				"boardId" in holder
+					? (cardId) => (
+							<CardActivity boardId={holder.boardId} cardId={cardId} />
+						)
+					: undefined
+			}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
 			// The router keeps params that validateBoardSearch left out, so what

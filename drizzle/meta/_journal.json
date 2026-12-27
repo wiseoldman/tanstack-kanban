@@ -92,6 +92,13 @@
 			"when": 1797953695152,
 			"tag": "0012_card_due_on",
 			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1798409649150,
+			"tag": "0013_card_activity",
+			"breakpoints": true
 		}
 	]
 }

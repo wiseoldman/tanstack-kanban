@@ -2,15 +2,8 @@ import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
+import { onClockCheck } from "./clock-check";
 import { formatDueDate, isOverdue } from "./due-date";
-
-/** How often a page left open looks at the clock. */
-const CHECK_EVERY_MS = 30_000;
-
-function onClockCheck(check: () => void) {
-	const timer = setInterval(check, CHECK_EVERY_MS);
-	return () => clearInterval(timer);
-}
 
 /**
  * Whether the due date has passed, kept up to date while the page is open.

@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { toast } from "sonner";
 
 import {
@@ -33,13 +33,14 @@ export interface CardActions extends OpenCardActions {
  * when the User leaves the box (Enter too, for the title) or closes the
  * dialog, and a side panel with its Column, Labels and due date (on a Board,
  * given `dueDates`), which change as soon as something is picked. Too narrow
- * for both, the panel goes under the description. On a Board, the Card
- * identifier and Open full page in the ⋯ menu are links to the Card's page,
- * which takes the dialog's place. The menu also has Copy link (only on a
- * Board) and Delete card, which asks first. A blank title is never saved; the
- * old one comes back. A description that is too long isn't either, and keeps
- * the dialog open so that it isn't lost. The URL opens
- * it, not a button, so `onCloseAutoFocus` says where focus goes when it closes.
+ * for both, the panel goes under the description. `activity` goes under the
+ * description, or last when it is narrow. On a Board, the Card identifier and
+ * Open full page in the ⋯ menu are links to the Card's page, which takes the
+ * dialog's place. The menu also has Copy link (only on a Board) and Delete
+ * card, which asks first. A blank title is never saved; the old one comes
+ * back. A description that is too long isn't either, and keeps the dialog open
+ * so that it isn't lost. The URL opens it, not a button, so `onCloseAutoFocus`
+ * says where focus goes when it closes.
  */
 export function CardDialog({
 	card,
@@ -49,6 +50,7 @@ export function CardDialog({
 	actions,
 	labelActions,
 	dueDates = false,
+	activity,
 	onCloseAutoFocus,
 }: {
 	card: OpenCard;
@@ -62,6 +64,8 @@ export function CardDialog({
 	labelActions?: LabelPickerActions;
 	/** Offers a due date; a Template's Cards have none. */
 	dueDates?: boolean;
+	/** The Card's activity; a Template's Cards have none. */
+	activity?: ReactNode;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const room = useRoomAboveKeyboard();
@@ -127,26 +131,35 @@ export function CardDialog({
 					)}
 				</DialogHeader>
 				{/* What scrolls when the Card is taller than the screen: all of it, or
-				    side by side the text and the panel each on their own. */}
-				<div className="-mx-4 -mb-4 flex min-h-0 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
-					<div className="flex min-w-0 flex-col gap-3 px-4 pt-1 pb-4 md:flex-1 md:overflow-y-auto">
+				    side by side the text and the activity, while the panel stays. */}
+				<div className="-mx-4 -mb-4 grid min-h-0 grid-cols-[minmax(0,1fr)] overflow-y-auto md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-[auto_1fr]">
+					<div className="flex min-w-0 flex-col gap-3 px-4 pt-1 pb-4">
 						<CardText
 							draft={draft}
 							// No cap on its height: the dialog scrolls.
 							descriptionClassName="max-h-none min-h-24 md:min-h-64"
 						/>
 					</div>
-					<div className="flex flex-col gap-1 border-t p-4 md:w-72 md:shrink-0 md:overflow-y-auto md:border-t-0 md:border-l md:pt-2">
-						<CardPanel
-							card={card}
-							columns={columns}
-							labels={labels}
-							actions={actions}
-							labelActions={labelActions}
-							dueDate={draft.dueDate}
-							dueDates={dueDates}
-						/>
+					<div className="border-t md:row-span-2 md:border-t-0 md:border-l">
+						{/* Scrolls by itself when it is taller than the dialog can be:
+						    the screen without the margins and the top row. */}
+						<div className="flex flex-col gap-1 p-4 md:sticky md:top-0 md:max-h-[calc(100dvh-4.75rem)] md:overflow-y-auto md:pt-2">
+							<CardPanel
+								card={card}
+								columns={columns}
+								labels={labels}
+								actions={actions}
+								labelActions={labelActions}
+								dueDate={draft.dueDate}
+								dueDates={dueDates}
+							/>
+						</div>
 					</div>
+					{activity && (
+						<div className="min-w-0 border-t py-4 max-md:px-4 md:mx-4">
+							{activity}
+						</div>
+					)}
 				</div>
 				<CardMenu
 					title={card.title}

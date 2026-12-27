@@ -16,7 +16,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
+import { getActivity } from "#/features/activity/activity.functions";
 import { CARD_DESCRIPTION_MAX_LENGTH } from "#/features/cards/card-text";
 import {
 	deleteCardFn,
@@ -33,6 +33,7 @@ import { getBoard } from "./boards.functions";
 
 // A Card's page with a real cache and router, and only the server stood in for.
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("#/features/activity/activity.functions");
 vi.mock("./boards.functions");
 vi.mock("#/features/cards/cards.functions");
 vi.mock("#/features/labels/labels.functions");
@@ -63,6 +64,7 @@ const garden = {
 type Garden = typeof garden;
 
 beforeEach(() => {
+	vi.mocked(getActivity).mockResolvedValue({ lines: [], older: null });
 	vi.stubGlobal("scrollTo", vi.fn());
 	vi.mocked(updateCardFn).mockResolvedValue(undefined as never);
 	vi.mocked(deleteCardFn).mockResolvedValue(undefined as never);
@@ -133,11 +135,13 @@ const boardLink = () => screen.getByRole("link", { name: "Garden" });
 const never = () => new Promise<never>(() => {});
 
 describe("BoardCardPage", () => {
-	it("shows the Card at its identifier, in any case, under one heading", async () => {
+	it("shows the Card at its identifier, in any case, as the page's heading", async () => {
 		await open("gar-2");
 
 		expect(
-			screen.getAllByRole("heading").map((heading) => heading.textContent),
+			screen
+				.getAllByRole("heading", { level: 1 })
+				.map((heading) => heading.textContent),
 		).toEqual(["Sow peas"]);
 		expect(titleBox()).toHaveValue("Sow peas");
 		expect(screen.getByText("GAR-2")).toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { Link, useBlocker } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import {
 	AlertDialog,
@@ -38,7 +38,7 @@ const PAGE = "mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8";
 /**
  * One Card on a page of its own, `/boards/<id>/cards/MAL-12`: a link back to
  * its Board, the Card identifier and the ⋯ menu, over the same text and side
- * panel as the Card dialog, which save the same way.
+ * panel as the Card dialog, which save the same way, and its `activity`.
  *
  * Leaving the page saves what is still in the boxes. A description that is
  * too long to save asks first, and so does the browser when the tab closes or
@@ -51,6 +51,7 @@ export function CardPage({
 	labels,
 	actions,
 	labelActions,
+	activity,
 }: {
 	board: BoardRef;
 	card: OpenCard & { identifier: string };
@@ -60,6 +61,8 @@ export function CardPage({
 	/** `delete` also leaves the page, past the question about unsaved text. */
 	actions: OpenCardActions;
 	labelActions: LabelPickerActions;
+	/** The Card's activity. */
+	activity: ReactNode;
 }) {
 	const draft = useCardDraft(card, actions.update);
 	const text = useRef<HTMLDivElement>(null);
@@ -89,8 +92,8 @@ export function CardPage({
 			</header>
 			{/* The title on screen is a text box, which is no heading. */}
 			<h1 className="sr-only">{card.title}</h1>
-			<div className="mt-4 flex flex-col gap-6 md:flex-row">
-				<div ref={text} className="flex min-w-0 flex-col gap-3 md:flex-1">
+			<div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-[auto_1fr]">
+				<div ref={text} className="flex min-w-0 flex-col gap-3">
 					<CardText
 						draft={draft}
 						// No cap on its height: the page scrolls.
@@ -98,7 +101,7 @@ export function CardPage({
 						surfaceClassName="bg-background"
 					/>
 				</div>
-				<div className="flex flex-col gap-1 border-t pt-4 md:w-72 md:shrink-0 md:border-t-0 md:border-l md:pt-1 md:pl-4">
+				<div className="flex flex-col gap-1 border-t pt-4 md:row-span-2 md:border-t-0 md:border-l md:pt-1 md:pl-4">
 					<CardPanel
 						card={card}
 						columns={columns}
@@ -109,6 +112,7 @@ export function CardPage({
 						dueDates
 					/>
 				</div>
+				<div className="min-w-0 border-t pt-4">{activity}</div>
 			</div>
 			<AlertDialog
 				open={leaving.status === "blocked"}

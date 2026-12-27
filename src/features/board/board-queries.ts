@@ -1,6 +1,7 @@
 import {
 	type FetchQueryOptions,
 	type QueryClient,
+	type QueryFilters,
 	type QueryKey,
 	queryOptions,
 } from "@tanstack/react-query";
@@ -60,12 +61,20 @@ export function refreshBoardLists(queryClient: QueryClient): Promise<void> {
 	return refresh(queryClient, BOARD_LISTS_KEY);
 }
 
-/** Call after any change to a Board or Template, or to what is on it. */
+/**
+ * Call after any change to a Board or Template, or to what is on it. What is
+ * cached under its key, like an open Card's activity, refreshes too, but a
+ * change never waits for that.
+ */
 export function refreshView(
 	queryClient: QueryClient,
 	holder: Holder,
 ): Promise<void> {
-	return refresh(queryClient, viewKey(holder));
+	const key = viewKey(holder);
+	void refresh(queryClient, key, {
+		predicate: ({ queryKey }) => queryKey.length > key.length,
+	});
+	return refresh(queryClient, key, { exact: true });
 }
 
 /**
@@ -85,19 +94,23 @@ export async function expireView(
 /**
  * Marks what is cached under `queryKey` out of date. What is on screen is
  * fetched again before this resolves; the rest waits for its next visit.
+ * `only` narrows down which.
  */
 export async function refresh(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
+	only: Pick<QueryFilters, "exact" | "predicate"> = {},
 ): Promise<void> {
 	// Data already on its way to a page may have been read before the change,
-	// and arriving would mark it fresh: mark it again once it's here.
+	// and arriving would mark it fresh: mark it again once it's here. What is
+	// on screen starts over instead, unless this is its first load.
 	for (const query of queryClient
 		.getQueryCache()
-		.findAll({ queryKey, type: "inactive", fetchStatus: "fetching" })) {
+		.findAll({ ...only, queryKey, fetchStatus: "fetching" })) {
+		if (query.isActive() && query.state.data !== undefined) continue;
 		const again = () =>
 			queryClient.invalidateQueries({ queryKey: query.queryKey });
 		query.promise?.then(again, again);
 	}
-	await queryClient.invalidateQueries({ queryKey });
+	await queryClient.invalidateQueries({ ...only, queryKey });
 }
