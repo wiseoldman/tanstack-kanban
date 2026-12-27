@@ -143,6 +143,26 @@ describe("NewCardDialog", () => {
 		expect(actions.close).toHaveBeenCalledOnce();
 	});
 
+	it("asks for another Column when the picked one is deleted from the Board", async () => {
+		const given = actions();
+		const dialog = (left: typeof columns) => (
+			<NewCardDialog columnId="doing" columns={left} actions={given} />
+		);
+		const { rerender } = render(dialog(columns));
+		const user = userEvent.setup();
+		await user.type(titleBox(), "Dig beds");
+
+		rerender(dialog(columns.filter(({ id }) => id !== "doing")));
+		expect(columnButton()).toHaveAccessibleName("Column: Pick a column");
+		expect(createButton()).toBeDisabled();
+
+		await pickColumn(user, "Done");
+		await user.click(createButton());
+		expect(given.create).toHaveBeenCalledWith(
+			expect.objectContaining({ columnId: "done", title: "Dig beds" }),
+		);
+	});
+
 	it("creates nothing on Close or Escape", async () => {
 		const { actions, user } = renderDialog();
 

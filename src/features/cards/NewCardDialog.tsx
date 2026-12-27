@@ -74,7 +74,10 @@ export function NewCardDialog({
 	const [busy, setBusy] = useState(false);
 	const room = useRoomAboveKeyboard();
 	const trimmed = title.trim();
-	const canCreate = trimmed && !isDescriptionTooLong(description) && !busy;
+	// The picked Column can be deleted from the Board meanwhile.
+	const hasColumn = columns.some(({ id }) => id === column);
+	const canCreate =
+		trimmed && hasColumn && !isDescriptionTooLong(description) && !busy;
 	// A picked Label deleted from the Board meanwhile is no longer picked.
 	const picked = labelIds.filter((id) =>
 		labels.some((label) => label.id === id),
