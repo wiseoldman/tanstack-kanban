@@ -707,6 +707,9 @@ test("the Card dialog works with the keyboard alone, Escape closing one thing at
 		await expect(from).toBeFocused();
 	}
 
+	// The Card identifier, a link to the Card's page.
+	await page.keyboard.press("Tab");
+	await expect(dialog.getByRole("link")).toBeFocused();
 	await page.keyboard.press("Tab");
 	await expect(dialog.getByRole("textbox", { name: "Title" })).toBeFocused();
 	await page.keyboard.press("Tab");
@@ -746,6 +749,10 @@ test("the Card dialog works with the keyboard alone, Escape closing one thing at
 	const actions = button("Card actions");
 	await openAndEscape(actions, menu);
 	await page.keyboard.press("Enter");
+	await expect(
+		menu.getByRole("menuitem", { name: "Open full page" }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowDown");
 	await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
 	await page.keyboard.press("Enter");
 	await expect(page.getByText("Link copied")).toBeVisible();
@@ -753,6 +760,10 @@ test("the Card dialog works with the keyboard alone, Escape closing one thing at
 
 	// Cancelling the delete goes back to the ⋯ button.
 	await page.keyboard.press("Enter");
+	await expect(
+		menu.getByRole("menuitem", { name: "Open full page" }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowDown");
 	await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(

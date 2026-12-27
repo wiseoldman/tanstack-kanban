@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
@@ -9,8 +9,8 @@ import { waitForHydration } from "./helpers/hydration";
 // A Card's own page (#313), /boards/<id>/cards/MAL-1: opening it, editing
 // everything on it, leaving it with text that isn't saved, deleting the Card,
 // and what isn't found. And its address while the Card's dialog is open over
-// the Board (#314). Runs at both viewports; each test signs in as its own
-// new User.
+// the Board (#314), and the dialog's two links to the page (#319). Runs at
+// both viewports; each test signs in as its own new User.
 
 /** Signs in and makes the Board "Mobile app launch" (key MAL) with a Card. */
 async function makeBoard(page: Page, email = newEmail()): Promise<string> {
@@ -65,6 +65,19 @@ const overflow = (page: Page) =>
 			document.documentElement.scrollWidth -
 			document.documentElement.clientWidth,
 	);
+
+/** Pastes a description one character too long to save. */
+async function pasteTooLong(page: Page) {
+	await description(page).click();
+	await page.evaluate((text) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData("text/plain", text);
+		document.activeElement?.dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData, bubbles: true }),
+		);
+	}, "x".repeat(10_001));
+	await expect(page.getByText("1 character too long.")).toBeVisible();
+}
 
 /** Waits for the change just made to reach the server. */
 const saved = (page: Page) =>
@@ -185,15 +198,7 @@ test("asks before leaving a description that is too long to save", async ({
 }) => {
 	const board = await makeBoard(page);
 	await openPage(page, `${board}/cards/MAL-1`);
-	await description(page).click();
-	await page.evaluate((text) => {
-		const clipboardData = new DataTransfer();
-		clipboardData.setData("text/plain", text);
-		document.activeElement?.dispatchEvent(
-			new ClipboardEvent("paste", { clipboardData, bubbles: true }),
-		);
-	}, "x".repeat(10_001));
-	await expect(page.getByText("1 character too long.")).toBeVisible();
+	await pasteTooLong(page);
 	// All one word, which wraps.
 	expect(await overflow(page)).toBe(0);
 
@@ -401,4 +406,232 @@ test("changing the Card in the dialog keeps the address", async ({ page }) => {
 	await expect(page.getByRole("dialog")).toBeHidden();
 	await expect(page).toHaveURL(board);
 	await expect(cardIn(page, "Done")).toBeFocused();
+});
+
+const actionsButton = (page: Page) =>
+	page.getByRole("button", { name: "Card actions" });
+
+/** The dialog's two links to the Card's page; one is in the ⋯ menu. */
+const pageLinks: Array<{
+	name: string;
+	show: (page: Page) => Promise<Locator>;
+}> = [
+	{
+		name: "the identifier",
+		show: async (page) =>
+			page.getByRole("dialog").getByRole("link", { name: "MAL-1" }),
+	},
+	{
+		name: "Open full page",
+		show: async (page) => {
+			await actionsButton(page).click();
+			return page.getByRole("menuitem", { name: "Open full page" });
+		},
+	},
+];
+
+/** The Card's page is there, and nothing of the dialog or its menu. */
+async function expectPageAlone(page: Page, title = "Offline mode") {
+	await expect(heading(page)).toHaveText(title);
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(page.getByRole("menu")).toHaveCount(0);
+	// An open dialog or menu stops the page from scrolling and being clicked.
+	await expect(page.locator("body")).not.toHaveAttribute("data-scroll-locked");
+	await expect(page.locator("body")).toHaveCSS("pointer-events", "auto");
+}
+
+/** Gives the Card a Label and a due date, and filters the Board on the Label. */
+async function filterOnLabel(page: Page) {
+	await cardIn(page, "To do").click();
+	await page.getByRole("button", { name: "Add labels" }).click();
+	const labels = page.getByRole("dialog", { name: "Labels" });
+	await labels.getByRole("textbox", { name: "New label" }).fill("Beta");
+	await labels.getByRole("textbox", { name: "New label" }).press("Enter");
+	await expect(labels.getByRole("checkbox", { name: "Beta" })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+	// The 15th of next month, so that the month is in the address too.
+	await page.getByRole("button", { name: "Add due date" }).click();
+	const picker = page.getByRole("dialog", { name: "Due date" });
+	await picker.getByRole("button", { name: "Go to the Next Month" }).click();
+	const save = saved(page);
+	await picker.getByRole("button", { name: / 15th, / }).click();
+	await save;
+	await expect(picker).toBeHidden();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await page.getByRole("button", { name: "Filter by label" }).click();
+	await page.getByRole("option", { name: "Beta" }).click();
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL(/labels=/);
+}
+
+/** Shows next month in the calendar, and returns the Card there. */
+async function toCalendar(page: Page): Promise<Locator> {
+	await page.getByRole("tab", { name: "Calendar" }).click();
+	await page.getByRole("button", { name: "Next month" }).click();
+	await expect(page).toHaveURL(/labels=.*month=|month=.*labels=/);
+	return page
+		.getByRole("region", { name: "Calendar" })
+		.getByRole("button", { name: /^Offline/ });
+}
+
+for (const { name, show } of pageLinks) {
+	test(`${name} opens the page in place of the dialog, and Back the Board as it was`, async ({
+		page,
+	}) => {
+		const errors = complaints(page);
+		const board = await makeBoard(page);
+		const address = `${board}/cards/MAL-1`;
+		await filterOnLabel(page);
+
+		const openAndGoBack = async (card: Locator) => {
+			const before = page.url();
+			await card.click();
+			await expect(dialog(page)).toBeVisible();
+			await (await show(page)).click();
+			await expectPageAlone(page);
+			await expect(page).toHaveURL(address);
+			await page.goBack();
+			await expect(page).toHaveURL(before);
+			await expect(page.getByRole("dialog")).toBeHidden();
+			await expect(card).toBeVisible();
+		};
+		await openAndGoBack(cardIn(page, "To do"));
+		await openAndGoBack(await toCalendar(page));
+
+		// The page works, after Forward too.
+		await page.goForward();
+		await expectPageAlone(page);
+		await backToBoard(page).click();
+		await expect(page).toHaveURL(board);
+		expect(errors).toEqual([]);
+	});
+
+	test(`${name} saves the title and description still being typed`, async ({
+		page,
+	}) => {
+		const errors = complaints(page);
+		const board = await makeBoard(page);
+		await cardIn(page, "To do").click();
+		await titleBox(page).fill("Offline sync");
+		await (await show(page)).click();
+		await expectPageAlone(page, "Offline sync");
+		await expect(titleBox(page)).toHaveValue("Offline sync");
+
+		await page.goBack();
+		await filterOnLabel(page);
+		await (await toCalendar(page)).click();
+		await description(page).click();
+		await page.keyboard.type("Queue the edits.");
+		await (await show(page)).click();
+		await expectPageAlone(page, "Offline sync");
+		await expect(description(page)).toHaveText("Queue the edits.");
+
+		await openPage(page, `${board}/cards/MAL-1`);
+		await expect(titleBox(page)).toHaveValue("Offline sync");
+		await expect(description(page)).toHaveText("Queue the edits.");
+		expect(errors).toEqual([]);
+	});
+
+	test(`${name} keeps the dialog on a description that is too long, but opens a new tab`, async ({
+		page,
+		context,
+	}) => {
+		const errors = complaints(page);
+		const board = await makeBoard(page);
+		const address = `${board}/cards/MAL-1`;
+		await filterOnLabel(page);
+		await (await toCalendar(page)).click();
+		await pasteTooLong(page);
+
+		await (await show(page)).click();
+		await expect(
+			page.getByText("The description is too long to save. Shorten it first."),
+		).toBeVisible();
+		await expect(page.getByRole("menu")).toHaveCount(0);
+		await expect(dialog(page)).toBeVisible();
+		await expect(page.getByText("1 character too long.")).toBeVisible();
+
+		const clicks: Parameters<Locator["click"]>[0][] = [
+			{ modifiers: ["ControlOrMeta"] },
+			{ button: "middle" },
+		];
+		for (const click of clicks) {
+			const link = await show(page);
+			const opened = context.waitForEvent("page");
+			await link.click(click);
+			const tab = await opened;
+			await expect(tab).toHaveURL(address);
+			await expectPageAlone(tab);
+			await tab.close();
+			await expect(page.getByRole("menu")).toHaveCount(0);
+			await expect(dialog(page)).toBeVisible();
+			await expect(page).toHaveURL(address);
+		}
+		expect(errors).toEqual([]);
+	});
+}
+
+test("both links to the page work from the keyboard, and are easy to tap", async ({
+	page,
+	hasTouch,
+}) => {
+	const errors = complaints(page);
+	await makeBoard(page);
+	await cardIn(page, "To do").press("Enter");
+	await expect(dialog(page)).toBeFocused();
+	await expect(dialog(page)).toHaveAccessibleDescription("MAL-1");
+	const identifier = dialog(page).getByRole("link", { name: "MAL-1" });
+	await expect(identifier).toHaveCSS("text-decoration-line", "none");
+
+	if (hasTouch) {
+		// How far up and down from its middle a tap still hits the link.
+		const reach = await identifier.evaluate((link) => {
+			const { left, width, top, height } = link.getBoundingClientRect();
+			const hits = (y: number) =>
+				document.elementFromPoint(left + width / 2, y) === link;
+			const middle = top + height / 2;
+			let [up, down] = [0, 0];
+			while (hits(middle - up - 1)) up++;
+			while (hits(middle + down + 1)) down++;
+			return up + down;
+		});
+		expect(reach).toBeGreaterThanOrEqual(40);
+		// It covers neither the title nor the menu.
+		await titleBox(page).tap({ position: { x: 12, y: 2 } });
+		await expect(titleBox(page)).toBeFocused();
+		await dialog(page).focus();
+	}
+
+	await page.keyboard.press("Tab");
+	await expect(identifier).toBeFocused();
+	await expect(identifier).toHaveCSS("text-decoration-line", "underline");
+	await expect(identifier).not.toHaveCSS("box-shadow", "none");
+	await page.keyboard.press("Enter");
+	await expectPageAlone(page);
+
+	await page.goBack();
+	await cardIn(page, "To do").press("Enter");
+	await expect(dialog(page)).toBeFocused();
+	await actionsButton(page).press("Enter");
+	await expect(
+		page.getByRole("menuitem", { name: "Open full page" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expectPageAlone(page);
+	expect(errors).toEqual([]);
+});
+
+test("the page itself has no link to the page", async ({ page }) => {
+	const board = await makeBoard(page);
+	await openPage(page, `${board}/cards/MAL-1`);
+
+	await expect(page.getByText("MAL-1", { exact: true })).toBeVisible();
+	await expect(page.getByRole("link", { name: "MAL-1" })).toHaveCount(0);
+	await actionsButton(page).click();
+	await expect(page.getByRole("menuitem")).toHaveText([
+		"Copy link",
+		"Delete card",
+	]);
 });
