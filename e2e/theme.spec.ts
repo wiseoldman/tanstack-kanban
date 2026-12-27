@@ -2,14 +2,16 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Theme choice in the User menu (#156), the theme's grey borders and
 // round avatar (#159), the Modern Minimal palette (#166) and its blue-tinted
 // dark background (#169), the darker dark sidebar and readable destructive
 // Buttons (#186), readable primary Buttons and a quiet dark sidebar
-// highlight (#196), at both viewports. Each test signs in as its own
-// new User in a fresh browser, so starts on System.
+// highlight (#196), and code that stands out from the Card dialogs (#315), at
+// both viewports. Each test signs in as its own new User in a fresh browser,
+// so starts on System.
 
 /** The page background, from the `--background` token in styles.css. */
 const LIGHT = "oklch(1 0 0)";
@@ -379,5 +381,68 @@ for (const scheme of ["light", "dark"] as const) {
 			)
 			.toBe(SIDEBAR_ACCENT[scheme]);
 		expect(await textContrast(current)).toBeGreaterThanOrEqual(4.5);
+	});
+}
+
+/**
+ * The background of code in a Card's description: in dark, `--card-hover`, as
+ * `--secondary` is the dialogs' own colour there (#315). It is also lighter
+ * than dark's `--background` (0.18) and `--muted` (0.22).
+ */
+const CODE = {
+	light: "oklch(0.967 0.0029 264.542)",
+	dark: "oklch(0.3 0.015 265)",
+} as const;
+
+const surface = (element: Locator) =>
+	element.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+/** Checks the code typed below, in the description of an open dialog. */
+async function expectCodeStandsOut(dialog: Locator, scheme: "light" | "dark") {
+	const box = dialog.getByRole("textbox", { name: "Description" });
+	const block = box.locator("pre");
+	const inline = box.locator("p code").filter({ hasText: "now" });
+	const quoted = box.locator("blockquote code");
+	for (const element of [block, inline, quoted]) {
+		await expect.poll(() => surface(element)).toBe(CODE[scheme]);
+	}
+	expect(await surface(dialog)).not.toBe(CODE[scheme]);
+	// Dark only: light's muted text in a quote is 4.4:1 on its code background.
+	if (scheme === "dark") {
+		for (const text of [block.locator("code"), inline, quoted]) {
+			expect(await textContrast(text)).toBeGreaterThanOrEqual(4.5);
+		}
+	}
+}
+
+for (const scheme of ["light", "dark"] as const) {
+	test(`code in a description stands out from the Card dialogs in ${scheme}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await signIn(page);
+		await openNewBoard(page);
+		await addColumn(page, "To do");
+
+		const newCard = page.getByRole("dialog", { name: "New card" });
+		await clickUntil(page.getByRole("button", { name: "Add card" }), newCard);
+		await newCard.getByRole("textbox", { name: "Title" }).fill("Dig beds");
+		await newCard.getByRole("textbox", { name: "Description" }).click();
+		await page.keyboard.type("Dig `now` please");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("> Mind the `roots` below");
+		// Twice to end the quote, whose empty line Enter leaves.
+		await page.keyboard.press("Enter");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("```");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("dig()");
+		await expectCodeStandsOut(newCard, scheme);
+		await newCard.getByRole("button", { name: "Create card" }).click();
+		await expect(newCard).toBeHidden();
+
+		const card = page.getByRole("dialog", { name: "Dig beds" });
+		await clickUntil(page.getByRole("button", { name: "Dig beds" }), card);
+		await expectCodeStandsOut(card, scheme);
 	});
 }
