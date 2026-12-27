@@ -285,6 +285,11 @@
 		background-color: var(--secondary);
 		font-family: var(--font-mono);
 		font-size: 0.875em;
+		/* Dark's --secondary is the dialogs' own colour. This is a step lighter
+		   than them, and than the page (#315). */
+		@variant dark {
+			background-color: var(--card-hover);
+		}
 	}
 	& code {
 		padding: 0.125rem 0.25rem;
