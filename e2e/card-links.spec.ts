@@ -3,12 +3,13 @@ import { expect, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
+import { waitForHydration } from "./helpers/hydration";
 
 // Card links (#225): `?card=MAL-12` opens that Card over its Board, in any
-// case, and opening a Card from the Board writes its identifier there, so
-// the address bar is shareable. Old `?card=<id>` links still work. The Card
-// dialog's Copy link copies the address of the Card's page (#313). Runs at both viewports; each test
-// signs in as its own new User.
+// case, and so do old `?card=<id>` links. Both keep their address; a Card
+// opened from the Board shows its page's instead (#314, card-page.spec.ts).
+// The Card dialog's Copy link copies that one too (#313). Runs at both
+// viewports; each test signs in as its own new User.
 
 const column = (page: Page, name: string) =>
 	page.getByRole("listitem", { name, exact: true });
@@ -54,23 +55,7 @@ async function openBoard(page: Page): Promise<string> {
 	return page.url();
 }
 
-test("opening a Card puts its identifier in the URL, and Back closes it", async ({
-	page,
-}) => {
-	const board = await openBoard(page);
-
-	await card(page, "Store listing").click();
-	await expect(
-		page.getByRole("dialog", { name: "Store listing" }),
-	).toBeVisible();
-	expect(page.url()).toBe(`${board}?card=MAL-2`);
-
-	await page.goBack();
-	await expect(page.getByRole("dialog")).toBeHidden();
-	expect(page.url()).toBe(board);
-});
-
-test("a link with a Card identifier opens that Card, in any case", async ({
+test("a link with a Card identifier opens that Card, in any case, and keeps its address", async ({
 	page,
 }) => {
 	const board = await openBoard(page);
@@ -84,6 +69,16 @@ test("a link with a Card identifier opens that Card, in any case", async ({
 	const dialog = page.getByRole("dialog", { name: "Offline mode" });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByText("MAL-1", { exact: true })).toBeVisible();
+	await waitForHydration(page);
+	expect(page.url()).toBe(`${board}?card=mal-1`);
+
+	await page.reload();
+	await expect(dialog).toBeVisible();
+	await waitForHydration(page);
+	expect(page.url()).toBe(`${board}?card=mal-1`);
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(board);
 });
 
 test("a link with a Card's id still opens it", async ({ page }) => {
@@ -137,7 +132,7 @@ test("a link to no Card on the Board opens nothing and leaves the Board usable",
 		card(page, "Offline mode"),
 		page.getByRole("dialog", { name: "Offline mode" }),
 	);
-	expect(page.url()).toBe(`${board}?card=MAL-1`);
+	expect(page.url()).toBe(`${board}/cards/MAL-1`);
 });
 
 test("Copy link copies the address of the Card's page and confirms it", async ({
@@ -170,4 +165,39 @@ test("Copy link copies the address of the Card's page and confirms it", async ({
 	await expect(
 		other.getByRole("heading", { level: 1, name: "Store listing" }),
 	).toBeVisible();
+});
+
+test("a Card on a Template keeps its id in the address, also through a refresh", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/templates" });
+	const newTemplate = page.getByRole("dialog", { name: "New template" });
+	await clickUntil(page.getByRole("button", { name: "New" }), newTemplate);
+	await newTemplate.getByLabel("Name").fill("Sprint");
+	await newTemplate.getByRole("button", { name: "Create" }).click();
+	await expect(page).toHaveURL(/\/templates\/[0-9a-f-]{36}$/);
+	const template = page.url();
+	await addColumn(page, "To do");
+	const newCard = page.getByRole("dialog", { name: "New card" });
+	await clickUntil(page.getByRole("button", { name: "Add card" }), newCard);
+	const titleBox = newCard.getByRole("textbox", { name: "Title" });
+	await titleBox.fill("Plan");
+	await titleBox.press("Enter");
+	await expect(newCard).toBeHidden();
+
+	await card(page, "Plan").click();
+	const dialog = page.getByRole("dialog", { name: "Plan" });
+	await expect(dialog).toBeVisible();
+	await expect(page).toHaveURL(
+		new RegExp(`^${template}\\?card=[0-9a-f-]{36}$`),
+	);
+	const address = page.url();
+
+	await page.reload();
+	await waitForHydration(page);
+	await expect(dialog).toBeVisible();
+	expect(page.url()).toBe(address);
+	await page.goBack();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(template);
 });

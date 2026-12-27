@@ -7,7 +7,8 @@ import { waitForHydration } from "./helpers/hydration";
 
 // A Card's own page (#313), /boards/<id>/cards/MAL-1: opening it, editing
 // everything on it, leaving it with text that isn't saved, deleting the Card,
-// and what isn't found. Runs at both viewports; each test signs in as its own
+// and what isn't found. And its address while the Card's dialog is open over
+// the Board (#314). Runs at both viewports; each test signs in as its own
 // new User.
 
 /** Signs in and makes the Board "Mobile app launch" (key MAL) with a Card. */
@@ -297,4 +298,116 @@ test("signed out, the address goes to sign-in and back to the Card", async ({
 	await expect(other).toHaveURL(address);
 	await expect(heading(other)).toHaveText("Offline mode");
 	await other.close();
+});
+
+/** Everything the page complained about, hydration mismatches included. */
+function complaints(page: Page): string[] {
+	const seen: string[] = [];
+	page.on("pageerror", (error) => seen.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") seen.push(message.text());
+	});
+	return seen;
+}
+
+const dialog = (page: Page) =>
+	page.getByRole("dialog", { name: "Offline mode" });
+
+test("an open Card shows its page's address, through Back and Forward", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	const address = `${board}/cards/MAL-1`;
+
+	await cardIn(page, "To do").click();
+	await expect(dialog(page)).toBeVisible();
+	await expect(page).toHaveURL(address);
+
+	await page.goBack();
+	await expect(dialog(page)).toBeHidden();
+	await expect(page).toHaveURL(board);
+	await expect(cardIn(page, "To do")).toBeFocused();
+
+	await page.goForward();
+	await expect(dialog(page)).toBeVisible();
+	await expect(page).toHaveURL(address);
+
+	// Closing replaces the entry: Back goes past it, not to the Card.
+	await page.keyboard.press("Escape");
+	await expect(dialog(page)).toBeHidden();
+	await expect(page).toHaveURL(board);
+	await expect(cardIn(page, "To do")).toBeFocused();
+	await page.goBack();
+	await expect(page).toHaveURL(board);
+	await expect(dialog(page)).toBeHidden();
+	await page.goBack();
+	await expect(page).toHaveURL("/");
+});
+
+test("a refresh with the dialog open shows the Card's page, and Back the Board", async ({
+	page,
+	context,
+}) => {
+	const errors = complaints(page);
+	const board = await makeBoard(page);
+	const address = `${board}/cards/MAL-1`;
+	await cardIn(page, "To do").click();
+	await expect(dialog(page)).toBeVisible();
+	await expect(page).toHaveURL(address);
+
+	const other = await context.newPage();
+	await openPage(other, page.url());
+	await expect(heading(other)).toHaveText("Offline mode");
+	await expect(other.getByRole("dialog")).toBeHidden();
+	await other.close();
+
+	await page.reload();
+	await waitForHydration(page);
+	await expect(heading(page)).toHaveText("Offline mode");
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page).toHaveURL(address);
+
+	await page.goBack();
+	await expect(page).toHaveURL(board);
+	await expect(cardIn(page, "To do")).toHaveText(/Offline mode/);
+	await expect(page.getByRole("dialog")).toBeHidden();
+	expect(errors).toEqual([]);
+});
+
+test("changing the Card in the dialog keeps the address", async ({ page }) => {
+	const board = await makeBoard(page);
+	const address = `${board}/cards/MAL-1`;
+	await cardIn(page, "To do").click();
+	await expect(dialog(page)).toBeVisible();
+
+	let save = saved(page);
+	await titleBox(page).fill("Offline sync");
+	await titleBox(page).press("Enter");
+	await save;
+	await expect(
+		page.getByRole("dialog", { name: "Offline sync" }),
+	).toBeVisible();
+	await expect(page).toHaveURL(address);
+
+	save = saved(page);
+	await page.getByRole("button", { name: "Column: To do" }).click();
+	await page.getByRole("menuitemradio", { name: "Done" }).click();
+	await save;
+	await expect(page).toHaveURL(address);
+
+	await page.getByRole("button", { name: "Add labels" }).click();
+	const labels = page.getByRole("dialog", { name: "Labels" });
+	save = saved(page);
+	await labels.getByRole("textbox", { name: "New label" }).fill("Beta");
+	await labels.getByRole("textbox", { name: "New label" }).press("Enter");
+	await save;
+	await expect(labels.getByRole("checkbox", { name: "Beta" })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+	await expect(page).toHaveURL(address);
+
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page).toHaveURL(board);
+	await expect(cardIn(page, "Done")).toBeFocused();
 });

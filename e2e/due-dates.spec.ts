@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 import { pickUpWithKeyboard } from "./helpers/drag";
@@ -123,7 +124,7 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 	await expect(page.locator("li time")).toHaveText(changed);
 
 	// The server doesn't know this time zone, and must not guess.
-	await page.reload();
+	await page.goto(dialogLink(page));
 	await waitForHydration(page);
 	await expect(dialog.getByRole("button", { name: /^Due: / })).toContainText(
 		changed,
@@ -135,6 +136,7 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 		dialog.getByRole("button", { name: "Add due date" }),
 	).toBeVisible();
 	await expect(page.locator("li time")).toHaveCount(0);
+	// It keeps a `?card=` address, so a refresh opens the dialog again.
 	await page.reload();
 	await waitForHydration(page);
 	await expect(

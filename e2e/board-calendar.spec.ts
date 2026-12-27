@@ -213,9 +213,10 @@ test("opens a Card over the calendar, and a new due date moves it", async ({
 
 	const dialog = page.getByRole("dialog", { name: "Sow peas" });
 	await expect(dialog).toBeVisible();
-	await expect(page).toHaveURL(/view=calendar.*card=/);
+	await expect(page).toHaveURL(/\/cards\/[A-Z0-9]+-1$/);
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(/\?view=calendar$/);
 
 	await face.press("Enter");
 	await dialog.getByRole("button", { name: /^Due: / }).click();
@@ -227,6 +228,66 @@ test("opens a Card over the calendar, and a new due date moves it", async ({
 
 	await page.getByRole("button", { name: "Next month" }).click();
 	await expect(day(page, next.iso)).toContainText("Sow peas");
+});
+
+test("Back from a Card returns to the calendar's month and Label filter, also after a refresh", async ({
+	page,
+}) => {
+	const errors = complaints(page);
+	await newBoard(page);
+	await addCard(page, "Sow peas", { nextMonth: "15th" });
+	await addCard(page, "Dig beds", { nextMonth: "15th" });
+	const board = page.url();
+	const next = await dateIn(page, 1, 15);
+	const dialog = page.getByRole("dialog", { name: "Sow peas" });
+	await page
+		.getByRole("list", { name: "Cards in To do" })
+		.getByRole("button", { name: /^Sow peas/ })
+		.click();
+	await dialog.getByRole("button", { name: "Add labels" }).click();
+	const labels = page.getByRole("dialog", { name: "Labels" });
+	await labels.getByRole("textbox", { name: "New label" }).fill("Seeds");
+	await labels.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(labels.getByRole("checkbox", { name: "Seeds" })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+
+	await viewTab(page, "Calendar").click();
+	await page.getByRole("button", { name: "Next month" }).click();
+	await expect(monthHeading(page)).toHaveText(next.name);
+	await page.getByRole("button", { name: "Filter by label" }).click();
+	await page.getByRole("option", { name: "Seeds" }).click();
+	await page.keyboard.press("Escape");
+	const cards = calendar(page).getByRole("button", { name: /beds|peas/ });
+	await expect(cards).toHaveText(["Sow peas"]);
+	await expect(page).toHaveURL(/labels=/);
+	const address = page.url();
+	const asItWas = async () => {
+		await expect(page).toHaveURL(address);
+		await expect(dialog).toBeHidden();
+		await expect(monthHeading(page)).toHaveText(next.name);
+		await expect(cards).toHaveText(["Sow peas"]);
+	};
+
+	await cards.click();
+	await expect(dialog).toBeVisible();
+	expect(page.url()).toMatch(new RegExp(`^${board}/cards/[A-Z0-9]+-1$`));
+	await page.goBack();
+	await asItWas();
+	await expect(cards).toBeFocused();
+	await page.goForward();
+	await expect(dialog).toBeVisible();
+	await expect(monthHeading(page)).toHaveText(next.name);
+
+	await page.reload();
+	await waitForHydration(page);
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sow peas");
+	await expect(dialog).toBeHidden();
+	await page.goBack();
+	await asItWas();
+	expect(errors).toEqual([]);
 });
 
 test("the Label filter works in both views, and stays when switching", async ({

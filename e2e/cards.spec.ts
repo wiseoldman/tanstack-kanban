@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { LABEL_NAME_MAX_LENGTH } from "../src/features/labels/label-text";
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 import { nextFrame, pickUpWithKeyboard } from "./helpers/drag";
@@ -653,10 +654,10 @@ test("a description follows the window's width without scrolling in a box of its
 	await expect(newCard).toBeHidden();
 	const card = page.getByRole("button", { name: "Dig beds" });
 	await card.click();
-	await expect(page).toHaveURL(/card=/);
+	await expect(page).toHaveURL(/\/cards\//);
 
-	// From its link, so that the editor loads after the text shows.
-	await page.reload();
+	// From a link to it, so that the editor loads after the text shows.
+	await page.goto(dialogLink(page));
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	const description = dialog.getByRole("textbox", { name: "Description" });
 	await expect(description).toBeVisible();
@@ -876,12 +877,12 @@ test.describe("on a desktop", () => {
 		await addCards(page, "To do", ["Dig beds", "Sow peas"]);
 		await addCards(page, "Done", ["Buy seeds"]);
 
-		// Clicking a Card opens it, and puts it in the URL.
+		// Clicking a Card opens it, and shows its page's address.
 		const dialog = page.getByRole("dialog");
 		await cards(page, "To do").filter({ hasText: "Dig beds" }).click();
 		await expect(dialog).toBeVisible();
-		await expect(page).toHaveURL(/\?card=[A-Z0-9]{2,5}-1$/);
-		const link = page.url();
+		await expect(page).toHaveURL(/\/cards\/[A-Z0-9]{2,5}-1$/);
+		const link = dialogLink(page);
 
 		// Edit the title and the description.
 		await dialog.getByRole("textbox", { name: "Title" }).fill("Dig two beds");
@@ -898,7 +899,7 @@ test.describe("on a desktop", () => {
 		// Close it, then open the link afresh: the same Card, as saved.
 		await dialog.getByRole("button", { name: "Close" }).click();
 		await expect(dialog).toBeHidden();
-		await expect(page).not.toHaveURL(/card=/);
+		await expect(page).not.toHaveURL(/card/);
 		await page.goto(link);
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(
@@ -983,7 +984,7 @@ test.describe("on a phone", () => {
 		const dialog = page.getByRole("dialog");
 		await cards(page, "To do").first().tap();
 		await expect(dialog).toBeVisible();
-		await expect(page).toHaveURL(/\?card=/);
+		await expect(page).toHaveURL(/\/cards\//);
 
 		await dialog.getByRole("textbox", { name: "Title" }).fill("Dig deep");
 		await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
@@ -997,7 +998,7 @@ test.describe("on a phone", () => {
 			dialog.getByRole("button", { name: "Column: Done" }),
 		).toBeVisible();
 
-		await page.reload();
+		await page.goto(dialogLink(page));
 		await expect(dialog).toBeVisible();
 		await expect(
 			dialog.getByRole("button", { name: "Column: Done" }),

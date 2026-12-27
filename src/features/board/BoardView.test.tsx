@@ -65,12 +65,14 @@ const garden = {
 function Page({
 	query,
 	initial,
+	onAddress,
 }: {
 	query: {
 		queryKey: string[];
 		queryFn: () => Promise<typeof garden | null>;
 	};
 	initial: BoardSearch;
+	onAddress: (cardPage: string | undefined) => void;
 }) {
 	const view = useView(query);
 	const [search, setSearch] = useState(initial);
@@ -83,7 +85,10 @@ function Page({
 					holder={holder}
 					{...view}
 					search={search}
-					onSearch={(update) => setSearch(update)}
+					onSearch={(update, _replace, cardPage) => {
+						setSearch(update);
+						onAddress(cardPage);
+					}}
 					rename={vi.fn()}
 					remove={vi.fn()}
 					leave={vi.fn()}
@@ -97,9 +102,10 @@ function Page({
 const open = (cardId: string) => show({ card: cardId });
 
 /** Shows the Board at these search params, which `searchNow` then reads. */
-async function show(initial: BoardSearch) {
+async function show(initial: BoardSearch, board = garden) {
 	const client = createQueryClient();
-	const server = { now: garden };
+	const server = { now: board };
+	const onAddress = vi.fn();
 	const query = {
 		queryKey: viewKey(holder),
 		queryFn: async () => server.now as typeof garden | null,
@@ -107,11 +113,13 @@ async function show(initial: BoardSearch) {
 	await client.fetchQuery(query);
 	render(
 		<QueryClientProvider client={client}>
-			<Page query={query} initial={initial} />
+			<Page query={query} initial={initial} onAddress={onAddress} />
 		</QueryClientProvider>,
 	);
 	return {
 		server,
+		/** The Card page each change of the URL showed the address of, if any. */
+		addresses: () => onAddress.mock.calls.map(([cardPage]) => cardPage),
 		user: userEvent.setup(),
 		refresh: () =>
 			act(async () => {
@@ -253,5 +261,52 @@ describe("the Board's views in the URL", () => {
 		);
 		expect(validateBoardSearch({ view: "week", month: "2026-13" })).toEqual({});
 		expect(validateBoardSearch({ view: "board" })).toEqual({});
+	});
+});
+
+describe("the address of an open Card", () => {
+	const numbered = {
+		...garden,
+		cards: garden.cards.map((card, index) => ({
+			...card,
+			identifier: `GAR-${index + 1}`,
+		})),
+	};
+	const face = (title: string) =>
+		screen.getByRole("button", { name: new RegExp(title) });
+
+	it("is its page's while the dialog a click opened is there, and the Board's after", async () => {
+		const { user, addresses } = await show({}, numbered);
+
+		await user.click(face("Sow peas"));
+		expect(searchNow().card).toBe("GAR-2");
+		expect(addresses()).toEqual(["GAR-2"]);
+
+		await user.keyboard("{Escape}");
+		expect(searchNow().card).toBeUndefined();
+		expect(addresses()).toEqual(["GAR-2", undefined]);
+	});
+
+	it("is the Board's for a Card without an identifier, as on a Template", async () => {
+		const { user, addresses } = await show({});
+
+		await user.click(face("Sow peas"));
+
+		expect(searchNow().card).toBe("sow");
+		expect(addresses()).toEqual([undefined]);
+	});
+
+	it("is the Board's for a new view, month or Label filter", async () => {
+		const { user, addresses } = await show({ labels: "bugs" }, numbered);
+
+		await user.click(screen.getByRole("button", { name: "Clear filter" }));
+		await user.click(screen.getByRole("tab", { name: "Calendar" }));
+		await user.click(screen.getByRole("button", { name: "Next month" }));
+
+		expect(searchNow()).toEqual({
+			view: "calendar",
+			month: expect.any(String),
+		});
+		expect(new Set(addresses())).toEqual(new Set([undefined]));
 	});
 });

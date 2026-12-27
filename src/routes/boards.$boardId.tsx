@@ -72,8 +72,21 @@ function BoardRoute() {
 			cards={cards}
 			labels={labels}
 			search={search}
-			onSearch={(update, replace) =>
-				void navigate({ search: update, replace, resetScroll: false })
+			onSearch={(update, replace, cardPage) =>
+				void navigate({
+					search: update,
+					replace,
+					resetScroll: false,
+					// The router stays on the Board, with the dialog; a refresh
+					// goes to the page the address bar shows.
+					mask: cardPage
+						? {
+								to: "/boards/$boardId/cards/$card",
+								params: { boardId, card: cardPage },
+								unmaskOnReload: true,
+							}
+						: undefined,
+				})
 			}
 			rename={(name) => renameBoardFn({ data: { boardId, name } })}
 			remove={() => deleteBoardFn({ data: { boardId } })}

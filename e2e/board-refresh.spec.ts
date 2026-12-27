@@ -1,6 +1,7 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn, openAddColumn } from "./helpers/columns";
 import { arrow, nextFrame, pickUpWithKeyboard } from "./helpers/drag";
@@ -311,7 +312,7 @@ test("offline, a move goes back with a message, and isn't sent later", async ({
 	await context.setOffline(false);
 	await page.waitForLoadState("networkidle");
 	expect(sent).toEqual([]);
-	await page.reload();
+	await page.goto(dialogLink(page));
 	await expect(
 		dialog.getByRole("button", { name: "Column: To do" }),
 	).toBeVisible();
