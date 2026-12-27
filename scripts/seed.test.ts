@@ -103,6 +103,29 @@ describe("seed", () => {
 		}
 	});
 
+	it("fills Mobile app launch for the README's screenshots, all but Code Review", async () => {
+		await seed(db);
+
+		const boards = await boardsOf(db, SEED_USER.id);
+		const launch = boards.find((b) => b.name === "Mobile app launch");
+		expect(launch?.columns.map((c) => [c.name, c.cards.length])).toEqual([
+			["Backlog", 6],
+			["To Do", 5],
+			["In Progress", 4],
+			["Code Review", 0],
+			["Done", 6],
+		]);
+	});
+
+	it("gives no two Cards on a demo Board the same title, which their due dates go by", async () => {
+		await seed(db);
+
+		for (const demo of await boardsOf(db, SEED_USER.id)) {
+			const titles = demo.columns.flatMap((c) => c.cards).map((c) => c.title);
+			expect(new Set(titles).size, demo.name).toBe(titles.length);
+		}
+	});
+
 	it("gives the Basic Board two Board Labels that its Template doesn't have", async () => {
 		await seed(db);
 

@@ -3,7 +3,7 @@
 // Seeds a fresh, throwaway PGlite database in a temp folder (never the dev,
 // e2e or verify one), builds the app, serves it on a free port, signs in as
 // the Seed User and captures the "Mobile app launch" demo Board in light and
-// dark at a fixed desktop size with animations off. Re-run it after a UI
+// dark at a fixed 16:9 desktop size with animations off. Re-run it after a UI
 // change and commit the new images.
 //
 // Set PLAYWRIGHT_CHROMIUM_PATH to use a preinstalled Chromium instead of the
@@ -20,8 +20,8 @@ import { hydrated, signIn, withServedBuild } from "./serve-build.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const outDir = join(root, "docs", "images");
 const BOARD = "Mobile app launch";
-/** Wide enough for all five Columns beside the sidebar, short enough to skip empty space. */
-const VIEWPORT = { width: 1840, height: 600 };
+/** 16:9, and wide enough for all five Columns beside the open sidebar: at 1600 the last is cut off. */
+const VIEWPORT = { width: 1840, height: 1035 };
 const SCHEMES = ["light", "dark"] as const;
 
 async function capture(browser: Browser, baseURL: string) {
@@ -31,7 +31,7 @@ async function capture(browser: Browser, baseURL: string) {
 		// emulated scheme picks light or dark.
 		const context = await browser.newContext({
 			viewport: VIEWPORT,
-			deviceScaleFactor: 2, // sharp on high-density screens, still well under 400 KB
+			deviceScaleFactor: 2, // sharp on high-density screens, still under 400 KB
 			colorScheme,
 			reducedMotion: "reduce",
 		});
