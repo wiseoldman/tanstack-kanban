@@ -88,6 +88,8 @@ async function boxOf(locator: Locator) {
 	return box;
 }
 
+type Point = { x: number; y: number };
+
 /** The middle of `locator` on screen. */
 async function middleOf(locator: Locator) {
 	const box = await boxOf(locator);
@@ -99,11 +101,7 @@ const nameSpot = (page: Page, name: string) =>
 	middleOf(columnNamed(page, name).getByRole("button", { name, exact: true }));
 
 /** Presses the mouse at `from`, moves it to `to` in steps and lets go. */
-async function dragMouse(
-	page: Page,
-	from: { x: number; y: number },
-	to: { x: number; y: number },
-) {
+async function dragMouse(page: Page, from: Point, to: Point) {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
 	await page.mouse.move(to.x, to.y, { steps: 20 });
@@ -134,15 +132,12 @@ async function finger(page: Page) {
 	const cdp = await page.context().newCDPSession(page);
 	const send = (
 		type: "touchStart" | "touchMove" | "touchEnd",
-		touchPoints: Array<{ x: number; y: number }>,
+		touchPoints: Array<Point>,
 	) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
 	return {
-		down: (at: { x: number; y: number }) => send("touchStart", [at]),
+		down: (at: Point) => send("touchStart", [at]),
 		/** Slides from one place to another over ten frames. */
-		slide: async (
-			from: { x: number; y: number },
-			to: { x: number; y: number },
-		) => {
+		slide: async (from: Point, to: Point) => {
 			for (let step = 1; step <= 10; step++) {
 				await send("touchMove", [
 					{
@@ -154,6 +149,8 @@ async function finger(page: Page) {
 			}
 		},
 		up: () => send("touchEnd", []),
+		/** Ends the DevTools connection, once the finger is up. */
+		done: () => cdp.detach(),
 	};
 }
 
@@ -453,7 +450,7 @@ test("reorders Columns by dragging with the mouse, and the order stays after a r
 	// A lifted copy rides the pointer, outside the sideways-scrolling list,
 	// so neither the list nor the header or sidebar clips it.
 	await expect(lifted(page)).toContainText("Done");
-	// The copy has no grip, so its name starts where the Column's does.
+	// The copy's name starts at its left edge, level with the Column's own.
 	const copy = await boxOf(lifted(page));
 	const copyName = await boxOf(lifted(page).getByText("Done", { exact: true }));
 	expect(copyName.x - copy.x).toBeLessThan(12);
@@ -785,14 +782,18 @@ for (const kind of ["Board", "Template"] as const) {
 		for (const [by, order] of [
 			["name", ["Doing", "To do", "Done"]],
 			["empty space", ["To do", "Doing", "Done"]],
+			["Add card", ["Doing", "To do", "Done"]],
+			["name", ["To do", "Doing", "Done"]],
 		] as const) {
-			// The first Column, by its name or the space right of that.
+			// The first Column, by its name, the space right of that, or the
+			// left end of Add card.
 			const first = columnNamed(page, order[1]);
 			const box = await boxOf(first);
-			const from =
-				by === "name"
-					? await nameSpot(page, order[1])
-					: { x: box.x + 110, y: box.y + 22 };
+			const from = {
+				name: await nameSpot(page, order[1]),
+				"empty space": { x: box.x + 110, y: box.y + 22 },
+				"Add card": { x: box.x + 40, y: box.y + box.height - 24 },
+			}[by];
 			await touch.down(from);
 			await expect(lifted(page), by).toContainText(order[1]);
 			expect(await page.evaluate(() => String(getSelection()))).toBe("");
@@ -809,13 +810,16 @@ for (const kind of ["Board", "Template"] as const) {
 			await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0);
 		}
 
-		// A swipe from the name scrolls the Columns and moves none.
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+
+		// A swipe across the header scrolls the Columns and moves none.
 		const name = await nameSpot(page, "To do");
 		const start = { x: name.x + 250, y: name.y };
 		await touch.down(start);
 		await touch.slide(start, { x: start.x - 240, y: start.y });
 		await expect(lifted(page)).toHaveCount(0);
 		await touch.up();
+		await touch.done();
 		await expect
 			.poll(() => list.evaluate((el) => el.scrollLeft))
 			.toBeGreaterThan(100);

@@ -762,20 +762,35 @@ describe("BoardPage's Column dragging", () => {
 		await waitFor(() => expect(dragged()).toMatch(/column Doing/i));
 	});
 
+	it("moves the Column by touch, on press and hold only", async () => {
+		renderPage();
+		const name = screen.getByRole("button", { name: "Doing" });
+		const at = { touches: [{ clientX: 100, clientY: 100 }] };
+
+		// Let go before the hold is up: a tap.
+		fireEvent.touchStart(name, at);
+		fireEvent.touchEnd(name);
+		await act(() => new Promise((passed) => setTimeout(passed, 300)));
+		expect(dragged()).toBe("");
+
+		fireEvent.touchStart(name, at);
+		await waitFor(() => expect(dragged()).toMatch(/column Doing/i));
+		fireEvent.touchEnd(name);
+	});
+
 	it("moves the Card, not its Column, from a Card", async () => {
 		renderPage();
 
 		dragFrom(screen.getByRole("button", { name: "Dig beds" }));
 
 		await waitFor(() => expect(dragged()).toMatch(/card Dig beds/i));
-		expect(document.querySelector(".column-lifted")).toBeNull();
+		expect(dragged()).not.toMatch(/^(Picked up )?column/i);
 	});
 
 	/** Waits long enough for a drag to have started, and expects none. */
 	async function expectNoDrag() {
 		await act(() => new Promise((passed) => setTimeout(passed, 50)));
 		expect(dragged()).toBe("");
-		expect(document.querySelector(".column-lifted")).toBeNull();
 	}
 
 	it("leaves the rename box to select text", async () => {

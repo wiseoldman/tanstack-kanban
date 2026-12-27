@@ -48,8 +48,7 @@ type Press = Pick<
 /**
  * Drag-to-pan for a list that scrolls sideways (the Board's Columns): a
  * mouse press on the space around its items and a drag scroll it with the
- * pointer.
- * Spread the returned props on the list element `ref` points to.
+ * pointer. Spread the returned props on the list element `ref` points to.
  *
  * `data-pan` is "ready" while the list overflows, for a grab cursor, and
  * "panning" during a pan, for a grabbing one; it is absent when there is

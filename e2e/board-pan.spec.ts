@@ -182,7 +182,7 @@ test.describe("on a desktop", () => {
 
 		await expect(list).not.toHaveAttribute("data-pan");
 		expect(await cursorOf(list)).not.toBe("grab");
-		// Its Columns still drag, so they have one.
+		// Its Columns can still be moved, so they show a grab hand.
 		expect(await cursorOf(column(page, "To do"))).toBe("grab");
 		const toDo = await boxOf(column(page, "To do"));
 		await drag(page, toDo.x + toDo.width + 8, toDo.y + 40, -200);

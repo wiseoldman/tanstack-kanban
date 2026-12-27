@@ -112,11 +112,11 @@ function mousePointer(page: Page, x: number) {
 }
 
 /**
- * A finger that presses, holds past the board's press-and-hold delay, then
- * drags up and down at `x`. Playwright can only tap, so the touches go
+ * A finger that presses, holds past the board's press-and-hold delay (or for
+ * `hold` ms: 0 swipes), then drags up and down at `x`. Playwright can only tap, so the touches go
  * through Chrome's DevTools protocol, as a phone's touchscreen would.
  */
-async function touchPointer(page: Page, x: number) {
+async function touchPointer(page: Page, x: number, { hold = 500 } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
 		cdp.send("Input.dispatchTouchEvent", {
@@ -126,7 +126,7 @@ async function touchPointer(page: Page, x: number) {
 	return {
 		down: async (y: number) => {
 			await touch("touchStart", y);
-			await page.waitForTimeout(500);
+			await page.waitForTimeout(hold);
 		},
 		move: (y: number) => touch("touchMove", y),
 		up: async (y: number) => {
@@ -271,6 +271,34 @@ test("a Card dragged to the bottom edge of a long Column scrolls it and drops la
 	await expect(cardsIn(page, "To do").last()).toContainText(longTitle(1));
 	await expect(cardsIn(page, "To do").last()).toBeInViewport();
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("on a phone, a swipe over the Cards scrolls a long Column, moving nothing", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "touch only");
+	await openNewBoard(page, ["To do"]);
+	await fillColumn(page, "To do", 9);
+	const scroller = cardScroller(page, "To do");
+	await cardsIn(page, "To do").first().scrollIntoViewIfNeeded();
+	await expect.poll(() => scrollTopOf(scroller)).toBe(0);
+
+	const area = await boxOf(scroller);
+	const fromY = area.y + area.height - 40;
+	const pointer = await touchPointer(page, area.x + area.width / 2, {
+		hold: 0,
+	});
+	await pointer.down(fromY);
+	for (let step = 1; step <= 10; step++) {
+		await pointer.move(fromY - 15 * step);
+		await page.waitForTimeout(16);
+	}
+	await pointer.up(fromY - 150);
+
+	await expect.poll(() => scrollTopOf(scroller)).toBeGreaterThan(100);
+	await expect(page.locator(".column-lifted, .card-lifted")).toHaveCount(0);
+	await expect(cardsIn(page, "To do").first()).toContainText(longTitle(1));
 });
 
 test("an own Template scrolls a long Column the same way", async ({ page }) => {

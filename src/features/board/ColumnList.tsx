@@ -279,7 +279,7 @@ export function ColumnList({
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 		);
 		// A touch drag starts after press and hold, with nothing under the
-		// finger to show it: a short tick says the Card came loose, where
+		// finger to show it: a short tick says it came loose, where
 		// the phone can (Android; Safari has no vibrate).
 		if (
 			typeof TouchEvent !== "undefined" &&
