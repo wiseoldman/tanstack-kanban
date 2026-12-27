@@ -13,6 +13,7 @@ import {
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { failureText } from "#/features/board/limits";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
 import type { LabelColor } from "#/features/labels/label-text";
@@ -96,8 +97,8 @@ export function NewCardDialog({
 				...(dueOn && { dueOn }),
 			});
 			actions.close();
-		} catch {
-			toast.error("Couldn't create the card. Try again.");
+		} catch (error) {
+			toast.error(failureText(error, "Couldn't create the card. Try again."));
 		} finally {
 			setBusy(false);
 		}

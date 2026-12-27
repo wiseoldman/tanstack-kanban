@@ -64,7 +64,7 @@ jobs:
       # can't be tried out in a PR.
       MAX_TURNS: ${{ vars.CLAUDE_REVIEW_MAX_TURNS || 15 }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The PR head, not the merge commit, so line numbers match the diff.
           ref: ${{ github.event.pull_request.head.sha }}
@@ -120,7 +120,7 @@ jobs:
             echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         id: claude
         # Fails the step, instead of cancelling the job, when time runs out.
         timeout-minutes: 13

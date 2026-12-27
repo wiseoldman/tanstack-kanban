@@ -26,6 +26,7 @@ import {
 	ownedBy,
 	ownsHolder,
 } from "./holder.ts";
+import { checkHolderHasRoom, checkUserHasRoom } from "./limit-checks.ts";
 import { keyBetween } from "./position.ts";
 import {
 	type Board,
@@ -98,7 +99,8 @@ export async function findBoard(
 /**
  * A new, blank Board owned by the User, with a Board key from its name
  * (`withNewBoardKey`). Names are trimmed and may repeat; blank ones, and
- * ones over BOARD_NAME_MAX_LENGTH, throw.
+ * ones over BOARD_NAME_MAX_LENGTH, throw, and so does one Board more than
+ * the User can have (limits.ts).
  */
 export async function createBoard(
 	db: Db,
@@ -106,6 +108,7 @@ export async function createBoard(
 	values: Pick<NewBoard, "name">,
 ): Promise<Board> {
 	const name = boardName(values.name);
+	await checkUserHasRoom(db, ownerId, "boards");
 	const created = await withNewBoardKey(db, ownerId, name, async (key) => {
 		const [inserted] = await db
 			.insert(board)
@@ -281,7 +284,7 @@ export async function listColumns(
 /**
  * A new Column at the end of the User's Board or Template, or undefined when
  * it is missing or not theirs. Names follow the Board's rules, with
- * COLUMN_NAME_MAX_LENGTH.
+ * COLUMN_NAME_MAX_LENGTH. Throws when it has as many as it can (limits.ts).
  */
 export async function addColumn(
 	db: Db,
@@ -291,6 +294,7 @@ export async function addColumn(
 ): Promise<Column | undefined> {
 	const name = columnName(values.name);
 	if (!(await ownsHolder(db, ownerId, holder))) return undefined;
+	await checkHolderHasRoom(db, holder, "columns");
 	return retryOnUniqueClash(POSITION_KEYS, async () => {
 		const [last] = await db
 			.select({ position: boardColumn.position })

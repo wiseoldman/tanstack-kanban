@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
+import { createAuth } from "#/features/auth/auth";
 import { account, session, user, verification } from "#/features/auth/schema";
 import { addColumn, createBoard } from "#/features/board/queries";
 import { board, boardColumn } from "#/features/board/schema";
@@ -115,6 +116,20 @@ describe("Deleting a User", () => {
 		db = await openMemoryDb();
 	});
 
+	/** Asks Better Auth for a magic link, so the row has the shape it stores. */
+	async function requestLink(id: string) {
+		const auth = createAuth({
+			db,
+			secret: "test-secret-0123456789abcdefghijklmnop",
+			baseURL: "http://localhost:3000",
+			sender: { send: async () => {} },
+		});
+		await auth.api.signInMagicLink({
+			body: { email: `${id}@example.test`, callbackURL: "/" },
+			headers: new Headers(),
+		});
+	}
+
 	/**
 	 * A User with a Board and a Template, each with a Column, Card and Label,
 	 * a session, a GitHub account and an unused magic link.
@@ -127,17 +142,7 @@ describe("Deleting a User", () => {
 			userId: id,
 			expiresAt: new Date(Date.now() + 60_000),
 		});
-		// The shape Better Auth's magic-link plugin stores: keyed by the
-		// link's token, with the email inside the value.
-		await db.insert(verification).values({
-			id: `${id}-link`,
-			identifier: `${id}-link-token`,
-			value: JSON.stringify({
-				type: "magic-link",
-				email: `${id}@example.test`,
-			}),
-			expiresAt: new Date(Date.now() + 60_000),
-		});
+		await requestLink(id);
 		await db.insert(account).values({
 			id: `${id}-account`,
 			accountId: `${id}-github`,

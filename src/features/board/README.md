@@ -10,6 +10,20 @@ Every Board belongs to one User (`owner_id`), and every Column to one Board (`bo
 - The board view fills the screen instead of scrolling the page: its root carries `FILLS_SCREEN` (`column-classes.ts`), and `AppShell` (`features/shell`) then takes exactly the screen's height, so the header (and on a phone the app's top bar and the Column tabs) stays put. The Columns take the height left under it. Each Column is as tall as its Cards, from its minimum height up to that height, so a short Column isn't stretched; a longer one scrolls its Cards (`COLUMN_CARDS_CLASSES`) between its header and Add card, which stay in view. Sideways the Columns scroll as before: snapping and tabs on a phone, and on a desktop the mouse drags the Board sideways from empty space (`useDragToPan`). A Card dragged near a Column's top or bottom edge scrolls it (dnd-kit's auto-scrolling, also with the keyboard), and a Card added to a Column scrolls it to the end, where the new Card is. Every other page still scrolls the page.
 - `BoardPreview` is the board view read-only, for a built-in Template's preview: the same layout (filling the screen, with long Columns scrolling their Cards, and snapping Columns on a phone, but no Column tabs) with nothing to rename, drag, add, delete or open, and a slot for header actions such as Use template.
 
+## Limits
+
+`limits.ts` is the one place that says how much a User can create, so one User can't fill the shared database:
+
+| What | Limit |
+| --- | --- |
+| Boards, archived ones included | 50 per User |
+| Templates | 20 per User |
+| Columns | 30 per Board or Template |
+| Labels | 50 per Board or Template |
+| Cards | 5,000 per User, across Boards and Templates |
+
+Every query that creates one of these, in any feature, first asks `limit-checks.ts` whether there is room, and so do the copies (Make template, and a Board from a Template), which save nothing when any part would pass a limit. A refusal throws `limitError`, and the dialog shows its message through `failureText`. Only creating is checked, so a User already over a limit keeps everything and can still edit, move and delete. The count and the write aren't one transaction, so simultaneous requests can end a few over.
+
 ## Column order
 
 A Column's `position` is a fractional key (`position.ts`): the Board's Columns sort by it byte by byte (`COLLATE "C"`), and a move gives the moved Column a key between its new neighbours', so it writes that one row. `moveColumn` takes the Column's new index; the server works out the neighbours.

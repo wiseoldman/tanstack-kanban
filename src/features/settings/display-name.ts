@@ -23,3 +23,19 @@ export function displayNameError(name: string): string | null {
 	if (hasNullCharacter(trimmed)) return DISPLAY_NAME_ERRORS.nullCharacter;
 	return null;
 }
+
+/**
+ * `name` made to follow the rules, for a new User's name, which nobody is
+ * there to correct: trimmed and cut to DISPLAY_NAME_MAX_LENGTH.
+ * Empty when `name` is blank, so the caller picks another.
+ */
+export function fitDisplayName(name: string): string {
+	return (
+		name
+			.trim()
+			.slice(0, DISPLAY_NAME_MAX_LENGTH)
+			// Half an emoji, left when the cut falls inside one.
+			.replace(/[\uD800-\uDBFF]$/, "")
+			.trim()
+	);
+}

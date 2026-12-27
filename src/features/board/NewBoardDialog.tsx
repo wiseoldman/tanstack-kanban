@@ -49,9 +49,10 @@ export function NewBoardDialog({
 	const [useTemplate, setUseTemplate] = useState(false);
 	const [templateId, setTemplateId] = useState(templates[0]?.id);
 	const chosen = useTemplate ? templateId : undefined;
-	const { open, changeOpen, name, setName, canSubmit, failed, submit } =
+	const { open, changeOpen, name, setName, canSubmit, failure, submit } =
 		useBoardNameDialog(
 			(name) => (chosen ? onCreate(name, chosen) : onCreate(name)),
+			"Couldn't create the board. Try again.",
 			() => {
 				setUseTemplate(false);
 				setTemplateId(templates[0]?.id);
@@ -128,9 +129,9 @@ export function NewBoardDialog({
 							))}
 						</RadioGroup>
 					)}
-					{failed && (
+					{failure && (
 						<p role="alert" className="text-destructive text-sm">
-							Couldn't create the board. Try again.
+							{failure}
 						</p>
 					)}
 					<DialogFooter>

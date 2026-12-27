@@ -16,6 +16,7 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
+import { failureText } from "./limits";
 
 /**
  * The board header's Add column button and its dialog: asks for a name and
@@ -31,7 +32,7 @@ export function AddColumnDialog({
 	const [open, setOpen] = useState(false);
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failure, setFailure] = useState<string | null>(null);
 	const nameId = useId();
 	const trimmed = name.trim();
 
@@ -39,7 +40,7 @@ export function AddColumnDialog({
 		setOpen(next);
 		if (next) {
 			setName("");
-			setFailed(false);
+			setFailure(null);
 		}
 	}
 
@@ -47,12 +48,12 @@ export function AddColumnDialog({
 		event.preventDefault();
 		if (!trimmed || busy) return;
 		setBusy(true);
-		setFailed(false);
+		setFailure(null);
 		try {
 			await onAdd(trimmed);
 			setOpen(false);
-		} catch {
-			setFailed(true);
+		} catch (error) {
+			setFailure(failureText(error, "Couldn't add the column. Try again."));
 		} finally {
 			setBusy(false);
 		}
@@ -84,9 +85,9 @@ export function AddColumnDialog({
 							autoComplete="off"
 						/>
 					</div>
-					{failed && (
+					{failure && (
 						<p role="alert" className="text-destructive text-sm">
-							Couldn't add the column. Try again.
+							{failure}
 						</p>
 					)}
 					<DialogFooter>
