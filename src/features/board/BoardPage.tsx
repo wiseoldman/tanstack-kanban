@@ -54,6 +54,7 @@ import { ConfirmDelete } from "./ConfirmDelete";
 import { FILLS_SCREEN } from "./column-classes";
 import { EditKeyDialog, type KeyOutcome } from "./EditKeyDialog";
 import { InlineName } from "./InlineName";
+import { openCardActions } from "./open-card-actions";
 import type { Board, Column } from "./schema";
 import { useReturnFocus } from "./use-return-focus";
 
@@ -208,8 +209,11 @@ export function BoardPage({
 	onEditKey,
 }: {
 	kind?: BoardKind;
-	/** The Board, or the Template; a Board's key starts the Edit key dialog. */
-	board: Pick<Board, "name"> & { key?: string | null };
+	/**
+	 * The Board, or the Template. A Board's id goes in the links to its Cards,
+	 * and its key starts the Edit key dialog.
+	 */
+	board: Pick<Board, "name"> & { id?: string; key?: string | null };
 	columns: ReadonlyArray<Pick<Column, "id" | "name">>;
 	/** The Board's Cards, Column by Column, in order. */
 	cards: ReadonlyArray<CardOnBoard>;
@@ -270,6 +274,8 @@ export function BoardPage({
 		};
 	}
 	const openCard = cards.find((card) => card.id === openCardId);
+	const openCardProps =
+		openCard && openCardActions(actions, cards, openCard.id);
 	/** The Column whose Add card opened the New card dialog, while it is open. */
 	const [addingTo, setAddingTo] = useState<string | null>(null);
 	const filter = kind === "board" ? activeFilter(labelFilter, labels) : [];
@@ -304,14 +310,6 @@ export function BoardPage({
 			columnId,
 			unfilteredIndex(cards, shownCards, cardId, columnId, toIndex),
 		);
-	}
-
-	/** Moves a Card below the last one in `columnId`. */
-	function moveCardToBottom(cardId: string, columnId: string) {
-		const below = cards.filter(
-			(card) => card.columnId === columnId && card.id !== cardId,
-		);
-		actions.moveCard(cardId, columnId, below.length);
 	}
 
 	async function deleteCard(cardId: string) {
@@ -600,26 +598,18 @@ export function BoardPage({
 					}}
 				/>
 			)}
-			{openCard && (
+			{openCard && openCardProps && (
 				<CardDialog
 					key={openCard.id}
 					card={openCard}
+					boardId={board.id}
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
 					onCloseAutoFocus={(event) => returnFocus.toCard(event, openCard.id)}
-					labelActions={{
-						add: (labelId) => actions.tickLabel(openCard.id, labelId, true),
-						remove: (labelId) => actions.tickLabel(openCard.id, labelId, false),
-						create: async (name, color) => {
-							await actions.createLabel(name, color, openCard.id);
-						},
-						update: actions.updateLabel,
-						delete: actions.deleteLabel,
-					}}
+					labelActions={openCardProps.labelActions}
 					actions={{
-						update: (changes) => actions.updateCard(openCard.id, changes),
-						moveTo: (columnId) => moveCardToBottom(openCard.id, columnId),
+						...openCardProps.actions,
 						delete: () => deleteCard(openCard.id),
 						close: () => onOpenCard(null),
 					}}

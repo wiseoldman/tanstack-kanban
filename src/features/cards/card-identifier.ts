@@ -1,5 +1,5 @@
-// Finding a Card from the `?card=` search param, which holds its Card
-// identifier (`MAL-12`, GLOSSARY.md) or, for older links and Template Cards,
+// Finding a Card from its page's address or the `?card=` search param, which
+// holds its Card identifier (`MAL-12`, GLOSSARY.md) or, for older links and Template Cards,
 // its id. Pure, so the board view and its tests share one rule. How an
 // identifier is made stays in board-key.ts; this only reads it back.
 
@@ -31,12 +31,9 @@ export function findCard<T extends NamedCard>(
 	ref: string | undefined,
 ): T | undefined {
 	if (!ref) return undefined;
-	const byId = cards.find((card) => card.id === ref);
-	if (byId) return byId;
-	const parsed = parseCardIdentifier(ref);
-	if (!parsed) return undefined;
-	const wanted = cardIdentifier(parsed.key, parsed.number);
-	return cards.find((card) => card.identifier === wanted);
+	return (
+		cards.find((card) => card.id === ref) ?? findCardByIdentifier(cards, ref)
+	);
 }
 
 /**
@@ -51,12 +48,27 @@ export function cardRef(
 }
 
 /**
- * The full link to the Card `identifier` on the Board at `pageUrl`: the same
- * page with only `?card=` set, so the Label filter and hash aren't shared.
+ * The Card whose Card identifier is `text` (any case), or undefined when
+ * there is none. Never by id: that only opens a Card in the dialog.
  */
-export function cardLink(pageUrl: string, identifier: string): string {
-	const url = new URL(pageUrl);
-	url.search = new URLSearchParams({ card: identifier }).toString();
-	url.hash = "";
-	return url.toString();
+export function findCardByIdentifier<T extends NamedCard>(
+	cards: ReadonlyArray<T>,
+	text: string,
+): T | undefined {
+	const parsed = parseCardIdentifier(text);
+	if (!parsed) return undefined;
+	const wanted = cardIdentifier(parsed.key, parsed.number);
+	return cards.find((card) => card.identifier === wanted);
+}
+
+/**
+ * The full link to the page of the Card `identifier` on the Board `boardId`,
+ * at the site `origin`: its route is `routes/boards.$boardId_.cards.$card.tsx`.
+ */
+export function cardLink(
+	origin: string,
+	boardId: string,
+	identifier: string,
+): string {
+	return new URL(`/boards/${boardId}/cards/${identifier}`, origin).toString();
 }

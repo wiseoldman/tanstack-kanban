@@ -1,22 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
-	addCardFn,
-	deleteCardFn,
-	updateCardFn,
-} from "#/features/cards/cards.functions";
-import {
 	parseLabelFilter,
 	serializeLabelFilter,
 } from "#/features/labels/filter";
-import {
-	createLabelFn,
-	deleteLabelFn,
-	updateLabelFn,
-} from "#/features/labels/labels.functions";
-import { refreshTemplateList } from "#/features/templates/template-queries";
 
 import {
 	type BoardActions,
@@ -24,16 +12,10 @@ import {
 	BoardPage,
 	type BoardViewMode,
 } from "./BoardPage";
-import { expireView, refreshBoardLists, refreshView } from "./board-queries";
-import {
-	addColumnFn,
-	deleteColumnFn,
-	renameColumnFn,
-} from "./boards.functions";
 import type { KeyOutcome } from "./EditKeyDialog";
 import type { Holder } from "./holder";
-import { useInstantChanges } from "./instant-changes";
 import type { BoardKeyChange } from "./queries";
+import { useBoardActions } from "./use-board-actions";
 
 /**
  * The board view's search params: `?card=MAL-12` opens the Card with that
@@ -128,65 +110,16 @@ export function BoardView({
 	/** Saves a new key: the Board, or why it wasn't saved. */
 	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
-	const queryClient = useQueryClient();
-	const instant = useInstantChanges(holder);
-
-	/** The list this Board or Template is on shows its name and counts. */
-	const refreshList = () =>
-		kind === "board"
-			? refreshBoardLists(queryClient)
-			: refreshTemplateList(queryClient);
-	const refreshAll = () =>
-		Promise.all([refreshView(queryClient, holder), refreshList()]);
-
-	/** A change to what is on the page, shown once it is saved. */
-	const saving = useMutation({
-		mutationFn: (save: () => Promise<unknown>) => save(),
-		onSuccess: refreshAll,
-		// Not waited for: the failure shows at once. In case the server changed
-		// anyway, or the Board is gone.
-		onError: () => void refreshAll(),
-	});
-	const answerOf = <T,>(save: () => Promise<T>) =>
-		saving.mutateAsync(save) as Promise<T>;
-	const saved = async (save: () => Promise<unknown>) => {
-		await answerOf(save);
-	};
-
-	/** A change that takes the User back to the list. */
-	const departure = useMutation({
-		mutationFn: (save: () => Promise<unknown>) => save(),
-		onSuccess: async () => {
-			await Promise.all([expireView(queryClient, holder), refreshList()]);
-			await leave();
-		},
-	});
-
+	const {
+		actions: shared,
+		answerOf,
+		saved,
+		leaveAfter,
+	} = useBoardActions(kind, holder);
 	const actions: BoardActions = {
-		...instant,
+		...shared,
 		renameBoard: (next) => saved(() => rename(next)),
-		deleteBoard: async () => {
-			await departure.mutateAsync(remove);
-		},
-		addColumn: (columnName) =>
-			saved(() => addColumnFn({ data: { ...holder, name: columnName } })),
-		renameColumn: (columnId, columnName) =>
-			saved(() => renameColumnFn({ data: { columnId, name: columnName } })),
-		deleteColumn: (columnId) =>
-			saved(() => deleteColumnFn({ data: { columnId } })),
-		addCard: (card) => saved(() => addCardFn({ data: card })),
-		updateCard: (cardId, changes) =>
-			saved(() => updateCardFn({ data: { cardId, ...changes } })),
-		deleteCard: (cardId) => saved(() => deleteCardFn({ data: { cardId } })),
-		createLabel: async (labelName, color, cardId) => {
-			const created = await answerOf(() =>
-				createLabelFn({ data: { ...holder, name: labelName, color, cardId } }),
-			);
-			return created.id;
-		},
-		updateLabel: (labelId, changes) =>
-			saved(() => updateLabelFn({ data: { labelId, ...changes } })),
-		deleteLabel: (labelId) => saved(() => deleteLabelFn({ data: { labelId } })),
+		deleteBoard: () => leaveAfter(remove, leave),
 	};
 
 	/** A key that can't be used isn't a failed save: it comes back as why. */
@@ -259,7 +192,11 @@ export function BoardView({
 	return (
 		<BoardPage
 			kind={kind}
-			board={{ name, key: boardKey }}
+			board={{
+				id: "boardId" in holder ? holder.boardId : undefined,
+				name,
+				key: boardKey,
+			}}
 			columns={columns}
 			cards={cards}
 			labels={labels}
@@ -276,12 +213,7 @@ export function BoardView({
 			onMonthChange={showMonth}
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
-			onArchive={
-				archive &&
-				(async () => {
-					await departure.mutateAsync(archive);
-				})
-			}
+			onArchive={archive && (() => leaveAfter(archive, leave))}
 			archived={archived}
 			onUnarchive={unarchive && (() => saved(unarchive))}
 			onEditKey={changeKey && ((key) => editKey(changeKey, key))}

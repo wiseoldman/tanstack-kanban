@@ -300,6 +300,7 @@ describe("CardDialog's Copy link", () => {
 		render(
 			<CardDialog
 				card={{ ...card, identifier: "GAR-7" }}
+				boardId="b1"
 				columns={columns}
 				actions={actions()}
 			/>,
@@ -307,14 +308,14 @@ describe("CardDialog's Copy link", () => {
 		return user;
 	}
 
-	it("copies the link to the Card, by its identifier, and confirms it", async () => {
+	it("copies the address of the Card's page, without the Label filter, and confirms it", async () => {
 		window.history.replaceState(null, "", "/boards/b1?card=dig&labels=l1");
 		const user = renderWithIdentifier();
 
 		await pick(user, "Copy link");
 
 		expect(await navigator.clipboard.readText()).toBe(
-			`${window.location.origin}/boards/b1?card=GAR-7`,
+			`${window.location.origin}/boards/b1/cards/GAR-7`,
 		);
 		expect(toast.success).toHaveBeenCalledWith("Link copied");
 	});
