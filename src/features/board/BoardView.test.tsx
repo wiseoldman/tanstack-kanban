@@ -10,26 +10,31 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getActivity } from "#/features/activity/activity.functions";
 import { moveCardFn, updateCardFn } from "#/features/cards/cards.functions";
 import { descriptionBox } from "#/features/cards/description-testing";
 import {
 	addCardLabelFn,
+	createLabelFn,
 	removeCardLabelFn,
 } from "#/features/labels/labels.functions";
 import { createQueryClient } from "#/query-client";
 
+import type { BoardKind } from "./BoardPage";
 import { type BoardSearch, BoardView, validateBoardSearch } from "./BoardView";
 import { refreshView, viewKey } from "./board-queries";
 import { useView } from "./instant-changes";
 
 // The board view with a real cache, and only the server stood in for.
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("#/features/activity/activity.functions");
 vi.mock("./boards.functions");
 vi.mock("#/features/cards/cards.functions");
 vi.mock("#/features/labels/labels.functions");
 vi.mock("#/features/templates/templates.functions");
 
 beforeEach(() => {
+	vi.mocked(getActivity).mockResolvedValue({ lines: [], older: null });
 	vi.stubGlobal("matchMedia", (query: string) => ({
 		matches: false,
 		media: query,
@@ -72,7 +77,9 @@ function Page({
 	query,
 	initial,
 	onAddress,
+	kind,
 }: {
+	kind: BoardKind;
 	query: {
 		queryKey: string[];
 		queryFn: () => Promise<typeof garden | null>;
@@ -87,8 +94,8 @@ function Page({
 			<>
 				<output data-testid="search">{JSON.stringify(search)}</output>
 				<BoardView
-					kind="board"
-					holder={holder}
+					kind={kind}
+					holder={kind === "board" ? holder : { templateId: "garden" }}
 					{...view}
 					search={search}
 					onSearch={(update, _replace, cardPage) => {
@@ -108,7 +115,11 @@ function Page({
 const open = (cardId: string) => show({ card: cardId });
 
 /** Shows the Board at these search params, which `searchNow` then reads. */
-async function show(initial: BoardSearch, board = garden) {
+async function show(
+	initial: BoardSearch,
+	board = garden,
+	kind: BoardKind = "board",
+) {
 	const client = createQueryClient();
 	const server = { now: board };
 	const onAddress = vi.fn();
@@ -125,7 +136,12 @@ async function show(initial: BoardSearch, board = garden) {
 	render(
 		<QueryClientProvider client={client}>
 			<RouterContextProvider router={router}>
-				<Page query={query} initial={initial} onAddress={onAddress} />
+				<Page
+					kind={kind}
+					query={query}
+					initial={initial}
+					onAddress={onAddress}
+				/>
 			</RouterContextProvider>
 		</QueryClientProvider>,
 	);
@@ -226,6 +242,52 @@ describe("BoardView", () => {
 		expect(updateCardFn).toHaveBeenCalledWith({
 			data: { cardId: "dig", title: "Dig beds deep" },
 		});
+	});
+
+	it("loads only the open Card's activity, and again after each kind of change", async () => {
+		vi.mocked(updateCardFn).mockResolvedValue(undefined as never);
+		vi.mocked(moveCardFn).mockResolvedValue(undefined as never);
+		vi.mocked(addCardLabelFn).mockResolvedValue(undefined as never);
+		vi.mocked(createLabelFn).mockResolvedValue({ id: "new" } as never);
+		const { user } = await show({});
+		expect(getActivity).not.toHaveBeenCalled();
+		await user.click(screen.getByRole("button", { name: /Dig beds/ }));
+		expect(getActivity).toHaveBeenLastCalledWith({
+			data: { cardId: "dig", before: undefined },
+		});
+		const loadedAgain = () =>
+			vi.waitFor(() => {
+				expect(getActivity).toHaveBeenCalled();
+				vi.mocked(getActivity).mockClear();
+			});
+		await loadedAgain();
+
+		await user.type(screen.getByRole("textbox", { name: "Title" }), "!{Enter}");
+		await loadedAgain();
+
+		await user.click(screen.getByRole("button", { name: "Column: To do" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
+		await loadedAgain();
+
+		await user.click(
+			screen.getByRole("button", { name: /^(Labels:|Add labels)/ }),
+		);
+		await user.click(screen.getByRole("checkbox", { name: "Bugs" }));
+		await loadedAgain();
+
+		await user.type(
+			screen.getByRole("textbox", { name: "New label" }),
+			"Slugs{Enter}",
+		);
+		await loadedAgain();
+	});
+
+	it("has no activity on a Template, whose Card opens without it", async () => {
+		await show({ card: "dig" }, garden, "template");
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+		expect(getActivity).not.toHaveBeenCalled();
 	});
 
 	it("closes the dialog of a Card deleted elsewhere", async () => {

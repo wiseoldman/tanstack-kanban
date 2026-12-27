@@ -510,6 +510,8 @@ test("a Card opens on its heading-style title, unselected, with a border only on
 
 	// No border at rest; one on hover (not on phones) and on focus.
 	const TRANSPARENT = "rgba(0, 0, 0, 0)";
+	// The click on the Card left the mouse where the title may be now.
+	await page.mouse.move(0, 0);
 	const border = () =>
 		title.evaluate((box) => getComputedStyle(box).borderTopColor);
 	expect(await border()).toBe(TRANSPARENT);
@@ -624,11 +626,13 @@ for (const size of [
 			await expect(button).toBeInViewport({ ratio: 1 });
 		}
 		// Everything can be scrolled to, and nothing sticks out sideways.
+		const chips = dialog.getByRole("group", { name: "Labels" });
 		for (const target of [
 			dialog.getByRole("textbox", { name: "Title" }),
-			dialog.getByText(names[0], { exact: true }),
-			dialog.getByText(names[13], { exact: true }),
+			chips.getByText(names[0], { exact: true }),
+			chips.getByText(names[13], { exact: true }),
 			dialog.getByRole("button", { name: "Add due date" }),
+			dialog.getByText("created the card"),
 		]) {
 			await target.scrollIntoViewIfNeeded();
 			await expect(target).toBeInViewport({ ratio: 1 });

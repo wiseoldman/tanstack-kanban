@@ -13,7 +13,13 @@ import {
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ComponentProps, type RefObject, useRef, useState } from "react";
+import {
+	type ComponentProps,
+	type ReactNode,
+	type RefObject,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 
 import { Badge } from "#/components/ui/badge";
@@ -195,6 +201,7 @@ export function BoardPage({
 	actions,
 	openCardId,
 	onOpenCard,
+	activityOf,
 	labelFilter = [],
 	onLabelFilterChange = () => {},
 	view = "board",
@@ -223,6 +230,8 @@ export function BoardPage({
 	openCardId?: string;
 	/** Opens a Card, or with null closes the one open. */
 	onOpenCard: (cardId: string | null) => void;
+	/** On a Board: the activity of the open Card, for its dialog. */
+	activityOf?: (cardId: string) => ReactNode;
 	labelFilter?: ReadonlyArray<string>;
 	/** Gets a function from the chosen Label ids to the new ones. */
 	onLabelFilterChange?: (update: (labelIds: string[]) => string[]) => void;
@@ -606,6 +615,7 @@ export function BoardPage({
 					columns={columns}
 					labels={labels}
 					dueDates={kind === "board"}
+					activity={activityOf?.(openCard.id)}
 					onCloseAutoFocus={(event) => returnFocus.toCard(event, openCard.id)}
 					labelActions={openCardProps.labelActions}
 					actions={{

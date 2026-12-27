@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, type SQLWrapper, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, like the
 // Board queries it builds on.
 import type { Db } from "../../db.ts";
+import { recordActivity } from "../activity/record.ts";
 import {
 	type Holder,
 	heldBy,
@@ -135,7 +136,8 @@ export async function listCardLabels(
 /**
  * Puts the Label on the Card, and says whether it is there now. False when
  * either is missing or not the User's, or the Label belongs to another Board
- * or Template than the Card's.
+ * or Template than the Card's. On a Board, a Label that wasn't there yet is
+ * recorded in the Card's activity, in the same statement.
  */
 export async function addCardLabel(
 	db: Db,
@@ -144,13 +146,18 @@ export async function addCardLabel(
 	labelId: string,
 ): Promise<boolean> {
 	if (!(await sameHolder(db, ownerId, cardId, labelId))) return false;
-	await db.insert(cardLabel).values({ cardId, labelId }).onConflictDoNothing();
+	const added = db
+		.insert(cardLabel)
+		.values({ cardId, labelId })
+		.onConflictDoNothing()
+		.returning();
+	await saveTick(db, ownerId, "label-added", added);
 	return true;
 }
 
 /**
  * Takes the Label off the Card, and says whether both are the User's (it is
- * true when the Card didn't carry the Label).
+ * true when the Card didn't carry the Label). Recorded like `addCardLabel`.
  */
 export async function removeCardLabel(
 	db: Db,
@@ -159,10 +166,36 @@ export async function removeCardLabel(
 	labelId: string,
 ): Promise<boolean> {
 	if (!(await sameHolder(db, ownerId, cardId, labelId))) return false;
-	await db
+	const removed = db
 		.delete(cardLabel)
-		.where(and(eq(cardLabel.cardId, cardId), eq(cardLabel.labelId, labelId)));
+		.where(and(eq(cardLabel.cardId, cardId), eq(cardLabel.labelId, labelId)))
+		.returning();
+	await saveTick(db, ownerId, "label-removed", removed);
 	return true;
+}
+
+/**
+ * Runs `write`, which returns the `card_label` row it added or removed, if
+ * any, and records that row in the Card's activity when it is on a Board.
+ */
+async function saveTick(
+	db: Db,
+	ownerId: string,
+	kind: "label-added" | "label-removed",
+	write: SQLWrapper,
+): Promise<void> {
+	const name = sql`${label.name}`;
+	await db.execute(
+		sql`with ticked as ${write} ${recordActivity(ownerId, [
+			{
+				kind,
+				cardId: sql`ticked.card_id`,
+				...(kind === "label-added" ? { to: name } : { from: name }),
+				source: sql`ticked inner join ${label} on ${label.id} = ticked.label_id`,
+				where: sql`${label.boardId} is not null`,
+			},
+		])}`,
+	);
 }
 
 /**

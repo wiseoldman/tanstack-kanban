@@ -112,7 +112,15 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 	await expect(picker(page)).toBeHidden();
 	const changed = next.text.replace("15", "16");
 	await expect(due).toContainText(changed);
-	await expect(page.locator("li time")).toHaveText(changed);
+	// Behind the dialog, whose activity has times too.
+	const onCard = page
+		.getByRole("list", {
+			name: "Cards in To do",
+			exact: true,
+			includeHidden: true,
+		})
+		.locator("time");
+	await expect(onCard).toHaveText(changed);
 
 	// The server doesn't know this time zone, and must not guess.
 	await page.goto(dialogLink(page));
@@ -126,7 +134,7 @@ test("set in the New card dialog, then changed and cleared in the Card dialog", 
 	await expect(
 		dialog.getByRole("button", { name: "Add due date" }),
 	).toBeVisible();
-	await expect(page.locator("li time")).toHaveCount(0);
+	await expect(onCard).toHaveCount(0);
 	// It keeps a `?card=` address, so a refresh opens the dialog again.
 	await page.reload();
 	await waitForHydration(page);

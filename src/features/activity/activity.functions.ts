@@ -1,0 +1,29 @@
+import { createServerFn } from "@tanstack/react-start";
+
+import { getDb } from "#/db";
+import { requireUser } from "#/features/auth/auth.functions";
+
+import { listActivity } from "./queries";
+
+/**
+ * Some lines of the activity of a Card on one of the signed-in User's Boards,
+ * newest first: the newest ones, or with `before` the next older ones. Rejects
+ * with "Not found" when the Card is missing or someone else's, the same for
+ * both.
+ */
+export const getActivity = createServerFn({ method: "GET" })
+	.middleware([requireUser])
+	.validator((input: { cardId: string; before?: number }) => ({
+		cardId: String(input.cardId),
+		before: input.before === undefined ? undefined : Number(input.before),
+	}))
+	.handler(async ({ context, data }) => {
+		const page = await listActivity(
+			await getDb(),
+			context.user.id,
+			data.cardId,
+			data.before,
+		);
+		if (!page) throw new Error("Not found");
+		return page;
+	});

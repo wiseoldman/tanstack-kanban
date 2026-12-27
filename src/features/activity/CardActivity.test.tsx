@@ -1,0 +1,247 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { refreshView } from "#/features/board/board-queries";
+import { createQueryClient } from "#/query-client";
+
+import { getActivity } from "./activity.functions";
+import type { ActivityLine, ActivityPage } from "./activity-line";
+import { CardActivity } from "./CardActivity";
+
+// The list with a real cache, and only the server stood in for.
+vi.mock("./activity.functions");
+vi.mock("#/features/board/boards.functions");
+
+afterEach(() => {
+	vi.resetAllMocks();
+});
+
+const line = (values: Partial<ActivityLine>): ActivityLine => ({
+	id: "1",
+	kind: "created",
+	userName: "Ada Lovelace",
+	from: null,
+	to: null,
+	at: new Date(),
+	...values,
+});
+/** Lines of titles, from "Title <from>" down. */
+const titles = (from: number, count: number) =>
+	Array.from({ length: count }, (_, i) =>
+		line({
+			id: `${from - i}`,
+			kind: "title",
+			from: "Old",
+			to: `Title ${from - i}`,
+		}),
+	);
+
+/** Holds the server's answers until they are given. */
+function serve() {
+	const calls: Array<{
+		before: number | undefined;
+		answer: (page: ActivityPage) => Promise<void>;
+		fail: () => Promise<void>;
+	}> = [];
+	vi.mocked(getActivity).mockImplementation(
+		(({ data }: { data: { before?: number } }) =>
+			new Promise((resolve, reject) => {
+				const settle = (how: () => void) =>
+					act(async () => {
+						how();
+						await new Promise((done) => setTimeout(done, 5));
+					});
+				calls.push({
+					before: data.before,
+					answer: (page) => settle(() => resolve(page)),
+					fail: () => settle(() => reject(new Error("down"))),
+				});
+			})) as never,
+	);
+	return calls;
+}
+type Call = ReturnType<typeof serve>[number];
+const nth = (calls: Call[], index: number): Call => {
+	const call = calls[index];
+	if (!call) throw new Error(`the server got ${calls.length} calls`);
+	return call;
+};
+
+function show() {
+	const client = createQueryClient();
+	render(
+		<QueryClientProvider client={client}>
+			<CardActivity boardId="b1" cardId="c1" />
+		</QueryClientProvider>,
+	);
+	return {
+		user: userEvent.setup(),
+		refresh: () => refreshView(client, { boardId: "b1" }),
+	};
+}
+
+const region = () => screen.getByRole("region", { name: "Activity" });
+const items = () =>
+	within(region())
+		.getAllByRole("listitem")
+		.map((item) => item.querySelector("p")?.textContent ?? "");
+const button = (name: string) => screen.getByRole("button", { name });
+
+describe("CardActivity", () => {
+	it.each([
+		[{ kind: "created" }, "created the card"],
+		[
+			{ kind: "title", from: "Dig", to: "Dig beds" },
+			"renamed the card from Dig to Dig beds",
+		],
+		[{ kind: "description" }, "changed the description"],
+		[
+			{ kind: "column", from: "To do", to: "Done" },
+			"moved the card from To do to Done",
+		],
+		[{ kind: "label-added", to: "Bug" }, "added the label Bug"],
+		[{ kind: "label-removed", from: "Bug" }, "removed the label Bug"],
+		[{ kind: "due-date", to: "2027-06-17" }, "set the due date to 17 Jun 2027"],
+		[
+			{ kind: "due-date", from: "2027-06-17", to: "2027-07-01" },
+			"changed the due date to 1 Jul 2027",
+		],
+		[{ kind: "due-date", from: "2027-06-17" }, "removed the due date"],
+	] satisfies Array<[Partial<ActivityLine>, string]>)(
+		"says %o as “%s”",
+		async (values, text) => {
+			const calls = serve();
+			show();
+
+			await nth(calls, 0).answer({ lines: [line(values)], older: null });
+
+			expect(items()[0]).toMatch(`Ada Lovelace ${text} just now`);
+			expect(screen.queryByRole("button")).toBeNull();
+		},
+	);
+
+	it("says how long ago, with the exact time on hover and for screen readers", async () => {
+		const calls = serve();
+		show();
+		const at = new Date();
+		at.setDate(at.getDate() - 18);
+		at.setHours(0, 5);
+
+		await nth(calls, 0).answer({ lines: [line({ at })], older: null });
+
+		const time = region().querySelector("time");
+		expect(time).toHaveTextContent(/^18 days ago, \d+ \w+ \d{4}, 00:05$/);
+		expect(time?.title).toMatch(/^\d+ \w+ \d{4}, 00:05$/);
+		expect(time?.dateTime).toBe(at.toISOString());
+	});
+
+	it("shows a change made while it is open", async () => {
+		const calls = serve();
+		const { refresh } = show();
+		await nth(calls, 0).answer({ lines: titles(1, 1), older: null });
+
+		act(() => void refresh());
+		await nth(calls, 1).answer({ lines: titles(2, 2), older: null });
+
+		expect(items()).toHaveLength(2);
+		expect(items()[0]).toContain("Title 2");
+	});
+
+	it("loads older lines below, and goes on to the first when there are no more", async () => {
+		const calls = serve();
+		const { user } = show();
+		await nth(calls, 0).answer({ lines: titles(6, 2), older: 5 });
+
+		await user.click(button("Show older"));
+		expect(nth(calls, 1).before).toBe(5);
+		await nth(calls, 1).answer({ lines: titles(4, 2), older: 3 });
+		expect(items()).toHaveLength(4);
+		expect(button("Show older")).toHaveFocus();
+
+		await user.click(button("Show older"));
+		await nth(calls, 2).answer({ lines: titles(2, 2), older: null });
+
+		expect(items().map((text) => text.match(/Title \d/)?.[0])).toEqual(
+			[6, 5, 4, 3, 2, 1].map((n) => `Title ${n}`),
+		);
+		expect(screen.queryByRole("button")).toBeNull();
+		expect(screen.getAllByRole("listitem")[4]).toHaveFocus();
+	});
+
+	it("still loads older lines when a change refreshes it meanwhile", async () => {
+		const calls = serve();
+		const { user, refresh } = show();
+		await nth(calls, 0).answer({ lines: titles(4, 2), older: 3 });
+
+		await user.click(button("Show older"));
+		act(() => void refresh());
+		// The refresh took the place of the older lines, which come after it.
+		await nth(calls, 2).answer({ lines: titles(5, 3), older: 3 });
+		await waitFor(() => expect(calls).toHaveLength(4));
+		await nth(calls, 3).answer({ lines: titles(2, 2), older: null });
+
+		expect(items()).toHaveLength(5);
+	});
+
+	it("doesn't lose a change when older lines are asked for during its refresh", async () => {
+		const calls = serve();
+		const { user, refresh } = show();
+		await nth(calls, 0).answer({ lines: titles(4, 2), older: 3 });
+
+		act(() => void refresh());
+		await user.click(button("Show older"));
+		expect(calls).toHaveLength(2);
+		await nth(calls, 1).answer({ lines: titles(5, 3), older: 3 });
+		await nth(calls, 2).answer({ lines: titles(2, 2), older: null });
+
+		expect(items()).toHaveLength(5);
+	});
+
+	it("says when it can't load, and tries again", async () => {
+		const calls = serve();
+		const { user } = show();
+		await nth(calls, 0).fail();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Couldn't load the activity.",
+		);
+
+		await user.click(button("Try again"));
+		await nth(calls, 1).answer({ lines: titles(1, 1), older: null });
+
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(items()).toHaveLength(1);
+		expect(screen.getByRole("listitem")).toHaveFocus();
+	});
+
+	it("keeps the newest lines when older ones can't load, and tries again", async () => {
+		const calls = serve();
+		const { user } = show();
+		await nth(calls, 0).answer({ lines: titles(4, 2), older: 3 });
+
+		await user.click(button("Show older"));
+		await nth(calls, 1).fail();
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"Couldn't load older activity.",
+		);
+		expect(items()).toHaveLength(2);
+
+		await user.click(button("Try again"));
+		await nth(calls, 2).answer({ lines: titles(2, 2), older: null });
+		expect(items()).toHaveLength(4);
+	});
+
+	it("doesn't take the focus from where the User went meanwhile", async () => {
+		const calls = serve();
+		const { user } = show();
+		await nth(calls, 0).answer({ lines: titles(4, 2), older: 3 });
+
+		await user.click(button("Show older"));
+		act(() => button("Show older").blur());
+		await nth(calls, 1).answer({ lines: titles(2, 2), older: null });
+
+		expect(items()).toHaveLength(4);
+		expect(document.body).toHaveFocus();
+	});
+});

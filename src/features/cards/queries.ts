@@ -1,8 +1,17 @@
-import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	type SQL,
+	type SQLWrapper,
+	sql,
+} from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, like the
 // Board queries it builds on.
 import type { Db } from "../../db.ts";
+import { recordActivity } from "../activity/record.ts";
 import { cardIdentifier } from "../board/board-key.ts";
 import {
 	type Holder,
@@ -172,7 +181,8 @@ export async function addCard(
  * The User's Card with a new title, description or due date, or undefined
  * when it is missing or not theirs. Titles and due dates follow `addCard`'s
  * rules, and null clears the due date; a description is Markdown kept as given, at
- * most CARD_DESCRIPTION_MAX_LENGTH long.
+ * most CARD_DESCRIPTION_MAX_LENGTH long. On a Board, what really changed is
+ * recorded in the Card's activity, in the same statement.
  */
 export async function updateCard(
 	db: Db,
@@ -198,21 +208,69 @@ export async function updateCard(
 		if (current.boardId === null)
 			throw new PlannedError(NO_DUE_DATE_ON_TEMPLATE);
 	}
-	const [updated] = await db
-		.update(card)
-		.set(changes)
-		.where(ownedCard(ownerId, cardId))
-		.returning();
-	return updated;
+	// Locked, so what the lines say it was is what this statement replaces.
+	const old = db.$with("old").as(
+		db
+			.select({
+				id: card.id,
+				title: card.title,
+				description: card.description,
+				dueOn: card.dueOn,
+			})
+			.from(card)
+			.where(ownedCard(ownerId, cardId))
+			.for("update"),
+	);
+	const updated = db
+		.$with("updated")
+		.as(
+			db
+				.update(card)
+				.set(changes)
+				.where(sql`${card.id} = (select ${old.id} from ${old})`)
+				.returning(),
+		);
+	const both = {
+		cardId: sql`${updated.id}`,
+		source: sql`${updated} inner join ${old} on ${updated.id} = ${old.id}`,
+	};
+	const changed = (now: SQLWrapper, before: SQLWrapper) =>
+		sql`${updated.boardId} is not null and ${now} is distinct from ${before}`;
+	const recorded = db.$with("recorded", {}).as(
+		recordActivity(ownerId, [
+			{
+				...both,
+				kind: "title",
+				from: sql`${old.title}`,
+				to: sql`${updated.title}`,
+				where: changed(updated.title, old.title),
+			},
+			{
+				...both,
+				kind: "description",
+				where: changed(updated.description, old.description),
+			},
+			{
+				...both,
+				kind: "due-date",
+				from: sql`${old.dueOn}`,
+				to: sql`${updated.dueOn}`,
+				where: changed(updated.dueOn, old.dueOn),
+			},
+		]),
+	);
+	const [saved] = await db.with(old, updated, recorded).select().from(updated);
+	return saved;
 }
 
 /**
  * Moves the User's Card into `toColumnId`, so it is at `toIndex` (from 0)
  * among that Column's Cards, clamped to the ends. The Column may be the
  * Card's own or another on the same Board or Template. Writes only the moved
- * Card, and nothing at all when it is already there. Undefined when the Card
- * or the Column is missing, not theirs, or the Column is on another Board or
- * Template.
+ * Card, and nothing at all when it is already there. On a Board, a move to
+ * another Column is recorded in the Card's activity, in the same statement.
+ * Undefined when the Card or the Column is missing, not theirs, or the Column
+ * is on another Board or Template.
  */
 export async function moveCard(
 	db: Db,
@@ -259,12 +317,42 @@ export async function moveCard(
 			(before === null || before < moved.position) &&
 			(after === null || moved.position < after);
 		if (inPlace) return moved;
-		const [updated] = await db
-			.update(card)
-			.set({ columnId: toColumnId, position: keyBetween(before, after) })
-			.where(eq(card.id, cardId))
-			.returning();
-		return updated;
+		// Locked, as in `updateCard`.
+		const old = db
+			.$with("old")
+			.as(
+				db
+					.select({ id: card.id, columnId: card.columnId })
+					.from(card)
+					.where(eq(card.id, cardId))
+					.for("update"),
+			);
+		const updated = db.$with("updated").as(
+			db
+				.update(card)
+				.set({ columnId: toColumnId, position: keyBetween(before, after) })
+				.where(sql`${card.id} = (select ${old.id} from ${old})`)
+				.returning(),
+		);
+		const nameOf = (columnId: SQLWrapper) =>
+			sql`(select ${boardColumn.name} from ${boardColumn} where ${boardColumn.id} = ${columnId})`;
+		const recorded = db.$with("recorded", {}).as(
+			recordActivity(ownerId, [
+				{
+					kind: "column",
+					cardId: sql`${updated.id}`,
+					from: nameOf(old.columnId),
+					to: nameOf(updated.columnId),
+					source: sql`${updated} inner join ${old} on ${updated.id} = ${old.id}`,
+					where: sql`${updated.boardId} is not null and ${updated.columnId} <> ${old.columnId}`,
+				},
+			]),
+		);
+		const [saved] = await db
+			.with(old, updated, recorded)
+			.select()
+			.from(updated);
+		return saved;
 	});
 }
 
