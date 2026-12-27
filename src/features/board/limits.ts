@@ -1,3 +1,7 @@
+// Relative `.ts` import so Node can load this file directly, like the queries
+// that use it.
+import { PlannedError } from "../errors/planned-error.ts";
+
 /**
  * The most a User can create, so one User can't fill the shared database:
  * Boards (archived ones included) and Templates per User, Columns and Labels
@@ -25,7 +29,7 @@ const MESSAGES: Record<Limited, string> = {
 
 /** The error of a create that would pass a limit. */
 export function limitError(what: Limited): Error {
-	return new Error(MESSAGES[what]);
+	return new PlannedError(MESSAGES[what]);
 }
 
 /**
