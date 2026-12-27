@@ -1,5 +1,20 @@
-import { act, render, screen, within } from "@testing-library/react";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterContextProvider,
+} from "@tanstack/react-router";
+import {
+	act,
+	createEvent,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { type CardActions, CardDialog } from "./CardDialog";
@@ -28,6 +43,44 @@ function actions(overrides: Partial<CardActions> = {}): CardActions {
 		delete: vi.fn(async () => {}),
 		close: vi.fn(),
 		...overrides,
+	};
+}
+
+/** A router on the Board, for the dialog's links to the Card's page. */
+function boardRouter() {
+	const root = createRootRoute();
+	return createRouter({
+		routeTree: root.addChildren([
+			createRoute({ getParentRoute: () => root, path: "/boards/$boardId" }),
+			createRoute({
+				getParentRoute: () => root,
+				path: "/boards/$boardId/cards/$card",
+			}),
+		]),
+		history: createMemoryHistory({ initialEntries: ["/", "/boards/b1"] }),
+	});
+}
+
+/** The dialog of a Card on a Board, which has an identifier and a page. */
+function renderOnBoard(
+	changes: Partial<ComponentProps<typeof CardDialog>["card"]> = {},
+) {
+	const given = actions();
+	const router = boardRouter();
+	render(
+		<RouterContextProvider router={router}>
+			<CardDialog
+				card={{ ...card, identifier: "GAR-7", ...changes }}
+				boardId="b1"
+				columns={columns}
+				actions={given}
+			/>
+		</RouterContextProvider>,
+	);
+	return {
+		actions: given,
+		user: userEvent.setup(),
+		history: router.history,
 	};
 }
 
@@ -62,13 +115,7 @@ describe("CardDialog", () => {
 	});
 
 	it("shows the Card identifier", () => {
-		render(
-			<CardDialog
-				card={{ ...card, identifier: "GAR-7" }}
-				columns={columns}
-				actions={actions()}
-			/>,
-		);
+		renderOnBoard();
 
 		expect(screen.getByText("GAR-7")).toBeInTheDocument();
 		expect(screen.getByRole("dialog")).toHaveAccessibleDescription("GAR-7");
@@ -295,22 +342,9 @@ describe("CardDialog", () => {
 });
 
 describe("CardDialog's Copy link", () => {
-	function renderWithIdentifier() {
-		const user = userEvent.setup();
-		render(
-			<CardDialog
-				card={{ ...card, identifier: "GAR-7" }}
-				boardId="b1"
-				columns={columns}
-				actions={actions()}
-			/>,
-		);
-		return user;
-	}
-
 	it("copies the address of the Card's page, without the Label filter, and confirms it", async () => {
 		window.history.replaceState(null, "", "/boards/b1?card=dig&labels=l1");
-		const user = renderWithIdentifier();
+		const { user } = renderOnBoard();
 
 		await pick(user, "Copy link");
 
@@ -321,7 +355,7 @@ describe("CardDialog's Copy link", () => {
 	});
 
 	it("says so when the link can't be copied", async () => {
-		const user = renderWithIdentifier();
+		const { user } = renderOnBoard();
 		vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
 			new Error("denied"),
 		);
@@ -334,16 +368,17 @@ describe("CardDialog's Copy link", () => {
 	});
 
 	it("comes before Delete card in the ⋯ menu, which is destructive", async () => {
-		const user = renderWithIdentifier();
+		const { user } = renderOnBoard();
 
 		await user.click(screen.getByRole("button", { name: "Card actions" }));
 
 		const items = screen.getAllByRole("menuitem");
 		expect(items.map((item) => item.textContent)).toEqual([
+			"Open full page",
 			"Copy link",
 			"Delete card",
 		]);
-		expect(items[1]).toHaveAttribute("data-variant", "destructive");
+		expect(items[2]).toHaveAttribute("data-variant", "destructive");
 	});
 
 	it("isn't offered for a Card without an identifier, like a Template's", async () => {
@@ -354,6 +389,111 @@ describe("CardDialog's Copy link", () => {
 		expect(
 			screen.getAllByRole("menuitem").map((item) => item.textContent),
 		).toEqual(["Delete card"]);
+	});
+});
+
+describe("CardDialog's links to the Card's page", () => {
+	const address = "/boards/b1/cards/GAR-7";
+	const identifier = () => screen.getByRole("link", { name: "GAR-7" });
+
+	type User = ReturnType<typeof userEvent.setup>;
+	/** The two links, and how to find each: one is in the ⋯ menu. */
+	const links: Array<[string, (user: User) => Promise<HTMLElement>]> = [
+		["the identifier", async () => identifier()],
+		[
+			"Open full page",
+			async (user) => {
+				await user.click(screen.getByRole("button", { name: "Card actions" }));
+				return screen.getByRole("menuitem", { name: "Open full page" });
+			},
+		],
+	];
+
+	it.each(links)("%s goes there, in place of the dialog", async (_, find) => {
+		const { user, history } = renderOnBoard();
+		const link = await find(user);
+		expect(link).toHaveAttribute("href", address);
+
+		await user.click(link);
+
+		expect(history.location.pathname).toBe(address);
+		// Replaced: Back goes to what was before the dialog.
+		expect(history.length).toBe(2);
+	});
+
+	it.each(links)("%s saves what is still being typed", async (_, find) => {
+		const { actions, user } = renderOnBoard();
+		await user.type(screen.getByRole("textbox", { name: "Title" }), "!");
+
+		// Without a blur, which would save it too.
+		fireEvent.click(await find(user));
+
+		expect(actions.update).toHaveBeenCalledExactlyOnceWith({
+			title: "Dig beds!",
+		});
+	});
+
+	it.each(links)(
+		"%s stays on a description that is too long to save, and says so",
+		async (_, find) => {
+			const { actions, user, history } = renderOnBoard({
+				description: "a".repeat(10_000),
+			});
+			await typeDescription(user, "b");
+
+			await user.click(await find(user));
+
+			expect(toast.error).toHaveBeenCalledWith(
+				"The description is too long to save. Shorten it first.",
+			);
+			expect(history.location.pathname).toBe("/boards/b1");
+			expect(screen.getByRole("dialog", { name: "Dig beds" })).toBeVisible();
+			expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+			expect(actions.update).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(links)(
+		"%s leaves a Ctrl-click to the browser, also when the description is too long",
+		async (_, find) => {
+			toast.error.mockClear();
+			const { user, history } = renderOnBoard({
+				description: "a".repeat(10_001),
+			});
+			const link = await find(user);
+
+			const click = createEvent.click(link, { ctrlKey: true });
+			fireEvent(link, click);
+
+			expect(click.defaultPrevented).toBe(false);
+			expect(history.location.pathname).toBe("/boards/b1");
+			expect(toast.error).not.toHaveBeenCalled();
+			expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+		},
+	);
+
+	it("closes the ⋯ menu on a middle-click, which opens a new tab", async () => {
+		const { user, history } = renderOnBoard();
+		await user.click(screen.getByRole("button", { name: "Card actions" }));
+
+		await user.pointer({
+			keys: "[MouseMiddle]",
+			target: screen.getByRole("menuitem", { name: "Open full page" }),
+		});
+
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+		expect(history.location.pathname).toBe("/boards/b1");
+	});
+
+	it("aren't there for a Card without a page, as on a Template", async () => {
+		const { user } = renderDialog();
+
+		await user.click(screen.getByRole("button", { name: "Card actions" }));
+
+		expect(screen.queryByRole("link", { hidden: true })).toBeNull();
+		expect(
+			screen.queryByRole("menuitem", { name: "Open full page" }),
+		).toBeNull();
 	});
 });
 

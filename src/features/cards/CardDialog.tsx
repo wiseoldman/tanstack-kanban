@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { toast } from "sonner";
 
 import {
@@ -32,10 +34,12 @@ export interface CardActions extends OpenCardActions {
  * when the User leaves the box (Enter too, for the title) or closes the
  * dialog, and a side panel with its Column, Labels and due date (on a Board,
  * given `dueDates`), which change as soon as something is picked. Too narrow
- * for both, the panel goes under the description. The ⋯ menu has Copy link
- * (only on a Board) and Delete card, which asks first. A blank
- * title is never saved; the old one comes back. A description that is too long
- * isn't either, and keeps the dialog open so that it isn't lost. The URL opens
+ * for both, the panel goes under the description. On a Board, the Card
+ * identifier and Open full page in the ⋯ menu are links to the Card's page,
+ * which takes the dialog's place. The menu also has Copy link (only on a
+ * Board) and Delete card, which asks first. A blank title is never saved; the
+ * old one comes back. A description that is too long isn't either, and keeps
+ * the dialog open so that it isn't lost. The URL opens
  * it, not a button, so `onCloseAutoFocus` says where focus goes when it closes.
  */
 export function CardDialog({
@@ -49,7 +53,7 @@ export function CardDialog({
 	onCloseAutoFocus,
 }: {
 	card: OpenCard;
-	/** The Card's Board, for Copy link; none on a Template. */
+	/** The Card's Board, for the links to its page; none on a Template. */
 	boardId?: string;
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	/** The Board's Labels. */
@@ -64,11 +68,26 @@ export function CardDialog({
 	const room = useRoomAboveKeyboard();
 	const draft = useCardDraft(card, actions.update);
 
-	function close() {
-		if (draft.saveAll()) actions.close();
-		else {
+	/** Saves what is in the boxes. Says so, and is false, when it can't. */
+	function saveOrSay(): boolean {
+		const saved = draft.saveAll();
+		if (!saved) {
 			toast.error("The description is too long to save. Shorten it first.");
 		}
+		return saved;
+	}
+
+	function close() {
+		if (saveOrSay()) actions.close();
+	}
+
+	/** On a click on a link to the Card's page, which takes this one's place. */
+	function openPage(event: MouseEvent) {
+		// These open a new tab or window, and leave the dialog as it is.
+		if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+			return;
+		}
+		if (!saveOrSay()) event.preventDefault();
 	}
 
 	return (
@@ -77,7 +96,9 @@ export function CardDialog({
 				style={room}
 				className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2 sm:max-w-[min(64rem,calc(100%-2rem))]"
 				// A Template's Card has no identifier to describe it with.
-				{...(!card.identifier && { "aria-describedby": undefined })}
+				{...(!(card.identifier && boardId) && {
+					"aria-describedby": undefined,
+				})}
 				// Open on the Card itself, not in its title: Radix would focus the
 				// title and select it all, so one keypress replaced it (#194).
 				onOpenAutoFocus={(event) => {
@@ -89,9 +110,21 @@ export function CardDialog({
 				{/* In line with the ⋯ menu and the X. */}
 				<DialogHeader className="-mt-2 h-7 shrink-0 justify-center">
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>
-					{card.identifier && (
-						<DialogDescription className="font-mono tabular-nums">
-							{card.identifier}
+					{card.identifier && boardId && (
+						<DialogDescription
+							asChild
+							// Taller and wider to a finger than it looks, up to the
+							// title below it.
+							className="relative self-start rounded-sm font-mono tabular-nums underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
+						>
+							<Link
+								to="/boards/$boardId/cards/$card"
+								params={{ boardId, card: card.identifier }}
+								replace
+								onClick={openPage}
+							>
+								{card.identifier}
+							</Link>
 						</DialogDescription>
 					)}
 				</DialogHeader>
@@ -121,6 +154,7 @@ export function CardDialog({
 					title={card.title}
 					identifier={card.identifier}
 					boardId={boardId}
+					onOpenPage={openPage}
 					onDelete={() => deleteOrSay(actions)}
 					className="absolute top-2 right-10"
 				/>

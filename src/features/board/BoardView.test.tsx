@@ -1,4 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRouter,
+	RouterContextProvider,
+} from "@tanstack/react-router";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -111,9 +117,16 @@ async function show(initial: BoardSearch, board = garden) {
 		queryFn: async () => server.now as typeof garden | null,
 	};
 	await client.fetchQuery(query);
+	// Only for the open Card's links to its page, which no test follows.
+	const router = createRouter({
+		routeTree: createRootRoute(),
+		history: createMemoryHistory(),
+	});
 	render(
 		<QueryClientProvider client={client}>
-			<Page query={query} initial={initial} onAddress={onAddress} />
+			<RouterContextProvider router={router}>
+				<Page query={query} initial={initial} onAddress={onAddress} />
+			</RouterContextProvider>
 		</QueryClientProvider>,
 	);
 	return {
