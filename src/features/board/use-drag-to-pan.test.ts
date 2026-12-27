@@ -13,14 +13,10 @@ function columnsList({ scrollWidth = 1200, clientWidth = 800 } = {}) {
 	list.innerHTML = `
 		<li data-testid="column">
 			<div data-testid="header">
-				<button type="button" data-testid="handle"><svg data-testid="grip"></svg></button>
 				<h2><button type="button" data-testid="name">To do</button></h2>
 				<input data-testid="rename" />
 			</div>
 			<ul><li><button type="button" data-testid="card">Buy seeds</button></li></ul>
-			<a href="/" data-testid="link">A link</a>
-			<textarea data-testid="text"></textarea>
-			<div role="button" tabindex="0" data-testid="role-button">Role button</div>
 		</li>`;
 	let scrollLeft = 0;
 	Object.defineProperties(list, {
@@ -51,27 +47,16 @@ afterEach(async () => {
 });
 
 describe("startsPan", () => {
-	it("starts a pan on empty board space: the list, a Column, its header", () => {
-		const { list, byTestId } = columnsList();
+	it("starts a pan on the space around the Columns", () => {
+		const { list } = columnsList();
 
 		expect(startsPan(list, list)).toBe(true);
-		expect(startsPan(byTestId("column"), list)).toBe(true);
-		expect(startsPan(byTestId("header"), list)).toBe(true);
 	});
 
-	it("leaves Cards, handles, buttons, links and text fields to what they do", () => {
+	it("doesn't start a pan inside a Column, which moves the Column instead", () => {
 		const { list, byTestId } = columnsList();
 
-		for (const testId of [
-			"card",
-			"handle",
-			"grip",
-			"name",
-			"rename",
-			"link",
-			"text",
-			"role-button",
-		]) {
+		for (const testId of ["column", "header", "name", "rename", "card"]) {
 			expect(startsPan(byTestId(testId), list), testId).toBe(false);
 		}
 	});
@@ -137,12 +122,12 @@ const release = (x: number) =>
 
 describe("useDragToPan", () => {
 	it("is ready to pan when the list overflows, and pans with a mouse drag", () => {
-		const { list, byTestId } = columnsList();
+		const { list } = columnsList();
 		const props = panOn(list);
 		act(() => props().onPointerEnter());
 		expect(props()["data-pan"]).toBe("ready");
 
-		press(props(), byTestId("column"), { x: 300 });
+		press(props(), list, { x: 300 });
 		moveTo(250);
 		expect(props()["data-pan"]).toBe("panning");
 		expect(list.scrollLeft).toBe(50);
@@ -180,13 +165,13 @@ describe("useDragToPan", () => {
 		expect(list.scrollLeft).toBe(0);
 	});
 
-	it("doesn't pan from a Card or a Column's handle", () => {
+	it("doesn't pan from a Card or a Column", () => {
 		const { list, byTestId } = columnsList();
 		const props = panOn(list);
 
 		press(props(), byTestId("card"));
 		moveTo(200);
-		press(props(), byTestId("handle"));
+		press(props(), byTestId("column"));
 		moveTo(200);
 
 		expect(list.scrollLeft).toBe(0);

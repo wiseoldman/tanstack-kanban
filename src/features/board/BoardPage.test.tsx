@@ -711,12 +711,120 @@ describe("BoardPage", () => {
 		expect(actions.deleteColumn).toHaveBeenCalledWith("doing");
 	});
 
-	it("gives each Column a handle to move it with", () => {
+	it("gives each Column a button to move it with the keyboard", () => {
 		renderPage();
 
 		expect(
 			screen.getByRole("button", { name: "Move column Doing" }),
 		).toBeInTheDocument();
+	});
+});
+
+describe("BoardPage's Column dragging", () => {
+	/** Presses the mouse on `target` and moves it past a click's few pixels. */
+	function dragFrom(target: Element, press: MouseEventInit = {}) {
+		fireEvent.mouseDown(target, { clientX: 100, clientY: 100, ...press });
+		fireEvent.mouseMove(document, { clientX: 140, clientY: 100 });
+	}
+
+	/** What is being dragged, as a screen reader hears it. */
+	const dragged = () =>
+		screen
+			.getAllByRole("status")
+			.map((status) => status.textContent)
+			.join("");
+
+	const column = (name: string) => screen.getByRole("listitem", { name });
+
+	// Ends the drag. dnd-kit keeps clicks from reaching the page for 50ms
+	// after one, which would swallow the next test's.
+	afterEach(async () => {
+		fireEvent.mouseUp(document);
+		await act(() => new Promise((passed) => setTimeout(passed, 60)));
+	});
+
+	it.each([
+		["the Column's own space", () => column("Doing")],
+		["its name", () => screen.getByRole("button", { name: "Doing" })],
+		[
+			"Add card",
+			() => within(column("Doing")).getByRole("button", { name: "Add card" }),
+		],
+		[
+			"Delete column",
+			() => screen.getByRole("button", { name: "Delete column Doing" }),
+		],
+	])("moves the Column from %s", async (_, target) => {
+		renderPage();
+
+		dragFrom(target());
+
+		await waitFor(() => expect(dragged()).toMatch(/column Doing/i));
+	});
+
+	it("moves the Card, not its Column, from a Card", async () => {
+		renderPage();
+
+		dragFrom(screen.getByRole("button", { name: "Dig beds" }));
+
+		await waitFor(() => expect(dragged()).toMatch(/card Dig beds/i));
+		expect(document.querySelector(".column-lifted")).toBeNull();
+	});
+
+	/** Waits long enough for a drag to have started, and expects none. */
+	async function expectNoDrag() {
+		await act(() => new Promise((passed) => setTimeout(passed, 50)));
+		expect(dragged()).toBe("");
+		expect(document.querySelector(".column-lifted")).toBeNull();
+	}
+
+	it("leaves the rename box to select text", async () => {
+		const { user } = renderPage();
+		await user.click(screen.getByRole("button", { name: "Doing" }));
+
+		dragFrom(screen.getByRole("textbox", { name: "Column name" }));
+
+		await expectNoDrag();
+	});
+
+	it("moves nothing from inside the Delete column dialog", async () => {
+		const { user } = renderPage();
+		await user.click(
+			screen.getByRole("button", { name: "Delete column Doing" }),
+		);
+
+		dragFrom(screen.getByRole("alertdialog"));
+
+		await expectNoDrag();
+	});
+
+	it("moves nothing with the middle mouse button", async () => {
+		renderPage();
+
+		dragFrom(column("Doing"), { button: 1 });
+
+		await expectNoDrag();
+	});
+
+	it("leaves the Column's scrollbar to scroll, and moves it from beside", async () => {
+		renderPage();
+		const scroller = column("To do").querySelector<HTMLElement>(
+			'[data-slot="column-cards"]',
+		);
+		if (!scroller) throw new Error("no Cards area");
+		// jsdom has no layout or Tailwind: 200px wide, the last 15 a scrollbar.
+		scroller.style.overflowY = "auto";
+		Object.defineProperties(scroller, {
+			offsetWidth: { value: 200 },
+			clientWidth: { value: 185 },
+		});
+
+		dragFrom(scroller, { clientX: 190 });
+		await expectNoDrag();
+		fireEvent.mouseUp(document);
+
+		dragFrom(scroller, { clientX: 100 });
+		await waitFor(() => expect(dragged()).toMatch(/column To do/i));
 	});
 });
 

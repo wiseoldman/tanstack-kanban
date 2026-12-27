@@ -97,28 +97,6 @@ async function boxOf(locator: Locator) {
 	return box;
 }
 
-/**
- * Waits until the element has stayed in the same place for ten frames in a
- * row. A slide moves it on nearly every frame, so ten is long enough not to
- * mistake the moment before it starts, or its slow end, for standing still.
- */
-const stoppedMoving = (locator: Locator) =>
-	locator.evaluate(
-		(element) =>
-			new Promise<void>((resolve) => {
-				let last = element.getBoundingClientRect();
-				let still = 0;
-				const check = () => {
-					const now = element.getBoundingClientRect();
-					still = now.x === last.x && now.y === last.y ? still + 1 : 0;
-					last = now;
-					if (still === 10) resolve();
-					else requestAnimationFrame(check);
-				};
-				requestAnimationFrame(check);
-			}),
-	);
-
 /** A mouse that drags up and down at `x`. */
 function mousePointer(page: Page, x: number) {
 	return {
@@ -180,11 +158,8 @@ test("a long Column scrolls its Cards by itself, under a fixed header", async ({
 
 	const heading = page.getByRole("heading", { level: 1 });
 	const columnName = column(page, "To do").getByRole("heading", { level: 2 });
-	// Where the device can hover, pointing at the Column slides its name right
-	// to make room for the drag handle: measure once that has ended.
 	const area = await boxOf(scroller);
 	await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
-	await stoppedMoving(columnName);
 	const before = {
 		heading: await boxOf(heading),
 		columnName: await boxOf(columnName),

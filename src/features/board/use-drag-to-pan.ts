@@ -6,27 +6,17 @@ import {
 	useState,
 } from "react";
 
-/**
- * What a press keeps doing what it does today on, instead of panning: Cards
- * and Column handles (buttons), the inline Column name (a button, then a
- * text field), links and other controls.
- */
-const NOT_PANNABLE =
-	"button, a[href], input, textarea, select, label, [contenteditable], [role='button']";
-
 /** How far, in pixels, the mouse moves before a press becomes a pan. */
 const PAN_THRESHOLD = 3;
 
 /**
- * Whether a press on `target` starts a pan of `list`: it is empty board
- * space inside the list (between Columns, or a Column's own background and
- * header), not a control. A dialog opened from the list sits outside it,
- * though React passes its events up through the list.
+ * Whether a press on `target` starts a pan of `list`: only on the list's own
+ * space, between, below or beside the Columns. A press inside a Column moves
+ * the Column or uses what is there, and one in a dialog opened from the list
+ * isn't in the list, though React passes its events up through it.
  */
 export function startsPan(target: EventTarget | null, list: Element): boolean {
-	if (!(target instanceof Element) || !list.contains(target)) return false;
-	const control = target.closest(NOT_PANNABLE);
-	return control === null || !list.contains(control);
+	return target === list;
 }
 
 /**
@@ -57,7 +47,8 @@ type Press = Pick<
 
 /**
  * Drag-to-pan for a list that scrolls sideways (the Board's Columns): a
- * mouse press on empty space in it and a drag scroll it with the pointer.
+ * mouse press on the space around its items and a drag scroll it with the
+ * pointer.
  * Spread the returned props on the list element `ref` points to.
  *
  * `data-pan` is "ready" while the list overflows, for a grab cursor, and

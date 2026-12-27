@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
@@ -79,22 +79,82 @@ async function slowSaves(page: Page) {
 	};
 }
 
-/**
- * Where a Column's drag handle is once the pointer is over its Column: on a
- * desktop the grip has no width until then, as a person sees it appear
- * before grabbing it.
- */
-async function gripOf(page: Page, columnName: string) {
-	await columnList(page)
-		.getByRole("listitem", { name: columnName, exact: true })
-		.hover();
-	const handle = page.getByRole("button", {
-		name: `Move column ${columnName}`,
-	});
-	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(28);
-	const box = await handle.boundingBox();
-	if (!box) throw new Error(`handle of ${columnName} not on screen`);
+const columnNamed = (page: Page, name: string) =>
+	columnList(page).getByRole("listitem", { name, exact: true });
+
+async function boxOf(locator: Locator) {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error("not laid out");
 	return box;
+}
+
+/** The middle of `locator` on screen. */
+async function middleOf(locator: Locator) {
+	const box = await boxOf(locator);
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** The middle of the Column's name, which it can be dragged by. */
+const nameSpot = (page: Page, name: string) =>
+	middleOf(columnNamed(page, name).getByRole("button", { name, exact: true }));
+
+/** Presses the mouse at `from`, moves it to `to` in steps and lets go. */
+async function dragMouse(
+	page: Page,
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+) {
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(to.x, to.y, { steps: 20 });
+	await page.mouse.up();
+}
+
+/** The lifted copy of the Column being dragged. */
+const lifted = (page: Page) => page.locator(".column-lifted");
+
+/** Creates an own Template and opens it. */
+async function openNewTemplate(page: Page, name: string) {
+	await signIn(page, { path: "/templates" });
+	const dialog = page.getByRole("dialog", { name: "New template" });
+	await clickUntil(
+		page.getByRole("button", { name: "New", exact: true }),
+		dialog,
+	);
+	await dialog.getByRole("textbox").fill(name);
+	await dialog.getByRole("button", { name: "Create", exact: true }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/**
+ * A finger on the screen. Playwright can only tap, so the touches go through
+ * Chrome's DevTools protocol, as a phone's touchscreen would.
+ */
+async function finger(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	const send = (
+		type: "touchStart" | "touchMove" | "touchEnd",
+		touchPoints: Array<{ x: number; y: number }>,
+	) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+	return {
+		down: (at: { x: number; y: number }) => send("touchStart", [at]),
+		/** Slides from one place to another over ten frames. */
+		slide: async (
+			from: { x: number; y: number },
+			to: { x: number; y: number },
+		) => {
+			for (let step = 1; step <= 10; step++) {
+				await send("touchMove", [
+					{
+						x: from.x + ((to.x - from.x) * step) / 10,
+						y: from.y + ((to.y - from.y) * step) / 10,
+					},
+				]);
+				await page.waitForTimeout(16);
+			}
+		},
+		up: () => send("touchEnd", []),
+	};
 }
 
 test("renames the Board by clicking its name, and deletes it after confirming", async ({
@@ -385,22 +445,27 @@ test("reorders Columns by dragging with the mouse, and the order stays after a r
 	await openNewBoard(page, "Garden");
 	await addColumns(page, ["To do", "Doing", "Done"]);
 
-	const to = await gripOf(page, "To do");
-	const from = await gripOf(page, "Done");
-	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	const to = await nameSpot(page, "To do");
+	const from = await nameSpot(page, "Done");
+	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
-	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
-		steps: 20,
-	});
+	await page.mouse.move(to.x, to.y, { steps: 20 });
 	// A lifted copy rides the pointer, outside the sideways-scrolling list,
 	// so neither the list nor the header or sidebar clips it.
-	const lifted = page.locator(".column-lifted");
-	await expect(lifted).toContainText("Done");
+	await expect(lifted(page)).toContainText("Done");
+	// The copy has no grip, so its name starts where the Column's does.
+	const copy = await boxOf(lifted(page));
+	const copyName = await boxOf(lifted(page).getByText("Done", { exact: true }));
+	expect(copyName.x - copy.x).toBeLessThan(12);
 	await expect(
 		page.getByRole("list", { name: "Columns" }).locator(".column-lifted"),
 	).toHaveCount(0);
 	await page.mouse.up();
-	await expect(lifted).toHaveCount(0);
+	await expect(lifted(page)).toHaveCount(0);
+	// Letting go of the name ends the drag; it doesn't open for renaming.
+	await expect(page.getByRole("textbox", { name: "Column name" })).toHaveCount(
+		0,
+	);
 
 	await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
 	await page.reload();
@@ -513,14 +578,11 @@ for (const by of ["mouse", "keyboard"] as const) {
 
 		const handle = page.getByRole("button", { name: "Move column Done" });
 		if (by === "mouse") {
-			const to = await gripOf(page, "To do");
-			const from = await gripOf(page, "Done");
-			await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-			await page.mouse.down();
-			await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
-				steps: 20,
-			});
-			await page.mouse.up();
+			await dragMouse(
+				page,
+				await nameSpot(page, "Done"),
+				await nameSpot(page, "To do"),
+			);
 		} else {
 			const announced = (text: string) =>
 				expect(page.getByText(text, { exact: true })).toBeAttached();
@@ -615,45 +677,31 @@ test("renaming a Column, its name box's focus ring isn't clipped by the Columns 
 	expect(box.y + box.height + ring).toBeLessThanOrEqual(visible.bottom);
 });
 
-test("where the device can hover, a Column's drag handle shows only on hover or keyboard focus", async ({
+test("a Column shows no drag handle at rest, on hover or on touch, only on keyboard focus", async ({
 	page,
-	isMobile,
 }) => {
-	test.skip(isMobile, "desktop layout only");
 	await openNewBoard(page, "Garden");
 	await addColumns(page, ["To do", "Doing"]);
 
-	const column = columnList(page).getByRole("listitem", { name: "To do" });
+	const column = columnNamed(page, "To do");
 	const handle = page.getByRole("button", { name: "Move column To do" });
 	const doingHandle = page.getByRole("button", { name: "Move column Doing" });
 	const name = columnNames(page).first();
 
-	// At rest, with the pointer away from the Columns, no grip shows and it
-	// takes no room: the name starts at the Column's left padding.
+	// The name starts at the Column's left padding: 1px border + p-2.
 	await page.mouse.move(0, 0);
 	await expect.poll(() => opacityOf(handle)).toBe(0);
-	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(0);
-	const columnBox = await column.boundingBox();
-	const nameAtRest = await name.boundingBox();
-	if (!columnBox || !nameAtRest) throw new Error("Column not laid out");
-	// 1px border + p-2.
-	expect(nameAtRest.x - columnBox.x).toBeCloseTo(9, 0);
+	const atRest = await boxOf(name);
+	expect(atRest.x - (await boxOf(column)).x).toBeCloseTo(9, 0);
 
-	// Hovering anywhere on the Column grows its grip in, and the name
-	// slides right to make room.
-	await column.getByRole("heading", { level: 2 }).hover();
-	await expect.poll(() => opacityOf(handle)).toBe(1);
-	await expect.poll(async () => (await handle.boundingBox())?.width).toBe(28);
-	// The grip (28px) plus the row's gap (4px).
-	await expect
-		.poll(async () => ((await name.boundingBox())?.x ?? 0) - nameAtRest.x)
-		.toBeCloseTo(32, 0);
-	await expect.poll(() => opacityOf(doingHandle)).toBe(0);
+	// Hovering changes nothing, also after any slide would have ended.
+	await name.hover();
+	await page.waitForTimeout(300);
+	expect(await opacityOf(handle)).toBe(0);
+	expect(await boxOf(name)).toEqual(atRest);
 
 	// Tab from the end of one Column reaches the next Column's handle, which
 	// shows, at full size, while it has focus.
-	await page.mouse.move(0, 0);
-	await expect.poll(() => opacityOf(handle)).toBe(0);
 	await column.getByRole("button", { name: "Add card" }).focus();
 	await page.keyboard.press("Tab");
 	await expect(doingHandle).toBeFocused();
@@ -661,18 +709,161 @@ test("where the device can hover, a Column's drag handle shows only on hover or 
 	await expect
 		.poll(async () => (await doingHandle.boundingBox())?.width)
 		.toBe(28);
+	expect(
+		await doingHandle.evaluate((el) => getComputedStyle(el).outlineWidth),
+	).toBe("2px");
 });
 
-test("on a phone, a Column's drag handle always shows", async ({
+for (const kind of ["Board", "Template"] as const) {
+	test(`on a ${kind}, a Column drags by its empty space, Add card and Delete column, whose clicks still work`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(isMobile, "the mouse; touch has its own test below");
+		if (kind === "Board") await openNewBoard(page, "Garden");
+		else await openNewTemplate(page, "Garden");
+		await addColumns(page, ["To do", "Doing", "Done"]);
+		const doneColumn = columnNamed(page, "Done");
+
+		// The empty space right of the name.
+		const space = await boxOf(doneColumn);
+		await dragMouse(
+			page,
+			{ x: space.x + space.width / 2, y: space.y + 22 },
+			await nameSpot(page, "To do"),
+		);
+		await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
+		await expect(lifted(page)).toHaveCount(0);
+
+		// Two Columns to the right by Add card, and back by Delete column.
+		const addCard = doneColumn.getByRole("button", { name: "Add card" });
+		const from = await middleOf(addCard);
+		const doing = await middleOf(columnNamed(page, "Doing"));
+		await dragMouse(page, from, { x: doing.x, y: from.y });
+		await expect(columnNames(page)).toHaveText(["To do", "Doing", "Done"]);
+		await expect(lifted(page)).toHaveCount(0);
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+
+		const remove = page.getByRole("button", { name: "Delete column Done" });
+		const toDo = await boxOf(columnNamed(page, "To do"));
+		const bin = await middleOf(remove);
+		await dragMouse(page, bin, { x: toDo.x + toDo.width - 20, y: bin.y });
+		await expect(columnNames(page)).toHaveText(["Done", "To do", "Doing"]);
+		await expect(lifted(page)).toHaveCount(0);
+		await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+		// Just clicked, each still does its own thing.
+		await addCard.click();
+		await expect(page.getByRole("dialog", { name: "New card" })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await doneColumn.getByRole("button", { name: "Done", exact: true }).click();
+		await expect(
+			page.getByRole("textbox", { name: "Column name" }),
+		).toBeFocused();
+		await page.keyboard.press("Escape");
+		await remove.click();
+		await expect(page.getByRole("alertdialog")).toBeVisible();
+	});
+
+	test(`on a phone's ${kind}, press and hold drags a Column, while a swipe scrolls and a tap renames`, async ({
+		page,
+		isMobile,
+	}) => {
+		test.skip(!isMobile, "touch only");
+		if (kind === "Board") await openNewBoard(page, "Garden");
+		else await openNewTemplate(page, "Garden");
+		await addColumns(page, ["To do", "Doing", "Done"]);
+		const list = columnList(page);
+		await page
+			.getByRole("tablist", { name: "Jump to column" })
+			.getByRole("tab", { name: "To do" })
+			.click();
+		await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0);
+		const touch = await finger(page);
+
+		for (const [by, order] of [
+			["name", ["Doing", "To do", "Done"]],
+			["empty space", ["To do", "Doing", "Done"]],
+		] as const) {
+			// The first Column, by its name or the space right of that.
+			const first = columnNamed(page, order[1]);
+			const box = await boxOf(first);
+			const from =
+				by === "name"
+					? await nameSpot(page, order[1])
+					: { x: box.x + 110, y: box.y + 22 };
+			await touch.down(from);
+			await expect(lifted(page), by).toContainText(order[1]);
+			expect(await page.evaluate(() => String(getSelection()))).toBe("");
+			// Past half of the second Column, short of the screen's right fifth,
+			// where dragging scrolls the Columns.
+			await touch.slide(from, { x: from.x + box.width * 0.6, y: from.y });
+			await touch.up();
+			await expect(columnNames(page), by).toHaveText([...order]);
+			await expect(lifted(page)).toHaveCount(0);
+			await page
+				.getByRole("tablist", { name: "Jump to column" })
+				.getByRole("tab", { name: order[0] })
+				.click();
+			await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0);
+		}
+
+		// A swipe from the name scrolls the Columns and moves none.
+		const name = await nameSpot(page, "To do");
+		const start = { x: name.x + 250, y: name.y };
+		await touch.down(start);
+		await touch.slide(start, { x: start.x - 240, y: start.y });
+		await expect(lifted(page)).toHaveCount(0);
+		await touch.up();
+		await expect
+			.poll(() => list.evaluate((el) => el.scrollLeft))
+			.toBeGreaterThan(100);
+		await expect(columnNames(page)).toHaveText(["To do", "Doing", "Done"]);
+
+		// A tap on a name still opens it for renaming.
+		await columnNamed(page, "Doing")
+			.getByRole("button", { name: "Doing", exact: true })
+			.tap();
+		await expect(
+			page.getByRole("textbox", { name: "Column name" }),
+		).toBeFocused();
+	});
+}
+
+test("dragging in the rename box selects text, and in the Delete column dialog moves nothing", async ({
 	page,
 	isMobile,
 }) => {
-	test.skip(!isMobile, "phone layout only");
+	test.skip(isMobile, "mouse only");
 	await openNewBoard(page, "Garden");
-	await addColumns(page, ["To do"]);
+	await addColumns(page, ["To do", "Doing"]);
 
-	const handle = page.getByRole("button", { name: "Move column To do" });
-	await expect(handle).toBeVisible();
-	await expect.poll(() => opacityOf(handle)).toBe(1);
-	expect((await handle.boundingBox())?.width).toBe(28);
+	await page.getByRole("button", { name: "To do", exact: true }).click();
+	const nameBox = page.getByRole("textbox", { name: "Column name" });
+	await expect(nameBox).toBeFocused();
+	const box = await boxOf(nameBox);
+	const y = box.y + box.height / 2;
+	await page.mouse.move(box.x + 2, y);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 100, y, { steps: 10 });
+	await expect(lifted(page)).toHaveCount(0);
+	await page.mouse.up();
+	expect(
+		await nameBox.evaluate((el: HTMLInputElement) =>
+			el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0),
+		),
+	).toBe("To do");
+	await page.keyboard.press("Escape");
+
+	await page.getByRole("button", { name: "Delete column To do" }).click();
+	const dialog = page.getByRole("alertdialog");
+	const title = await middleOf(dialog.getByRole("heading"));
+	await page.mouse.move(title.x, title.y);
+	await page.mouse.down();
+	await page.mouse.move(title.x + 200, title.y, { steps: 10 });
+	await expect(lifted(page)).toHaveCount(0);
+	await page.mouse.up();
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(columnNames(page)).toHaveText(["To do", "Doing"]);
 });
