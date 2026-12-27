@@ -1,18 +1,32 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AddColumnDialog } from "./AddColumnDialog";
 
+/** The dialog with a button that opens it, as the board view has. */
+function Opener({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<button type="button" onClick={() => setOpen(true)}>
+				Open
+			</button>
+			<AddColumnDialog onAdd={onAdd} open={open} onOpenChange={setOpen} />
+		</>
+	);
+}
+
 async function openDialog() {
-	await userEvent.click(screen.getByRole("button", { name: "Add column" }));
+	await userEvent.click(screen.getByRole("button", { name: "Open" }));
 	return screen.getByRole("dialog", { name: "Add column" });
 }
 
 describe("AddColumnDialog", () => {
 	it("asks for a name, adds the Column with it, and closes", async () => {
 		const onAdd = vi.fn(async () => {});
-		render(<AddColumnDialog onAdd={onAdd} />);
+		render(<Opener onAdd={onAdd} />);
 
 		await openDialog();
 		await userEvent.type(screen.getByLabelText("Name"), "  Review  {Enter}");
@@ -23,7 +37,7 @@ describe("AddColumnDialog", () => {
 
 	it("can't add a Column without a name", async () => {
 		const onAdd = vi.fn(async () => {});
-		render(<AddColumnDialog onAdd={onAdd} />);
+		render(<Opener onAdd={onAdd} />);
 
 		await openDialog();
 		const add = screen.getByRole("button", { name: "Add" });
@@ -37,7 +51,7 @@ describe("AddColumnDialog", () => {
 
 	it("takes a name of at most 40 characters", async () => {
 		const onAdd = vi.fn(async () => {});
-		render(<AddColumnDialog onAdd={onAdd} />);
+		render(<Opener onAdd={onAdd} />);
 
 		await openDialog();
 		await userEvent.type(screen.getByLabelText("Name"), "x".repeat(45));
@@ -48,7 +62,7 @@ describe("AddColumnDialog", () => {
 
 	it("stays open, says so and keeps the name when adding fails", async () => {
 		render(
-			<AddColumnDialog
+			<Opener
 				onAdd={async () => {
 					throw new Error("offline");
 				}}
@@ -75,7 +89,7 @@ describe("AddColumnDialog", () => {
 		"closes on %s without adding, and starts empty when opened again",
 		async (_, close) => {
 			const onAdd = vi.fn(async () => {});
-			render(<AddColumnDialog onAdd={onAdd} />);
+			render(<Opener onAdd={onAdd} />);
 
 			await openDialog();
 			await userEvent.type(screen.getByLabelText("Name"), "Review");

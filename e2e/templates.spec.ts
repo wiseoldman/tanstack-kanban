@@ -513,7 +513,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
-	await fits("Sprint", ["Add column", "Template actions"]);
+	await fits("Sprint", ["Template actions"]);
 
 	await nameIt(
 		page,
@@ -523,7 +523,7 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 		"Create board",
 	);
 	await expect(page).toHaveURL(BOARD_URL);
-	await fits("Board", ["Filter by label", "Add column", "Board actions"]);
+	await fits("Board", ["Filter by label", "Board actions"]);
 });
 
 test("an unknown Template is not found", async ({ page }) => {

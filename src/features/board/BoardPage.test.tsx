@@ -1,4 +1,5 @@
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -148,6 +149,22 @@ const headerButtons = () =>
 		.getAllByRole("button")
 		.map((b) => b.getAttribute("aria-label") ?? b.textContent);
 
+/** A Board without Columns, until one is added. */
+function EmptyBoard() {
+	const [shown, setShown] = useState<typeof columns>([]);
+	return (
+		<BoardPage
+			board={board}
+			columns={shown}
+			cards={[]}
+			actions={actions({
+				addColumn: async (name) => setShown([{ id: "new", name }]),
+			})}
+			onOpenCard={() => {}}
+		/>
+	);
+}
+
 /** Opens the header's actions menu and picks `item`. */
 async function pickFromMenu(
 	user: ReturnType<typeof userEvent.setup>,
@@ -274,18 +291,17 @@ describe("BoardPage", () => {
 		});
 	});
 
-	it("has a header with the name, then Filter, Add column and the actions menu", () => {
+	it("has a header with the name, then Filter and the actions menu, and no Add column", () => {
 		renderPage();
 
 		expect(headerButtons()).toEqual([
 			"Garden",
 			"Filter by label",
-			"Add column",
 			"Board actions",
 		]);
-		expect(screen.getAllByRole("button", { name: "Add column" })).toHaveLength(
-			1,
-		);
+		expect(
+			screen.queryByRole("button", { name: "Add column" }),
+		).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Delete board" }),
 		).not.toBeInTheDocument();
@@ -303,7 +319,7 @@ describe("BoardPage", () => {
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual(["Labels", "Make template", "Delete board"]);
+		).toEqual(["Add column", "Labels", "Make template", "Delete board"]);
 	});
 
 	it("archives the Board from the actions menu, given onArchive, with no confirmation", async () => {
@@ -328,7 +344,13 @@ describe("BoardPage", () => {
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual(["Labels", "Make template", "Archive board", "Delete board"]);
+		).toEqual([
+			"Add column",
+			"Labels",
+			"Make template",
+			"Archive board",
+			"Delete board",
+		]);
 		await user.click(
 			within(menu).getByRole("menuitem", { name: "Archive board" }),
 		);
@@ -390,7 +412,13 @@ describe("BoardPage", () => {
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual(["Labels", "Make template", "Unarchive board", "Delete board"]);
+		).toEqual([
+			"Add column",
+			"Labels",
+			"Make template",
+			"Unarchive board",
+			"Delete board",
+		]);
 		await user.click(
 			within(menu).getByRole("menuitem", { name: "Unarchive board" }),
 		);
@@ -421,7 +449,13 @@ describe("BoardPage", () => {
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual(["Labels", "Edit key", "Make template", "Delete board"]);
+		).toEqual([
+			"Add column",
+			"Labels",
+			"Edit key",
+			"Make template",
+			"Delete board",
+		]);
 		await user.click(within(menu).getByRole("menuitem", { name: "Edit key" }));
 		const dialog = screen.getByRole("dialog", { name: "Edit key" });
 		const key = within(dialog).getByRole("textbox", { name: "Key" });
@@ -480,9 +514,9 @@ describe("BoardPage", () => {
 		await user.keyboard("{Enter}");
 		const menu = await screen.findByRole("menu", { name: "Board actions" });
 		expect(
-			within(menu).getByRole("menuitem", { name: "Labels" }),
+			within(menu).getByRole("menuitem", { name: "Add column" }),
 		).toHaveFocus();
-		await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+		await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
 		await user.click(
 			within(
 				await screen.findByRole("alertdialog", { name: "Delete this board?" }),
@@ -573,15 +607,83 @@ describe("BoardPage", () => {
 		await waitFor(() => expect(dialog).not.toBeInTheDocument());
 	});
 
-	it("adds a Column through the Add column dialog", async () => {
+	it("adds a Column from the menu, and focus goes back to the menu button", async () => {
 		const { actions, user } = renderPage();
 
-		await user.click(screen.getByRole("button", { name: "Add column" }));
-		const dialog = screen.getByRole("dialog", { name: "Add column" });
+		await pickFromMenu(user, "Board actions", "Add column");
+		const dialog = await screen.findByRole("dialog", { name: "Add column" });
 		await user.type(within(dialog).getByLabelText("Name"), "Review{Enter}");
 
 		expect(actions.addColumn).toHaveBeenCalledExactlyOnceWith("Review");
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Board actions" }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("leaves another dialog open when a Column whose dialog was closed is saved", async () => {
+		let save = () => {};
+		const { user } = renderPage(
+			actions({
+				addColumn: () =>
+					new Promise<void>((resolve) => {
+						save = resolve;
+					}),
+			}),
+		);
+		await pickFromMenu(user, "Board actions", "Add column");
+		await user.type(screen.getByLabelText("Name"), "Review{Enter}");
+		await user.keyboard("{Escape}");
+		await pickFromMenu(user, "Board actions", "Labels");
+
+		await act(async () => save());
+
+		expect(screen.getByRole("dialog", { name: "Labels" })).toBeInTheDocument();
+	});
+
+	it("has an Add column button under “No columns yet.”, which takes focus back", async () => {
+		const { user } = renderPage(actions(), []);
+
+		const add = screen.getByRole("button", { name: "Add column" });
+		expect(screen.getByText("No columns yet.").parentElement).toContainElement(
+			add,
+		);
+		expect(screen.getByRole("banner")).not.toContainElement(add);
+		await user.click(add);
+		expect(
+			screen.getByRole("dialog", { name: "Add column" }),
+		).toBeInTheDocument();
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(add).toHaveFocus());
+
+		// From the menu, focus goes back to the menu button all the same.
+		await pickFromMenu(user, "Board actions", "Add column");
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Board actions" }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("sends focus to the menu button once the first Column has replaced the empty Board's Add column", async () => {
+		const user = userEvent.setup();
+		render(<EmptyBoard />);
+
+		await user.click(screen.getByRole("button", { name: "Add column" }));
+		await user.type(screen.getByLabelText("Name"), "To do{Enter}");
+
+		expect(columnHeadings()).toEqual(["To do"]);
+		expect(
+			screen.queryByRole("button", { name: "Add column" }),
+		).not.toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Board actions" }),
+			).toHaveFocus(),
+		);
 	});
 
 	it("renames a Column when its name is clicked", async () => {
@@ -864,14 +966,10 @@ describe("BoardPage for a Template", () => {
 		expect(dueDate()).not.toBeInTheDocument();
 	});
 
-	it("has a header with its name, then Add column and the actions menu", () => {
+	it("has a header with its name, then the actions menu", () => {
 		renderTemplate();
 
-		expect(headerButtons()).toEqual([
-			"Sprint",
-			"Add column",
-			"Template actions",
-		]);
+		expect(headerButtons()).toEqual(["Sprint", "Template actions"]);
 	});
 
 	it("puts Labels, Use template and Delete template in the actions menu, with a separator before Delete", async () => {
@@ -883,7 +981,7 @@ describe("BoardPage for a Template", () => {
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual(["Labels", "Use template", "Delete template"]);
+		).toEqual(["Add column", "Labels", "Use template", "Delete template"]);
 		const separator = within(menu).getByRole("separator");
 		expect(
 			separator.compareDocumentPosition(
@@ -1243,7 +1341,8 @@ describe("BoardPage's views", () => {
 		expect(onViewChange).toHaveBeenLastCalledWith("calendar");
 	});
 
-	it("shows the calendar instead of the Columns and Add column", () => {
+	it("shows the calendar instead of the Columns, with no Add column in the menu", async () => {
+		const user = userEvent.setup();
 		render(<BoardPage {...page} view="calendar" />);
 
 		expect(viewTab("Calendar")).toHaveAttribute("aria-selected", "true");
@@ -1256,6 +1355,18 @@ describe("BoardPage's views", () => {
 			"Filter by label",
 			"Board actions",
 		]);
+		await user.click(screen.getByRole("button", { name: "Board actions" }));
+		expect(
+			(await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+		).toEqual(["Labels", "Delete board"]);
+	});
+
+	it("has no Add column in the calendar of a Board without Columns", () => {
+		render(<BoardPage {...page} columns={[]} cards={[]} view="calendar" />);
+
+		expect(
+			screen.queryByRole("button", { name: "Add column" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("puts only the Cards the Label filter leaves in the calendar", () => {
@@ -1273,7 +1384,8 @@ describe("BoardPage's views", () => {
 		expect(calendar()).toBeInTheDocument();
 	});
 
-	it("has no calendar on a Template, whatever the view", () => {
+	it("has no calendar on a Template, whatever the view", async () => {
+		const user = userEvent.setup();
 		render(<BoardPage {...page} kind="template" view="calendar" />);
 
 		expect(
@@ -1281,8 +1393,9 @@ describe("BoardPage's views", () => {
 		).not.toBeInTheDocument();
 		expect(calendar()).not.toBeInTheDocument();
 		expect(cardTitles("To do")).toHaveLength(2);
+		await user.click(screen.getByRole("button", { name: "Template actions" }));
 		expect(
-			screen.getByRole("button", { name: "Add column" }),
+			await screen.findByRole("menuitem", { name: "Add column" }),
 		).toBeInTheDocument();
 	});
 });

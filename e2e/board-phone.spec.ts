@@ -260,7 +260,6 @@ test.describe("on a phone", () => {
 			// Every button sits below the name, on one row, inside the screen.
 			const buttons = [
 				...(kind === "Board" ? ["Filter by label"] : []),
-				"Add column",
 				`${kind} actions`,
 			];
 			const tops = new Set<number>();
@@ -327,7 +326,7 @@ test.describe("on a desktop", () => {
 
 			const nameBox = await box(header(page).getByRole("button", { name }));
 			const middle = nameBox.y + nameBox.height / 2;
-			for (const button of ["Filter by label", "Add column", "Board actions"]) {
+			for (const button of ["Filter by label", "Board actions"]) {
 				const { x, y, height } = await box(
 					header(page).getByRole("button", { name: button, exact: true }),
 				);

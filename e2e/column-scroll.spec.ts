@@ -202,9 +202,9 @@ test("a long Column scrolls its Cards by itself, under a fixed header", async ({
 
 	// The Board's header, the Column's header and its Add card stay in view.
 	await expect(heading).toBeInViewport({ ratio: 1 });
-	await expect(page.getByRole("button", { name: "Add column" })).toBeInViewport(
-		{ ratio: 1 },
-	);
+	await expect(
+		page.getByRole("button", { name: "Board actions" }),
+	).toBeInViewport({ ratio: 1 });
 	await expect(columnName).toBeInViewport({ ratio: 1 });
 	await expect(
 		column(page, "To do").getByRole("button", { name: "Add card" }),

@@ -88,8 +88,7 @@ describe("Creating past a limit", () => {
 	});
 
 	it("says so in the Add column dialog", async () => {
-		render(<AddColumnDialog onAdd={refusing("columns")} />);
-		await userEvent.click(screen.getByRole("button", { name: "Add column" }));
+		render(<AddColumnDialog onAdd={refusing("columns")} {...menuDialog} />);
 		await submitName("Name");
 
 		expect(screen.getByRole("alert")).toHaveTextContent(

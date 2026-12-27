@@ -8,11 +8,12 @@ import {
 	EllipsisIcon,
 	KeyRoundIcon,
 	type LucideIcon,
+	PlusIcon,
 	SquareKanbanIcon,
 	TagsIcon,
 	Trash2Icon,
 } from "lucide-react";
-import { type ComponentProps, useRef, useState } from "react";
+import { type ComponentProps, type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "#/components/ui/badge";
@@ -146,13 +147,22 @@ const WORDING = {
 	},
 } satisfies Record<BoardKind, unknown>;
 
-/** Which of the header's controlled dialogs is open, if any. */
+/**
+ * Which of the page's controlled dialogs is open, if any: the actions menu's,
+ * or the Add column dialog opened from the button on an empty Board.
+ */
 type MenuDialog =
-	"labels" | "edit-key" | "make-template" | "use-template" | "delete";
+	| "add-column"
+	| "add-first-column"
+	| "labels"
+	| "edit-key"
+	| "make-template"
+	| "use-template"
+	| "delete";
 
 /**
  * `/boards/<id>` and `/templates/<id>`. The header is the name, which
- * renames on click, then Add column and an actions menu ("⋯") with the
+ * renames on click, then an actions menu ("⋯") with Add column, the
  * Labels panel, Edit key on a Board (given `onEditKey`), Make template on a Board (given `onMakeTemplate`) or Use
  * template on a Template (given `onUseTemplate`), Archive board (given
  * `onArchive`) or Unarchive board (given `onUnarchive`), both with no
@@ -163,7 +173,7 @@ type MenuDialog =
  * a row of its own, where it wraps instead of being cut short, and the
  * buttons sit under it. Under the header the
  * Columns side by side to rename, delete and drag into order, each with its
- * Cards to add and drag. The page fills the screen and doesn't scroll: the
+ * Cards to add and drag, or with no Columns yet, an Add column button. The page fills the screen and doesn't scroll: the
  * header stays put, and a Column too long for the rest scrolls its Cards.
  * Clicking a Card asks `onOpenCard` to open it; the open Card
  * (`openCardId`) shows in the Card dialog, and an id that isn't
@@ -172,7 +182,7 @@ type MenuDialog =
  * aren't the Board's Labels are ignored. A Template ignores it.
  *
  * On a Board, tabs in the header switch `view` between the Columns and the
- * calendar (`BoardCalendar`, on `month`), which has no Add column. A Template
+ * calendar (`BoardCalendar`, on `month`), which has no Add column in the menu. A Template
  * has no due dates, so it has no tabs and ignores both.
  */
 export function BoardPage({
@@ -235,19 +245,27 @@ export function BoardPage({
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
 	/** The actions menu button. */
 	const menuButtonRef = useRef<HTMLButtonElement>(null);
+	/** The Add column button shown while there are no Columns. */
+	const addFirstColumnRef = useRef<HTMLButtonElement>(null);
 
 	/**
-	 * Opens and closes one of the header's dialogs. A menu item that opened
-	 * one is gone by the time it closes, so focus goes back to the menu
-	 * button.
+	 * Opens and closes one of the page's dialogs. When it closes, focus goes
+	 * back to the button that opened it (`openedBy`), or else to the menu
+	 * button: a menu item is gone by then, and so is the empty Board's Add
+	 * column once it has added one.
 	 */
-	function menuDialogProps(which: MenuDialog) {
+	function menuDialogProps(
+		which: MenuDialog,
+		openedBy?: RefObject<HTMLButtonElement | null>,
+	) {
 		return {
 			open: menuDialog === which,
-			onOpenChange: (open: boolean) => setMenuDialog(open ? which : null),
+			// A save that ends after its dialog was closed leaves another one open.
+			onOpenChange: (open: boolean) =>
+				setMenuDialog((now) => (open ? which : now === which ? null : now)),
 			onCloseAutoFocus: (event: Event) => {
 				event.preventDefault();
-				menuButtonRef.current?.focus();
+				(openedBy?.current ?? menuButtonRef.current)?.focus();
 			},
 		};
 	}
@@ -376,9 +394,18 @@ export function BoardPage({
 	const columnsView = (
 		<>
 			{columns.length === 0 && (
-				<p className="px-4 pb-4 text-muted-foreground md:px-8">
-					No columns yet.
-				</p>
+				<div className="px-4 pb-4 md:px-8">
+					<p className="text-muted-foreground">No columns yet.</p>
+					<Button
+						ref={addFirstColumnRef}
+						variant="outline"
+						className="mt-4"
+						onClick={() => setMenuDialog("add-first-column")}
+					>
+						<PlusIcon aria-hidden="true" />
+						Add column
+					</Button>
+				</div>
 			)}
 			<ColumnList
 				columns={columns}
@@ -418,9 +445,6 @@ export function BoardPage({
 							/>
 						</>
 					)}
-					{(kind === "template" || view === "board") && (
-						<AddColumnDialog onAdd={actions.addColumn} />
-					)}
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<Button
@@ -440,6 +464,12 @@ export function BoardPage({
 								if (menuDialog) event.preventDefault();
 							}}
 						>
+							{(kind === "template" || view === "board") && (
+								<DropdownMenuItem onSelect={() => setMenuDialog("add-column")}>
+									<PlusIcon aria-hidden="true" />
+									Add column
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuItem onSelect={() => setMenuDialog("labels")}>
 								<TagsIcon aria-hidden="true" />
 								Labels
@@ -489,6 +519,14 @@ export function BoardPage({
 						</DropdownMenuContent>
 					</DropdownMenu>
 				</div>
+				<AddColumnDialog
+					{...menuDialogProps("add-column")}
+					onAdd={actions.addColumn}
+				/>
+				<AddColumnDialog
+					{...menuDialogProps("add-first-column", addFirstColumnRef)}
+					onAdd={actions.addColumn}
+				/>
 				{onEditKey && (
 					<EditKeyDialog
 						{...menuDialogProps("edit-key")}

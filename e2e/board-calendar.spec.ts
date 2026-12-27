@@ -123,7 +123,14 @@ test("switches views, changes month, and keeps both through a reload and Back", 
 	await viewTab(page, "Calendar").click();
 	await expect(monthHeading(page)).toHaveText(now.name);
 	await expect(page).toHaveURL(/\?view=calendar$/);
-	await expect(page.getByRole("button", { name: "Add column" })).toBeHidden();
+	const boardMenu = page.getByRole("menu", { name: "Board actions" });
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(boardMenu.getByRole("menuitem").first()).toHaveText("Labels");
+	await expect(
+		boardMenu.getByRole("menuitem", { name: "Add column" }),
+	).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(boardMenu).toBeHidden();
 	await expect(
 		calendar(page).getByRole("button", { name: /beds|peas|Some/ }),
 	).toHaveText(["Water beds"]);
@@ -175,7 +182,10 @@ test("switches views, changes month, and keeps both through a reload and Back", 
 	await expect(
 		page.getByRole("list", { name: "Cards in To do" }).getByRole("button"),
 	).toHaveCount(3);
-	await expect(page.getByRole("button", { name: "Add column" })).toBeVisible();
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(boardMenu.getByRole("menuitem").first()).toHaveText(
+		"Add column",
+	);
 
 	expect(errors).toEqual([]);
 });

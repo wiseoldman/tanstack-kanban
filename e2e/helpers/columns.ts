@@ -3,12 +3,18 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { clickUntil } from "./click";
 
 /**
- * Opens the Add column dialog of the Board or own Template on screen, with
- * Columns or without, and returns it.
+ * Opens the Add column dialog from the actions menu of the Board or own
+ * Template on screen, with Columns or without, and returns it.
  */
 export async function openAddColumn(page: Page): Promise<Locator> {
 	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
+	const menu = page.getByRole("menu");
+	await clickUntil(
+		page.getByRole("button", { name: /^(Board|Template) actions$/ }),
+		menu,
+	);
+	await menu.getByRole("menuitem", { name: "Add column" }).click();
+	await expect(dialog).toBeVisible();
 	return dialog;
 }
 
