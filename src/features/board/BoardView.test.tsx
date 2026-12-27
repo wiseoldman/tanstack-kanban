@@ -287,6 +287,26 @@ describe("the address of an open Card", () => {
 		expect(addresses()).toEqual(["GAR-2", undefined]);
 	});
 
+	it("is the Board's again once the open Card is deleted elsewhere", async () => {
+		const { server, user, refresh, addresses } = await show({}, numbered);
+		await user.click(face("Dig beds"));
+
+		server.now = { ...numbered, cards: numbered.cards.slice(1) };
+		await refresh();
+
+		expect(searchNow()).toEqual({});
+		expect(addresses()).toEqual(["GAR-1", undefined]);
+	});
+
+	it("stays as it is for a link to a Card that isn't there", async () => {
+		const { refresh, addresses } = await show({ card: "GAR-9" }, numbered);
+
+		await refresh();
+
+		expect(searchNow()).toEqual({ card: "GAR-9" });
+		expect(addresses()).toEqual([]);
+	});
+
 	it("is the Board's for a Card without an identifier, as on a Template", async () => {
 		const { user, addresses } = await show({});
 

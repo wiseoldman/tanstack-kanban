@@ -6,6 +6,7 @@ import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 import { nextFrame, pickUpWithKeyboard } from "./helpers/drag";
+import { waitForHydration } from "./helpers/hydration";
 
 // Cards on the board view (#113): add them, drag them within and across
 // Columns, and open one in the Card dialog (also from a `?card=` link) to
@@ -999,6 +1000,7 @@ test.describe("on a phone", () => {
 		).toBeVisible();
 
 		await page.goto(dialogLink(page));
+		await waitForHydration(page);
 		await expect(dialog).toBeVisible();
 		await expect(
 			dialog.getByRole("button", { name: "Column: Done" }),

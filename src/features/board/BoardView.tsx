@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useEffect, useRef } from "react";
 import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
 import {
@@ -155,6 +155,20 @@ export function BoardView({
 		);
 	}
 
+	const openCardId = findCard(cards, search.card)?.id;
+	/** The `?card=` that last had a Card open. */
+	const opened = useRef<string>(undefined);
+	// The open Card is gone, deleted elsewhere: its page's address must not
+	// stay over the Board. A link that never opened a Card keeps its own.
+	useEffect(() => {
+		if (openCardId) {
+			opened.current = search.card;
+		} else if (search.card && search.card === opened.current) {
+			opened.current = undefined;
+			openCard(null);
+		}
+	});
+
 	/**
 	 * A new filter replaces the old one in history: Back doesn't undo it.
 	 * The change applies to the latest URL, not the one on screen, so quick
@@ -210,7 +224,7 @@ export function BoardView({
 			cards={cards}
 			labels={labels}
 			actions={actions}
-			openCardId={findCard(cards, search.card)?.id}
+			openCardId={openCardId}
 			onOpenCard={openCard}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}

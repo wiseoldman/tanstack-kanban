@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
+import { complaints } from "./helpers/complaints";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Board's calendar view (#265): Cards on their due dates, in a month grid
@@ -25,16 +26,6 @@ const day = (page: Page, iso: string) =>
 	calendar(page)
 		.getByRole("listitem")
 		.filter({ has: page.locator(`time[datetime="${iso}"]`) });
-
-/** Everything the page complained about, hydration mismatches included. */
-function complaints(page: Page): string[] {
-	const seen: string[] = [];
-	page.on("pageerror", (error) => seen.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") seen.push(message.text());
-	});
-	return seen;
-}
 
 /** The `date`th of the month `months` from now, as the browser sees it. */
 function dateIn(page: Page, months: number, date: number) {

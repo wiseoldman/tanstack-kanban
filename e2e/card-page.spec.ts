@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
+import { complaints } from "./helpers/complaints";
 import { waitForHydration } from "./helpers/hydration";
 
 // A Card's own page (#313), /boards/<id>/cards/MAL-1: opening it, editing
@@ -299,16 +300,6 @@ test("signed out, the address goes to sign-in and back to the Card", async ({
 	await expect(heading(other)).toHaveText("Offline mode");
 	await other.close();
 });
-
-/** Everything the page complained about, hydration mismatches included. */
-function complaints(page: Page): string[] {
-	const seen: string[] = [];
-	page.on("pageerror", (error) => seen.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") seen.push(message.text());
-	});
-	return seen;
-}
 
 const dialog = (page: Page) =>
 	page.getByRole("dialog", { name: "Offline mode" });

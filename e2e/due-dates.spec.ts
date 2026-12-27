@@ -4,6 +4,7 @@ import { signIn } from "./helpers/auth";
 import { dialogLink } from "./helpers/card-link";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
+import { complaints } from "./helpers/complaints";
 import { pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 
@@ -30,16 +31,6 @@ const card = (page: Page, title: string) =>
 		.filter({ hasText: title });
 
 const picker = (page: Page) => page.getByRole("dialog", { name: "Due date" });
-
-/** Everything the page complained about, hydration mismatches included. */
-function complaints(page: Page): string[] {
-	const seen: string[] = [];
-	page.on("pageerror", (error) => seen.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") seen.push(message.text());
-	});
-	return seen;
-}
 
 /** The 15th of the month `months` from now, as the browser sees it. */
 function the15th(page: Page, months: number) {

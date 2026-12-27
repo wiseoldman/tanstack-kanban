@@ -234,6 +234,8 @@ test("the open Card closes when it was deleted elsewhere", async ({ page }) => {
 	await comeBackLater(page);
 	await expect(dialog).toBeHidden();
 	await expect(cardTitles(page, "To do")).toHaveText(["Sow peas"]);
+	// The Board's address again, not the deleted Card's.
+	await expect(page).toHaveURL(/\/boards\/[0-9a-f-]{36}$/);
 });
 
 test("a refresh while a move is saving shows what is new, and never the old place", async ({
