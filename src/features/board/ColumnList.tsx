@@ -24,7 +24,15 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+	type MouseEvent as ReactMouseEvent,
+	type ReactNode,
+	type TouchEvent as ReactTouchEvent,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 
 import { Button } from "#/components/ui/button";
 import { AddCard } from "#/features/cards/AddCard";
@@ -77,15 +85,18 @@ const isColumn = (item: DragItem) => item?.data.current?.type === "column";
  * place, the next one peeking in, under a row of Column tabs: picking one
  * scrolls to its Column, and the tab of the Column in view is selected.
  *
- * Columns drag by their handle and Cards by themselves, with a mouse, touch
- * (press and hold) or the keyboard (Space to pick up, arrows to move, Space
- * or Enter to drop). A dropped Column calls `onMove` with its new index; a
- * dropped Card calls `onMoveCard` with its Column and its index there. A
- * Card moves into another Column only on wider screens: on a phone it stays
- * in its own, and the Card dialog's Move to takes it elsewhere.
+ * Columns and Cards drag by themselves, with a mouse or touch (press and
+ * hold): a Column from anywhere in it but its Cards, rename box and scrollbar
+ * (`startsColumnDrag`). With the keyboard (Space to pick up, arrows to move,
+ * Space or Enter to drop) a Column moves by its "Move column" button, which
+ * shows only while it has keyboard focus. A dropped Column calls `onMove`
+ * with its new index; a dropped Card calls `onMoveCard` with its Column and
+ * its index there. A Card moves into another Column only on wider screens:
+ * on a phone it stays in its own, and the Card dialog's Move to takes it
+ * elsewhere.
  *
  * On a desktop, when the Columns don't fit, the mouse drags the Board
- * sideways from empty space between or inside Columns (`useDragToPan`).
+ * sideways from the space around the Columns (`useDragToPan`).
  *
  * The list takes the height it is given, and each Column is as tall as its
  * Cards up to that height: a longer Column scrolls its Cards between its
@@ -268,7 +279,7 @@ export function ColumnList({
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 		);
 		// A touch drag starts after press and hold, with nothing under the
-		// finger to show it: a short tick says the Card came loose, where
+		// finger to show it: a short tick says it came loose, where
 		// the phone can (Android; Safari has no vibrate).
 		if (
 			typeof TouchEvent !== "undefined" &&
@@ -380,9 +391,7 @@ export function ColumnList({
 				{/* Scrolling sideways clips whatever sticks out above or below,
 				    so pt-1 and pb-4 leave room for focus rings at the edges.
 				    While the Columns overflow, the mouse drags the Board sideways
-				    from empty space, under a grab hand; controls inside keep
-				    their own cursor (`:where` adds no weight, so a Card's
-				    pointer or a handle's grab wins). */}
+				    from the space around them, under a grab hand. */}
 				<ol
 					{...inView.listProps}
 					{...pan}
@@ -390,7 +399,6 @@ export function ColumnList({
 					className={cn(
 						COLUMNS_CLASSES,
 						"data-[pan=ready]:cursor-grab data-[pan=panning]:cursor-grabbing data-[pan=panning]:select-none",
-						"[:where(&[data-pan])_:where(button,input,textarea,select)]:cursor-auto",
 					)}
 				>
 					{columns.map((column) => (
@@ -518,6 +526,31 @@ function countByColumn(
 	return counts;
 }
 
+/**
+ * Whether a press on `target` can start dragging `column`: anywhere inside
+ * it but the rename box, where a drag selects text, and a scrollbar. A Card
+ * in it has taken the press by the time the Column sees it. A press in a
+ * dialog opened from the Column (Delete column's) isn't in the Column,
+ * though React passes its events up through it.
+ */
+function startsColumnDrag(
+	target: EventTarget,
+	column: Element,
+	clientX?: number,
+): boolean {
+	if (!(target instanceof Element) || !column.contains(target)) return false;
+	if (target.closest("input")) return false;
+	return clientX === undefined || !onScrollbar(target, clientX);
+}
+
+/** Whether a press at `clientX` on `element` is on its up-down scrollbar. */
+function onScrollbar(element: Element, clientX: number): boolean {
+	if (!(element instanceof HTMLElement)) return false;
+	if (!/auto|scroll/.test(getComputedStyle(element).overflowY)) return false;
+	const inside = clientX - element.getBoundingClientRect().left;
+	return inside >= element.clientLeft + element.clientWidth;
+}
+
 function ColumnPanel({
 	id,
 	column,
@@ -548,16 +581,37 @@ function ColumnPanel({
 		isDragging,
 	} = useSortable({ id: column.id, data: COLUMN_DATA });
 
+	// The pointer drags the whole Column; the keyboard its Move column button.
+	function onMouseDown(event: ReactMouseEvent<HTMLLIElement>) {
+		if (event.button !== 0) return;
+		if (startsColumnDrag(event.target, event.currentTarget, event.clientX)) {
+			listeners?.onMouseDown?.(event);
+		}
+	}
+	function onTouchStart(event: ReactTouchEvent<HTMLLIElement>) {
+		if (startsColumnDrag(event.target, event.currentTarget)) {
+			listeners?.onTouchStart?.(event);
+		}
+	}
+
 	return (
 		<li
 			ref={setNodeRef}
 			id={id}
 			aria-label={column.name}
 			data-landing={landing || undefined}
+			onMouseDown={onMouseDown}
+			onTouchStart={onTouchStart}
 			style={{ transform: CSS.Translate.toString(transform), transition }}
 			className={cn(
 				COLUMN_CLASSES,
-				"group/column",
+				// The Column drags from its own space. Controls inside keep their
+				// own cursor (`:where` adds no weight, so a Card's pointer or the
+				// name's text cursor wins).
+				"cursor-grab [:where(&)_:where(button,input)]:cursor-auto",
+				// Press and hold drags, so it mustn't select the name or open the
+				// phone's text menu. The rename box still selects.
+				"select-none [-webkit-touch-callout:none] [&_input]:select-text",
 				"motion-safe:transition-[background-color,border-color] motion-safe:duration-200 motion-safe:ease-out",
 				landing && "border-primary/45 bg-primary/[0.06] dark:bg-primary/[0.1]",
 				// Where the Column will land: an empty outlined slot of its size,
@@ -567,23 +621,20 @@ function ColumnPanel({
 			)}
 		>
 			<div className="flex items-center gap-1 p-2">
-				{/* Where the device can hover, the grip shows only while the
-				    pointer is over its Column or the handle has keyboard focus,
-				    so a Board at rest isn't a row of grips. At rest it has no
-				    width (and -mr-1 takes back the row's gap), so the name sits
-				    at the Column's left edge; on hover the grip grows in and the
-				    name slides right to make room. Touch devices can't hover,
-				    and press-and-hold starts here, so it always shows there. */}
+				{/* For the keyboard and screen readers: it shows only while it
+				    has keyboard focus. At rest it is a 1px sliver, so a screen
+				    reader still finds it, and -mr-[5px] takes that and the
+				    row's gap back, so the name sits at the Column's left edge. */}
 				<button
 					ref={setActivatorNodeRef}
 					type="button"
 					aria-label={`Move column ${column.name}`}
 					className={cn(
-						"flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing",
-						"overflow-hidden motion-safe:transition-[width,margin,opacity] motion-safe:duration-200 motion-safe:ease-out [@media(hover:hover)]:not-group-hover/column:not-focus-visible:-mr-1 [@media(hover:hover)]:not-group-hover/column:not-focus-visible:w-0 [@media(hover:hover)]:not-group-hover/column:not-focus-visible:opacity-0",
+						"flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing",
+						"overflow-hidden not-focus-visible:-mr-[5px] not-focus-visible:w-px not-focus-visible:opacity-0 motion-safe:transition-[width,margin,opacity] motion-safe:duration-200 motion-safe:ease-out",
 					)}
 					{...attributes}
-					{...listeners}
+					onKeyDown={(event) => listeners?.onKeyDown?.(event)}
 				>
 					<GripVerticalIcon aria-hidden="true" className="size-4" />
 				</button>
@@ -645,9 +696,6 @@ function ColumnPreview({
 			className="column-lifted flex w-full cursor-grabbing flex-col rounded-lg border bg-muted"
 		>
 			<div className="flex items-center gap-1 p-2">
-				<span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
-					<GripVerticalIcon className="size-4" />
-				</span>
 				<div className="flex min-w-0 items-baseline">
 					{/* px-1, as InlineName's button gives the panel's name. */}
 					<span className="min-w-0 truncate px-1 font-semibold text-sm">

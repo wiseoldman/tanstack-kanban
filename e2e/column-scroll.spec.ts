@@ -97,28 +97,6 @@ async function boxOf(locator: Locator) {
 	return box;
 }
 
-/**
- * Waits until the element has stayed in the same place for ten frames in a
- * row. A slide moves it on nearly every frame, so ten is long enough not to
- * mistake the moment before it starts, or its slow end, for standing still.
- */
-const stoppedMoving = (locator: Locator) =>
-	locator.evaluate(
-		(element) =>
-			new Promise<void>((resolve) => {
-				let last = element.getBoundingClientRect();
-				let still = 0;
-				const check = () => {
-					const now = element.getBoundingClientRect();
-					still = now.x === last.x && now.y === last.y ? still + 1 : 0;
-					last = now;
-					if (still === 10) resolve();
-					else requestAnimationFrame(check);
-				};
-				requestAnimationFrame(check);
-			}),
-	);
-
 /** A mouse that drags up and down at `x`. */
 function mousePointer(page: Page, x: number) {
 	return {
@@ -134,11 +112,11 @@ function mousePointer(page: Page, x: number) {
 }
 
 /**
- * A finger that presses, holds past the board's press-and-hold delay, then
- * drags up and down at `x`. Playwright can only tap, so the touches go
+ * A finger that presses, holds past the board's press-and-hold delay (or for
+ * `hold` ms: 0 swipes), then drags up and down at `x`. Playwright can only tap, so the touches go
  * through Chrome's DevTools protocol, as a phone's touchscreen would.
  */
-async function touchPointer(page: Page, x: number) {
+async function touchPointer(page: Page, x: number, { hold = 500 } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
 		cdp.send("Input.dispatchTouchEvent", {
@@ -148,7 +126,7 @@ async function touchPointer(page: Page, x: number) {
 	return {
 		down: async (y: number) => {
 			await touch("touchStart", y);
-			await page.waitForTimeout(500);
+			await page.waitForTimeout(hold);
 		},
 		move: (y: number) => touch("touchMove", y),
 		up: async (y: number) => {
@@ -180,11 +158,8 @@ test("a long Column scrolls its Cards by itself, under a fixed header", async ({
 
 	const heading = page.getByRole("heading", { level: 1 });
 	const columnName = column(page, "To do").getByRole("heading", { level: 2 });
-	// Where the device can hover, pointing at the Column slides its name right
-	// to make room for the drag handle: measure once that has ended.
 	const area = await boxOf(scroller);
 	await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
-	await stoppedMoving(columnName);
 	const before = {
 		heading: await boxOf(heading),
 		columnName: await boxOf(columnName),
@@ -296,6 +271,34 @@ test("a Card dragged to the bottom edge of a long Column scrolls it and drops la
 	await expect(cardsIn(page, "To do").last()).toContainText(longTitle(1));
 	await expect(cardsIn(page, "To do").last()).toBeInViewport();
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("on a phone, a swipe over the Cards scrolls a long Column, moving nothing", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "touch only");
+	await openNewBoard(page, ["To do"]);
+	await fillColumn(page, "To do", 9);
+	const scroller = cardScroller(page, "To do");
+	await cardsIn(page, "To do").first().scrollIntoViewIfNeeded();
+	await expect.poll(() => scrollTopOf(scroller)).toBe(0);
+
+	const area = await boxOf(scroller);
+	const fromY = area.y + area.height - 40;
+	const pointer = await touchPointer(page, area.x + area.width / 2, {
+		hold: 0,
+	});
+	await pointer.down(fromY);
+	for (let step = 1; step <= 10; step++) {
+		await pointer.move(fromY - 15 * step);
+		await page.waitForTimeout(16);
+	}
+	await pointer.up(fromY - 150);
+
+	await expect.poll(() => scrollTopOf(scroller)).toBeGreaterThan(100);
+	await expect(page.locator(".column-lifted, .card-lifted")).toHaveCount(0);
+	await expect(cardsIn(page, "To do").first()).toContainText(longTitle(1));
 });
 
 test("an own Template scrolls a long Column the same way", async ({ page }) => {

@@ -5,9 +5,9 @@ import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 
 // Drag-to-pan on the board view (#234): on a desktop, when the Columns
-// don't fit, the mouse drags the Board sideways from empty space, while
-// Cards, handles and buttons do what they always did. Each test signs in as
-// its own new User.
+// don't fit, the mouse drags the Board sideways from the space around the
+// Columns, while a drag inside a Column moves the Column or a Card (#323).
+// Each test signs in as its own new User.
 
 const columnList = (page: Page) => page.getByRole("list", { name: "Columns" });
 
@@ -83,7 +83,7 @@ test.describe("on a desktop", () => {
 	}) => {
 		const list = await openWideBoard(page);
 		expect(await cursorOf(list)).toBe("grab");
-		// Controls keep their own cursor under the Board's grab hand.
+		// Controls keep their own cursor under the grab hand.
 		expect(await cursorOf(card(page, "Buy seeds"))).toBe("pointer");
 		expect(
 			await cursorOf(page.getByRole("button", { name: "Delete column To do" })),
@@ -98,21 +98,39 @@ test.describe("on a desktop", () => {
 		await expect(list).toHaveAttribute("data-pan", "ready");
 	});
 
-	test("dragging a Column's own empty space pans too, and back", async ({
+	test("dragging the space below a Column pans too, and back", async ({
 		page,
 	}) => {
 		const list = await openWideBoard(page);
 
-		// Inside "Doing": its header between the name and Delete column.
 		const doing = await boxOf(column(page, "Doing"));
-		await drag(page, doing.x + doing.width / 2 + 30, doing.y + 22, -150);
+		const y = doing.y + doing.height + 40;
+		await drag(page, doing.x + doing.width / 2, y, -150);
 		await expect.poll(() => scrollLeftOf(list)).toBe(150);
-
-		// The empty body of "Doing", which has no Cards, to the right: back
-		// to the start.
-		const moved = await boxOf(column(page, "Doing"));
-		await drag(page, moved.x + moved.width / 2, moved.y + 64, 150);
+		await drag(page, doing.x, y, 150);
 		await expect.poll(() => scrollLeftOf(list)).toBe(0);
+	});
+
+	test("dragging inside a Column moves the Column, not the Board", async ({
+		page,
+	}) => {
+		const list = await openWideBoard(page);
+		const doing = column(page, "Doing");
+		expect(await cursorOf(doing)).toBe("grab");
+
+		// Its header between the name and Delete column, then its empty body:
+		// one place left, and back.
+		const names = columnList(page).getByRole("heading", { level: 2 });
+		const header = await boxOf(doing);
+		await drag(page, header.x + header.width / 2 + 30, header.y + 22, -250);
+		await expect(names.first()).toHaveText("Doing");
+		await expect(page.locator(".column-lifted")).toHaveCount(0);
+		expect(await scrollLeftOf(list)).toBe(0);
+
+		const body = await boxOf(doing);
+		await drag(page, body.x + body.width / 2, body.y + 64, 250);
+		await expect(names.first()).toHaveText("To do");
+		expect(await scrollLeftOf(list)).toBe(0);
 	});
 
 	test("letting go over a Card after a pan doesn't open it", async ({
@@ -164,6 +182,8 @@ test.describe("on a desktop", () => {
 
 		await expect(list).not.toHaveAttribute("data-pan");
 		expect(await cursorOf(list)).not.toBe("grab");
+		// Its Columns can still be moved, so they show a grab hand.
+		expect(await cursorOf(column(page, "To do"))).toBe("grab");
 		const toDo = await boxOf(column(page, "To do"));
 		await drag(page, toDo.x + toDo.width + 8, toDo.y + 40, -200);
 		expect(await scrollLeftOf(list)).toBe(0);
