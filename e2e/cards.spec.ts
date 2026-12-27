@@ -7,7 +7,7 @@ import { nextFrame, pickUpWithKeyboard } from "./helpers/drag";
 
 // Cards on the board view (#113): add them, drag them within and across
 // Columns, and open one in the Card dialog (also from a `?card=` link) to
-// edit it, Move it to another Column or delete it. Each test signs in as its
+// edit it, move it to another Column or delete it. Each test signs in as its
 // own new User.
 
 /** Signs in as a new User, creates a Board with these Columns and opens it. */
@@ -377,6 +377,25 @@ test("Create card stays on screen with a long description on a short screen", as
 	await expect(cardTitles(page, "To do")).toHaveText(["Dig beds"]);
 });
 
+/**
+ * Covers the page below this many pixels, as a phone's keyboard does.
+ * Playwright has none: this shrinks only the visual viewport. Null takes the
+ * keyboard away.
+ */
+const setKeyboard = (page: Page, visible: number | null) =>
+	page.evaluate((height) => {
+		const viewport = window.visualViewport;
+		if (!viewport) throw new Error("no visual viewport");
+		if (height === null) Reflect.deleteProperty(viewport, "height");
+		else {
+			Object.defineProperty(viewport, "height", {
+				value: height,
+				configurable: true,
+			});
+		}
+		viewport.dispatchEvent(new Event("resize"));
+	}, visible);
+
 test("a phone's keyboard doesn't cover the New card dialog", async ({
 	page,
 }) => {
@@ -387,26 +406,12 @@ test("a phone's keyboard doesn't cover the New card dialog", async ({
 		create.evaluate((element) => element.getBoundingClientRect().bottom);
 	const before = await bottom();
 
-	// Playwright has no on-screen keyboard: it shrinks only the visual viewport.
-	const setKeyboard = (visible: number | null) =>
-		page.evaluate((height) => {
-			const viewport = window.visualViewport;
-			if (!viewport) throw new Error("no visual viewport");
-			if (height === null) Reflect.deleteProperty(viewport, "height");
-			else {
-				Object.defineProperty(viewport, "height", {
-					value: height,
-					configurable: true,
-				});
-			}
-			viewport.dispatchEvent(new Event("resize"));
-		}, visible);
-	await setKeyboard(300);
+	await setKeyboard(page, 300);
 	await expect.poll(bottom).toBeLessThan(300);
 	const title = dialog.getByRole("textbox", { name: "Title" });
 	expect((await title.boundingBox())?.y).toBeGreaterThan(0);
 
-	await setKeyboard(null);
+	await setKeyboard(page, null);
 	await expect.poll(bottom).toBe(before);
 });
 
@@ -483,39 +488,256 @@ test("a Card opens on its heading-style title, unselected, with a border only on
 	if (!isMobile) {
 		await title.hover();
 		await expect.poll(border).not.toBe(TRANSPARENT);
-		await dialog.getByText("In To do").hover();
+		await dialog.getByText("Due date", { exact: true }).hover();
 	}
 	await title.focus();
 	await expect.poll(border).not.toBe(TRANSPARENT);
 	await expect(title).toHaveCSS("font-weight", "600");
 });
 
-test("the Card dialog's footer puts Move to first and Delete card last", async ({
+/** Opens a Card, and waits until its dialog has settled and loaded. */
+async function openCard(page: Page, title: string) {
+	const dialog = page.getByRole("dialog", { name: title });
+	await clickUntil(page.getByRole("button", { name: title }), dialog);
+	await expect(
+		dialog.getByRole("textbox", { name: "Description" }),
+	).toBeVisible();
+	await settled(dialog);
+	return dialog;
+}
+
+/** Where it is, for something that must be on screen. */
+async function boxOf(target: Locator) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("not on screen");
+	return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+test("the Card dialog is wide, with its details beside the description, or under it when both don't fit", async ({
 	page,
 	isMobile,
 }) => {
 	await openNewBoard(page, ["To do"]);
 	await addCards(page, "To do", ["Dig beds"]);
-	const dialog = page.getByRole("dialog", { name: "Dig beds" });
-	await cards(page, "To do").first().click();
-	await expect(dialog).toBeVisible();
+	const dialog = await openCard(page, "Dig beds");
+	const description = dialog.getByRole("textbox", { name: "Description" });
+	const column = dialog.getByRole("group", { name: "Column" });
 
-	// The dialog zooms in as it opens: measure once it has stopped, or the two
-	// boxes come from different frames (#239).
-	await settled(dialog);
-	const [moveTo, deleteCard] = await Promise.all([
-		dialog.getByRole("button", { name: "Move to" }).boundingBox(),
-		dialog.getByRole("button", { name: "Delete card" }).boundingBox(),
-	]);
-	if (!moveTo || !deleteCard) throw new Error("not on screen");
+	const beside = async () => {
+		const [text, details] = [await boxOf(description), await boxOf(column)];
+		expect(details.x).toBeGreaterThanOrEqual(text.right);
+		expect(details.y).toBeLessThan(text.bottom);
+	};
+	const under = async () => {
+		const [text, details] = [await boxOf(description), await boxOf(column)];
+		expect(details.y).toBeGreaterThanOrEqual(text.bottom);
+		expect(details.x).toBeLessThan(text.right);
+	};
 	if (isMobile) {
-		// Phones stack them: Move to above Delete card (#194).
-		expect(moveTo.y + moveTo.height).toBeLessThanOrEqual(deleteCard.y);
-	} else {
-		// Desktops keep one row: Move to on the left, Delete card on the right.
-		expect(Math.abs(moveTo.y - deleteCard.y)).toBeLessThanOrEqual(1);
-		expect(moveTo.x + moveTo.width).toBeLessThan(deleteCard.x);
+		await under();
+		return;
 	}
+	// Twice the 512 px it was.
+	expect((await boxOf(dialog)).width).toBe(1024);
+	await beside();
+	await page.setViewportSize({ width: 768, height: 720 });
+	expect((await boxOf(dialog)).width).toBe(768 - 32);
+	await beside();
+	await page.setViewportSize({ width: 767, height: 720 });
+	expect((await boxOf(dialog)).width).toBe(767 - 32);
+	await under();
+});
+
+for (const size of [
+	{ width: 1280, height: 480 },
+	{ width: 320, height: 568 },
+]) {
+	test(`a Card with a long description and many Labels scrolls inside its dialog at ${size.width} × ${size.height}`, async ({
+		page,
+	}) => {
+		await openNewBoard(page, ["To do"]);
+		await addCards(page, "To do", ["Dig beds"]);
+		const dialog = await openCard(page, "Dig beds");
+		await dialog.getByRole("button", { name: "Add labels" }).click();
+		const picker = page.getByRole("dialog", { name: "Labels" });
+		const names = Array.from({ length: 14 }, (_, i) =>
+			`Label ${i + 1} with a rather long name for it`.slice(0, 40),
+		);
+		for (const name of names) {
+			await picker.getByRole("textbox", { name: "New label" }).fill(name);
+			await picker.getByRole("button", { name: "Add", exact: true }).click();
+			await expect(picker.getByRole("checkbox", { name })).toBeChecked();
+		}
+		await page.keyboard.press("Escape");
+		await expect(picker).toBeHidden();
+
+		await page.setViewportSize(size);
+		const description = dialog.getByRole("textbox", { name: "Description" });
+		await description.click();
+		for (let line = 0; line < 30; line++) {
+			await page.keyboard.type(`Bed ${line}`);
+			await page.keyboard.press("Enter");
+		}
+		await page.keyboard.type("Last bed");
+
+		const outer = await boxOf(dialog);
+		expect(outer.x).toBeGreaterThanOrEqual(0);
+		expect(outer.y).toBeGreaterThanOrEqual(0);
+		expect(outer.right).toBeLessThanOrEqual(size.width);
+		expect(outer.bottom).toBeLessThanOrEqual(size.height);
+
+		// What is typed stays in view, and so do the ⋯ menu and the X.
+		const always = [
+			dialog.getByRole("button", { name: "Card actions" }),
+			dialog.getByRole("button", { name: "Close" }),
+		];
+		await expect(dialog.getByText("Last bed")).toBeInViewport({ ratio: 1 });
+		for (const button of always) {
+			await expect(button).toBeInViewport({ ratio: 1 });
+		}
+		// Everything can be scrolled to, and nothing sticks out sideways.
+		for (const target of [
+			dialog.getByRole("textbox", { name: "Title" }),
+			dialog.getByText(names[0], { exact: true }),
+			dialog.getByText(names[13], { exact: true }),
+			dialog.getByRole("button", { name: "Add due date" }),
+		]) {
+			await target.scrollIntoViewIfNeeded();
+			await expect(target).toBeInViewport({ ratio: 1 });
+			const box = await boxOf(target);
+			expect(box.x).toBeGreaterThanOrEqual(outer.x);
+			expect(box.right).toBeLessThanOrEqual(outer.right);
+			for (const button of always) {
+				await expect(button).toBeInViewport({ ratio: 1 });
+			}
+		}
+	});
+}
+
+test("a description follows the window's width without scrolling in a box of its own", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	const newCard = await openNewCard(page, "To do");
+	await newCard.getByRole("textbox", { name: "Title" }).fill("Dig beds");
+	await newCard
+		.getByRole("textbox", { name: "Description" })
+		.fill("Front and back, before the frost. ".repeat(25));
+	await newCard.getByRole("button", { name: "Create card" }).click();
+	await expect(newCard).toBeHidden();
+	const card = page.getByRole("button", { name: "Dig beds" });
+	await card.click();
+	await expect(page).toHaveURL(/card=/);
+
+	// From its link, so that the editor loads after the text shows.
+	await page.reload();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	const description = dialog.getByRole("textbox", { name: "Description" });
+	await expect(description).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect
+		.poll(() => description.evaluate((el) => el.scrollHeight - el.clientHeight))
+		.toBe(0);
+});
+
+test("a phone's keyboard doesn't cover the Card dialog", async ({ page }) => {
+	await openNewBoard(page, ["To do"]);
+	await addCards(page, "To do", ["Dig beds"]);
+	const dialog = await openCard(page, "Dig beds");
+	const before = await boxOf(dialog);
+
+	await setKeyboard(page, 300);
+	await expect
+		.poll(async () => (await boxOf(dialog)).bottom)
+		.toBeLessThanOrEqual(300);
+	expect((await boxOf(dialog)).y).toBeGreaterThanOrEqual(0);
+
+	await setKeyboard(page, null);
+	await expect.poll(() => boxOf(dialog)).toEqual(before);
+});
+
+test("the Card dialog works with the keyboard alone, Escape closing one thing at a time", async ({
+	page,
+	context,
+}) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	await openNewBoard(page, ["To do", "Done"]);
+	await addCards(page, "To do", ["Dig beds"]);
+	const dialog = await openCard(page, "Dig beds");
+	const menu = page.getByRole("menu");
+	const button = (name: string | RegExp) =>
+		dialog.getByRole("button", { name });
+	/** Opens it with Enter, closes it with Escape: the Card stays open. */
+	async function openAndEscape(from: Locator, opened: Locator) {
+		await expect(from).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(opened).toBeVisible();
+		await settled(opened);
+		await page.keyboard.press("Escape");
+		await expect(opened).toBeHidden();
+		await expect(dialog).toBeVisible();
+		await expect(from).toBeFocused();
+	}
+
+	await page.keyboard.press("Tab");
+	await expect(dialog.getByRole("textbox", { name: "Title" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	const description = dialog.getByRole("textbox", { name: "Description" });
+	await expect(description).toBeFocused();
+	await page.keyboard.type("/");
+	const formats = page.getByRole("listbox", { name: "Formats" });
+	await expect(formats).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(formats).toBeHidden();
+	await expect(description).toBeFocused();
+	await page.keyboard.press("Backspace");
+
+	await page.keyboard.press("Tab");
+	await openAndEscape(button("Column: To do"), menu);
+	await page.keyboard.press("Enter");
+	await expect(
+		menu.getByRole("menuitemradio", { name: "To do" }),
+	).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(menu.getByRole("menuitemradio", { name: "Done" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(button("Column: Done")).toBeFocused();
+
+	await page.keyboard.press("Tab");
+	await openAndEscape(
+		button("Add labels"),
+		page.getByRole("dialog", { name: "Labels" }),
+	);
+	await page.keyboard.press("Tab");
+	await openAndEscape(
+		button("Add due date"),
+		page.getByRole("dialog", { name: "Due date" }),
+	);
+
+	await page.keyboard.press("Tab");
+	const actions = button("Card actions");
+	await openAndEscape(actions, menu);
+	await page.keyboard.press("Enter");
+	await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(page.getByText("Link copied")).toBeVisible();
+	await expect(actions).toBeFocused();
+
+	// Cancelling the delete goes back to the ⋯ button.
+	await page.keyboard.press("Enter");
+	await expect(menu.getByRole("menuitem", { name: "Copy link" })).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(
+		menu.getByRole("menuitem", { name: "Delete card" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	const confirm = page.getByRole("alertdialog", { name: "Delete this card?" });
+	await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(confirm).toBeHidden();
+	await expect(actions).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(button("Close")).toBeFocused();
 });
 
 test.describe("on a desktop", () => {
@@ -661,11 +883,13 @@ test.describe("on a desktop", () => {
 		).toHaveText("Front and back. Use the fork.");
 
 		// Move to the bottom of Done.
-		await dialog.getByRole("button", { name: "Move to" }).click();
+		await dialog.getByRole("button", { name: /^Column: / }).click();
 		const moved = saved(page);
 		await page.getByRole("menuitemradio", { name: "Done" }).click();
 		await moved;
-		await expect(dialog).toContainText("In Done");
+		await expect(
+			dialog.getByRole("button", { name: "Column: Done" }),
+		).toBeVisible();
 		await dialog.getByRole("button", { name: "Close" }).click();
 		await expect(cardTitles(page, "Done")).toHaveText([
 			"Buy seeds",
@@ -675,7 +899,8 @@ test.describe("on a desktop", () => {
 
 		// Delete, after confirming.
 		await page.goto(link);
-		await dialog.getByRole("button", { name: "Delete card" }).click();
+		await dialog.getByRole("button", { name: "Card actions" }).click();
+		await page.getByRole("menuitem", { name: "Delete card" }).click();
 		await page
 			.getByRole("alertdialog", { name: "Delete this card?" })
 			.getByRole("button", { name: "Delete" })
@@ -738,18 +963,32 @@ test.describe("on a phone", () => {
 		await dialog.getByRole("textbox", { name: "Title" }).press("Enter");
 		await expect(page.getByRole("dialog", { name: "Dig deep" })).toBeVisible();
 
-		await dialog.getByRole("button", { name: "Move to" }).tap();
+		await dialog.getByRole("button", { name: /^Column: / }).tap();
 		const moved = saved(page);
 		await page.getByRole("menuitemradio", { name: "Done" }).tap();
 		await moved;
-		await expect(dialog).toContainText("In Done");
+		await expect(
+			dialog.getByRole("button", { name: "Column: Done" }),
+		).toBeVisible();
 
 		await page.reload();
 		await expect(dialog).toBeVisible();
-		await expect(dialog).toContainText("In Done");
+		await expect(
+			dialog.getByRole("button", { name: "Column: Done" }),
+		).toBeVisible();
 		await dialog.getByRole("button", { name: "Close" }).tap();
 		await expect(cardTitles(page, "Done")).toHaveText(["Dig deep"]);
 		await expect(cards(page, "To do")).toHaveCount(0);
+
+		await cards(page, "Done").first().tap();
+		await dialog.getByRole("button", { name: "Card actions" }).tap();
+		await page.getByRole("menuitem", { name: "Delete card" }).tap();
+		await page
+			.getByRole("alertdialog", { name: "Delete this card?" })
+			.getByRole("button", { name: "Delete" })
+			.tap();
+		await expect(dialog).toBeHidden();
+		await expect(cards(page, "Done")).toHaveCount(0);
 	});
 });
 

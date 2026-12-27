@@ -1,5 +1,5 @@
-import { ArrowRightIcon, LinkIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { EllipsisIcon, LinkIcon, Trash2Icon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
@@ -7,31 +7,31 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
-	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuLabel,
-	DropdownMenuRadioGroup,
-	DropdownMenuRadioItem,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Input } from "#/components/ui/input";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
-import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
+import type { LabelView } from "#/features/labels/LabelChip";
 import {
 	LabelPicker,
 	type LabelPickerActions,
 } from "#/features/labels/LabelPicker";
 
+import { ColumnPicker } from "./ColumnPicker";
 import { cardLink } from "./card-identifier";
 import { CARD_TITLE_MAX_LENGTH } from "./card-text";
 import { DescriptionBox, isDescriptionTooLong } from "./DescriptionBox";
 import { DueDatePicker } from "./DueDatePicker";
 import type { Card, CardChanges } from "./schema";
+import { useRoomAboveKeyboard } from "./use-room-above-keyboard";
 
 /** What the Card dialog can do with its Card. */
 export interface CardActions {
@@ -46,15 +46,15 @@ export interface CardActions {
 }
 
 /**
- * One Card, over the board: its Card identifier and Column, its title and
- * Markdown description, each saved when the User leaves the box (Enter
- * too, for the title) or closes the dialog, its Labels as chips with Labels
- * to add, remove or create them, its due date (on a Board, given
- * `dueDates`), which saves as soon as it is picked, Move to another Column, Copy link (only
- * with an identifier), and Delete after confirming. A blank title is never
- * saved; the old one comes back. A description that is too long isn't either,
- * and keeps the dialog open so that it isn't lost. The URL opens it, not a button, so
- * `onCloseAutoFocus` says where focus goes when it closes.
+ * One Card, over the board: its title and Markdown description, each saved
+ * when the User leaves the box (Enter too, for the title) or closes the
+ * dialog, and a side panel with its Column, Labels and due date (on a Board,
+ * given `dueDates`), which change as soon as something is picked. Too narrow
+ * for both, the panel goes under the description. The ⋯ menu has Copy link
+ * (only with a Card identifier) and Delete card, which asks first. A blank
+ * title is never saved; the old one comes back. A description that is too long
+ * isn't either, and keeps the dialog open so that it isn't lost. The URL opens
+ * it, not a button, so `onCloseAutoFocus` says where focus goes when it closes.
  */
 export function CardDialog({
 	card,
@@ -82,8 +82,7 @@ export function CardDialog({
 	dueDates?: boolean;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
-	const labelIds = card.labelIds ?? [];
-	const column = columns.find((c) => c.id === card.columnId);
+	const room = useRoomAboveKeyboard();
 	const title = useSavedField({
 		saved: card.title,
 		clean: (draft) => draft.trim() || null,
@@ -120,7 +119,10 @@ export function CardDialog({
 	return (
 		<Dialog open onOpenChange={(open) => open || close()}>
 			<DialogContent
-				className="sm:max-w-lg"
+				style={room}
+				className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2 sm:max-w-[min(64rem,calc(100%-2rem))]"
+				// A Template's Card has no identifier to describe it with.
+				{...(!card.identifier && { "aria-describedby": undefined })}
 				// Open on the Card itself, not in its title: Radix would focus the
 				// title and select it all, so one keypress replaced it (#194).
 				onOpenAutoFocus={(event) => {
@@ -129,89 +131,195 @@ export function CardDialog({
 				}}
 				onCloseAutoFocus={onCloseAutoFocus}
 			>
-				<DialogHeader>
+				{/* In line with the ⋯ menu and the X. */}
+				<DialogHeader className="-mt-2 h-7 shrink-0 justify-center">
 					<DialogTitle className="sr-only">{card.title}</DialogTitle>
-					<DialogDescription>
-						{card.identifier && (
-							<>
-								<span className="font-mono tabular-nums">
-									{card.identifier}
-								</span>
-								<span aria-hidden="true"> · </span>
-							</>
-						)}
-						<span>In {column?.name ?? "a column"}</span>
-					</DialogDescription>
+					{card.identifier && (
+						<DialogDescription className="font-mono tabular-nums">
+							{card.identifier}
+						</DialogDescription>
+					)}
 				</DialogHeader>
-				<form
-					onSubmit={(event) => {
-						event.preventDefault();
-						void title.commit();
-					}}
-				>
-					<Input
-						aria-label="Title"
-						value={title.draft}
-						maxLength={CARD_TITLE_MAX_LENGTH}
-						autoComplete="off"
-						onChange={(event) => title.setDraft(event.target.value)}
-						onBlur={() => void title.commit()}
-						// The Card's heading, editable in place: a border only on hover
-						// and focus, and the text lined up with the dialog's (#194).
-						className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
-					/>
-				</form>
-				<DescriptionBox
-					label="Description"
-					value={description.draft}
-					onChange={description.setDraft}
-					onBlur={commitDescription}
-					className="min-h-32"
+				{/* What scrolls when the Card is taller than the screen: all of it, or
+				    side by side the text and the panel each on their own. */}
+				<div className="-mx-4 -mb-4 flex min-h-0 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+					<div className="flex min-w-0 flex-col gap-3 px-4 pt-1 pb-4 md:flex-1 md:overflow-y-auto">
+						<form
+							onSubmit={(event) => {
+								event.preventDefault();
+								void title.commit();
+							}}
+						>
+							<Input
+								aria-label="Title"
+								value={title.draft}
+								maxLength={CARD_TITLE_MAX_LENGTH}
+								autoComplete="off"
+								onChange={(event) => title.setDraft(event.target.value)}
+								onBlur={() => void title.commit()}
+								// The Card's heading, editable in place: a border only on hover
+								// and focus, and the text lined up with the dialog's (#194).
+								className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
+							/>
+						</form>
+						<DescriptionBox
+							label="Description"
+							value={description.draft}
+							onChange={description.setDraft}
+							onBlur={commitDescription}
+							// No cap on its height: the dialog scrolls.
+							className="max-h-none min-h-24 md:min-h-64"
+						/>
+					</div>
+					<div className="flex flex-col gap-1 border-t p-4 md:w-72 md:shrink-0 md:overflow-y-auto md:border-t-0 md:border-l md:pt-2">
+						<Detail name="Column">
+							<ColumnPicker
+								columnId={card.columnId}
+								columns={columns}
+								onChange={(id) => id !== card.columnId && actions.moveTo(id)}
+								asValue
+							/>
+						</Detail>
+						{labelActions && (
+							<Detail name="Labels">
+								<LabelPicker
+									labels={labels}
+									carried={card.labelIds ?? []}
+									actions={labelActions}
+									asValue
+								/>
+							</Detail>
+						)}
+						{dueDates && (
+							<Detail name="Due date">
+								<DueDatePicker
+									dueOn={dueDate.shown}
+									onChange={dueDate.save}
+									asValue
+								/>
+							</Detail>
+						)}
+					</div>
+				</div>
+				<CardMenu
+					title={card.title}
+					identifier={card.identifier}
+					onDelete={() =>
+						void actions
+							.delete()
+							.catch(() => toast.error("Couldn't delete the card. Try again."))
+					}
 				/>
-				{labelActions && (
-					<div className="flex min-w-0 flex-wrap items-center gap-2">
-						<LabelPicker
-							labels={labels}
-							carried={labelIds}
-							actions={labelActions}
-						/>
-						<LabelChips labels={labels} ids={labelIds} />
-					</div>
-				)}
-				{dueDates && (
-					<DueDatePicker dueOn={dueDate.shown} onChange={dueDate.save} />
-				)}
-				{/* Phones stack Move to, Copy link, then Delete card, not reversed (#194). */}
-				<DialogFooter className="flex-col sm:justify-between">
-					<div className="flex flex-col gap-2 sm:flex-row">
-						<MoveTo
-							columnId={card.columnId}
-							columns={columns}
-							onMove={actions.moveTo}
-						/>
-						{card.identifier && <CopyLink identifier={card.identifier} />}
-					</div>
-					<ConfirmDelete
-						title="Delete this card?"
-						description={`“${card.title}” is deleted for good. This can't be undone.`}
-						onConfirm={() =>
-							void actions
-								.delete()
-								.catch(() =>
-									toast.error("Couldn't delete the card. Try again."),
-								)
-						}
-						trigger={
-							<Button variant="destructive">
-								<Trash2Icon aria-hidden="true" />
-								Delete card
-							</Button>
-						}
-					/>
-				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);
+}
+
+/** A row of the side panel: a name, and the control that shows its value. */
+function Detail({ name, children }: { name: string; children: ReactNode }) {
+	const id = useId();
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own border and layout.
+		<div
+			role="group"
+			aria-labelledby={id}
+			className="grid grid-cols-[5rem_minmax(0,1fr)] items-start"
+		>
+			{/* As tall as a control of one line. */}
+			<span id={id} className="text-[0.8rem]/7 text-muted-foreground">
+				{name}
+			</span>
+			<div className="flex min-w-0">{children}</div>
+		</div>
+	);
+}
+
+/** The ⋯ menu, beside the dialog's X: Copy link and Delete card. */
+function CardMenu({
+	title,
+	identifier,
+	onDelete,
+}: {
+	title: string;
+	/** Without one there is no link to copy. */
+	identifier?: string | null;
+	/** Called once the User has confirmed. */
+	onDelete: () => void;
+}) {
+	const [confirming, setConfirming] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button
+						ref={button}
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Card actions"
+						className="absolute top-2 right-10"
+					>
+						<EllipsisIcon aria-hidden="true" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					align="end"
+					className="w-auto min-w-36"
+					onCloseAutoFocus={(event) => {
+						// The dialog it opened takes focus instead.
+						if (confirming) event.preventDefault();
+					}}
+				>
+					{identifier && (
+						<>
+							<DropdownMenuItem
+								className="pointer-coarse:py-2"
+								onSelect={() => void copyLink(identifier)}
+							>
+								<LinkIcon aria-hidden="true" />
+								Copy link
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+						</>
+					)}
+					<DropdownMenuItem
+						variant="destructive"
+						className="pointer-coarse:py-2"
+						onSelect={() => setConfirming(true)}
+					>
+						<Trash2Icon aria-hidden="true" />
+						Delete card
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			<ConfirmDelete
+				open={confirming}
+				onOpenChange={setConfirming}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					button.current?.focus();
+				}}
+				title="Delete this card?"
+				description={`“${title}” is deleted for good. This can't be undone.`}
+				onConfirm={onDelete}
+			/>
+		</>
+	);
+}
+
+/**
+ * Copies the link to the Card on this page's Board, by its identifier, and
+ * confirms it with a toast.
+ */
+async function copyLink(identifier: string) {
+	try {
+		await navigator.clipboard.writeText(
+			cardLink(window.location.href, identifier),
+		);
+		toast.success("Link copied");
+	} catch {
+		toast.error("Couldn't copy the link. Try again.");
+	}
 }
 
 /**
@@ -311,63 +419,4 @@ function useSavedDueDate(
 	}
 
 	return { shown, save };
-}
-
-/**
- * Copies the link to the Card on this page's Board, by its identifier, and
- * confirms it with a toast.
- */
-function CopyLink({ identifier }: { identifier: string }) {
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(
-				cardLink(window.location.href, identifier),
-			);
-			toast.success("Link copied");
-		} catch {
-			toast.error("Couldn't copy the link. Try again.");
-		}
-	}
-
-	return (
-		<Button variant="outline" onClick={() => void copy()}>
-			<LinkIcon aria-hidden="true" />
-			Copy link
-		</Button>
-	);
-}
-
-/** Lists the Board's Columns; picking another moves the Card to its bottom. */
-function MoveTo({
-	columnId,
-	columns,
-	onMove,
-}: {
-	columnId: string;
-	columns: ReadonlyArray<{ id: string; name: string }>;
-	onMove: (columnId: string) => void;
-}) {
-	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button variant="outline">
-					<ArrowRightIcon aria-hidden="true" />
-					Move to
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start">
-				<DropdownMenuLabel>Move to the bottom of</DropdownMenuLabel>
-				<DropdownMenuRadioGroup
-					value={columnId}
-					onValueChange={(id) => id !== columnId && onMove(id)}
-				>
-					{columns.map((column) => (
-						<DropdownMenuRadioItem key={column.id} value={column.id}>
-							{column.name}
-						</DropdownMenuRadioItem>
-					))}
-				</DropdownMenuRadioGroup>
-			</DropdownMenuContent>
-		</DropdownMenu>
-	);
 }

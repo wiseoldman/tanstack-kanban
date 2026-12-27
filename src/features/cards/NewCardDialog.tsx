@@ -135,7 +135,6 @@ export function NewCardDialog({
 							label="Description"
 							value={description}
 							onChange={setDescription}
-							borderless
 							className="min-h-24"
 						/>
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -164,9 +163,7 @@ export function NewCardDialog({
 							/>
 							{/* Each chip wraps on its own, among the buttons. */}
 							<LabelChips labels={labels} ids={picked} className="contents" />
-							{dueDates && (
-								<DueDatePicker dueOn={dueOn} onChange={setDueAt} size="sm" />
-							)}
+							{dueDates && <DueDatePicker dueOn={dueOn} onChange={setDueAt} />}
 						</div>
 					</div>
 					<DialogFooter className="shrink-0">

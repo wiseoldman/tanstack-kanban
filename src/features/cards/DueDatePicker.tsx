@@ -15,19 +15,19 @@ import { fromDay, toDay } from "./due-date";
 /**
  * A button with the due date, or Add due date, that opens a calendar. Picking
  * a day calls `onChange` and closes it. With a due date, Clear due date sits
- * under the calendar, which scrolls above it on a short screen.
+ * under the calendar, which scrolls above it on a short screen. `asValue`
+ * drops its border, for the Card dialog's side panel.
  */
 export function DueDatePicker({
 	dueOn,
 	onChange,
-	size,
+	asValue = false,
 }: {
 	/** "YYYY-MM-DD". */
 	dueOn: string | null;
 	/** Gets the new due date, or null when it is cleared. */
 	onChange: (dueOn: string | null) => void;
-	/** The button's; "sm" to match the label picker's. */
-	size?: "sm";
+	asValue?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
 	const selected = dueOn ? fromDay(dueOn) : undefined;
@@ -41,12 +41,7 @@ export function DueDatePicker({
 		// Modal, so a click outside closes only this and not the dialog it is in.
 		<Popover modal open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<Button
-					type="button"
-					variant="outline"
-					size={size}
-					className="justify-self-start"
-				>
+				<Button type="button" variant={asValue ? "ghost" : "outline"} size="sm">
 					{dueOn ? (
 						<DueDate
 							dueOn={dueOn}

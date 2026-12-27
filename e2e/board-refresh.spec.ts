@@ -222,7 +222,8 @@ test("the open Card closes when it was deleted elsewhere", async ({ page }) => {
 	await expect(dialog).toBeVisible();
 
 	await cards(other, "To do").first().click();
-	await other.getByRole("button", { name: "Delete card" }).click();
+	await other.getByRole("button", { name: "Card actions" }).click();
+	await other.getByRole("menuitem", { name: "Delete card" }).click();
 	await other
 		.getByRole("alertdialog")
 		.getByRole("button", { name: "Delete" })
@@ -250,7 +251,7 @@ test("a refresh while a move is saving shows what is new, and never the old plac
 		await route.continue();
 	});
 	await cards(page, "To do").first().click();
-	await page.getByRole("button", { name: "Move to" }).click();
+	await page.getByRole("button", { name: /^Column: / }).click();
 	await page.getByRole("menuitemradio", { name: "Done" }).click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await dialog.getByRole("button", { name: "Close" }).click();
@@ -294,12 +295,14 @@ test("offline, a move goes back with a message, and isn't sent later", async ({
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 
 	await context.setOffline(true);
-	await dialog.getByRole("button", { name: "Move to" }).click();
+	await dialog.getByRole("button", { name: /^Column: / }).click();
 	await page.getByRole("menuitemradio", { name: "Done" }).click();
 	await expect(
 		page.getByText("Couldn't move the card, so it's back where it was."),
 	).toBeVisible();
-	await expect(dialog).toContainText("In To do");
+	await expect(
+		dialog.getByRole("button", { name: "Column: To do" }),
+	).toBeVisible();
 
 	const sent: string[] = [];
 	page.on("request", (request) => {
@@ -309,7 +312,9 @@ test("offline, a move goes back with a message, and isn't sent later", async ({
 	await page.waitForLoadState("networkidle");
 	expect(sent).toEqual([]);
 	await page.reload();
-	await expect(dialog).toContainText("In To do");
+	await expect(
+		dialog.getByRole("button", { name: "Column: To do" }),
+	).toBeVisible();
 });
 
 test.describe("on a desktop", () => {

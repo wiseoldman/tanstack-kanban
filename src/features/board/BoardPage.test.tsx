@@ -795,11 +795,11 @@ describe("BoardPage Cards", () => {
 		});
 	});
 
-	it("moves the open Card to the bottom of the Column picked in Move to", async () => {
+	it("moves the open Card to the bottom of the Column picked in its side panel", async () => {
 		const given = actions();
 		const { user } = renderPage(given, columns, { openCardId: "dig" });
 
-		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("button", { name: "Column: To do" }));
 		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
 
 		expect(given.moveCard).toHaveBeenCalledWith("dig", "done", 1);
@@ -811,7 +811,7 @@ describe("BoardPage Cards", () => {
 			openCardId: "dig",
 		});
 
-		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await pickFromMenu(user, "Card actions", "Delete card");
 		await user.click(
 			within(screen.getByRole("alertdialog")).getByRole("button", {
 				name: "Delete",
@@ -1529,7 +1529,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 		const user = renderLive();
 
 		await user.click(cardIn("Cards in To do", "Dig beds"));
-		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("button", { name: "Column: To do" }));
 		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
 		await pressEscape(user);
 
@@ -1547,7 +1547,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 			const user = renderLive({ kind });
 
 			await user.click(cardIn("Cards in To do", "Dig beds"));
-			await user.click(screen.getByRole("button", { name: "Delete card" }));
+			await pickFromMenu(user, "Card actions", "Delete card");
 			await user.click(screen.getByRole("button", { name: "Delete" }));
 
 			await waitFor(() =>
@@ -1563,7 +1563,9 @@ describe("BoardPage's focus after a dialog closes", () => {
 		});
 
 		await user.click(cardIn("Cards in To do", "Dig beds"));
-		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(
+			screen.getByRole("button", { name: /^(Labels:|Add labels)/ }),
+		);
 		await user.click(screen.getByRole("checkbox", { name: "Weeds" }));
 		await user.keyboard("{Escape}");
 		await pressEscape(user);
@@ -1688,7 +1690,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 		});
 
 		await user.click(cardIn("Days", "Dig beds"));
-		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await pickFromMenu(user, "Card actions", "Delete card");
 		await user.click(screen.getByRole("button", { name: "Delete" }));
 
 		await waitFor(() => expect(viewTab("Calendar")).toHaveFocus());

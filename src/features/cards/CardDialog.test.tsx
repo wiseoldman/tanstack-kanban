@@ -38,6 +38,17 @@ function renderDialog(given = actions()) {
 
 const titleBox = () => screen.getByRole("textbox", { name: "Title" });
 
+/** What the side panel shows for one of its names. */
+const detail = (name: string) => screen.getByRole("group", { name });
+const columnButton = () =>
+	within(detail("Column")).getByRole("button", { name: /^Column: / });
+
+/** Picks an item from the ⋯ menu. */
+async function pick(user: ReturnType<typeof userEvent.setup>, name: string) {
+	await user.click(screen.getByRole("button", { name: "Card actions" }));
+	await user.click(screen.getByRole("menuitem", { name }));
+}
+
 describe("CardDialog", () => {
 	it("shows the Card's title, description and Column", async () => {
 		renderDialog();
@@ -47,10 +58,10 @@ describe("CardDialog", () => {
 		).toBeInTheDocument();
 		expect(titleBox()).toHaveValue("Dig beds");
 		expect(await descriptionBox()).toHaveTextContent("Front and back.");
-		expect(screen.getByText("In To do")).toBeInTheDocument();
+		expect(columnButton()).toHaveTextContent("To do");
 	});
 
-	it("shows the Card identifier beside its Column", () => {
+	it("shows the Card identifier", () => {
 		render(
 			<CardDialog
 				card={{ ...card, identifier: "GAR-7" }}
@@ -60,7 +71,7 @@ describe("CardDialog", () => {
 		);
 
 		expect(screen.getByText("GAR-7")).toBeInTheDocument();
-		expect(screen.getByText("In To do")).toBeInTheDocument();
+		expect(screen.getByRole("dialog")).toHaveAccessibleDescription("GAR-7");
 	});
 
 	it("shows no identifier for a Card without one, like a Template's", () => {
@@ -178,10 +189,10 @@ describe("CardDialog", () => {
 		expect(given.close).toHaveBeenCalled();
 	});
 
-	it("moves the Card to another Column from Move to", async () => {
+	it("moves the Card to the Column picked in the side panel", async () => {
 		const { actions, user } = renderDialog();
 
-		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(columnButton());
 		const menu = screen.getByRole("menu");
 		expect(
 			within(menu)
@@ -193,20 +204,34 @@ describe("CardDialog", () => {
 		).toBeChecked();
 		await user.click(within(menu).getByRole("menuitemradio", { name: "Done" }));
 
-		expect(actions.moveTo).toHaveBeenCalledWith("done");
+		expect(actions.moveTo).toHaveBeenCalledExactlyOnceWith("done");
 	});
 
-	it("deletes the Card only after confirming", async () => {
+	it("doesn't move the Card when its own Column is picked", async () => {
 		const { actions, user } = renderDialog();
 
-		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await user.click(columnButton());
+		await user.click(screen.getByRole("menuitemradio", { name: "To do" }));
+
+		expect(actions.moveTo).not.toHaveBeenCalled();
+	});
+
+	it("deletes the Card from the ⋯ menu, only after confirming", async () => {
+		const { actions, user } = renderDialog();
+
+		await pick(user, "Delete card");
 		const confirm = screen.getByRole("alertdialog", {
 			name: "Delete this card?",
 		});
 		await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
 		expect(actions.delete).not.toHaveBeenCalled();
+		await vi.waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: "Card actions" }),
+			).toHaveFocus(),
+		);
 
-		await user.click(screen.getByRole("button", { name: "Delete card" }));
+		await pick(user, "Delete card");
 		await user.click(
 			within(screen.getByRole("alertdialog")).getByRole("button", {
 				name: "Delete",
@@ -215,22 +240,33 @@ describe("CardDialog", () => {
 		expect(actions.delete).toHaveBeenCalledOnce();
 	});
 
-	it("lists Move to first and Delete card last, with Delete card destructive", () => {
-		renderDialog();
+	it("says so when the Card can't be deleted", async () => {
+		const { user } = renderDialog(
+			actions({ delete: vi.fn(() => Promise.reject(new Error("down"))) }),
+		);
 
-		const footer = screen
-			.getByRole("button", { name: "Move to" })
-			.closest("[data-slot=dialog-footer]") as HTMLElement;
-		expect(
-			within(footer)
-				.getAllByRole("button")
-				.map((button) => button.textContent),
-		).toEqual(["Move to", "Delete card"]);
-		// Phones stack the footer top to bottom in this order, not reversed.
-		expect(footer).not.toHaveClass("flex-col-reverse");
-		expect(screen.getByRole("button", { name: "Delete card" })).toHaveAttribute(
-			"data-variant",
-			"destructive",
+		await pick(user, "Delete card");
+		await user.click(screen.getByRole("button", { name: "Delete" }));
+
+		expect(toast.error).toHaveBeenCalledWith(
+			"Couldn't delete the card. Try again.",
+		);
+	});
+
+	it.each([
+		["the ⋯ menu", "Card actions"],
+		["the Column list", "Column: To do"],
+	])("closes only %s on Escape", async (_, name) => {
+		const { actions, user } = renderDialog();
+
+		await user.click(screen.getByRole("button", { name }));
+		expect(screen.getByRole("menu")).toBeInTheDocument();
+		await user.keyboard("{Escape}");
+
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+		expect(actions.close).not.toHaveBeenCalled();
+		await vi.waitFor(() =>
+			expect(screen.getByRole("button", { name })).toHaveFocus(),
 		);
 	});
 
@@ -275,7 +311,7 @@ describe("CardDialog's Copy link", () => {
 		window.history.replaceState(null, "", "/boards/b1?card=dig&labels=l1");
 		const user = renderWithIdentifier();
 
-		await user.click(screen.getByRole("button", { name: "Copy link" }));
+		await pick(user, "Copy link");
 
 		expect(await navigator.clipboard.readText()).toBe(
 			`${window.location.origin}/boards/b1?card=GAR-7`,
@@ -289,32 +325,34 @@ describe("CardDialog's Copy link", () => {
 			new Error("denied"),
 		);
 
-		await user.click(screen.getByRole("button", { name: "Copy link" }));
+		await pick(user, "Copy link");
 
 		expect(toast.error).toHaveBeenCalledWith(
 			"Couldn't copy the link. Try again.",
 		);
 	});
 
-	it("sits between Move to and Delete card", () => {
-		renderWithIdentifier();
+	it("comes before Delete card in the ⋯ menu, which is destructive", async () => {
+		const user = renderWithIdentifier();
 
-		const footer = screen
-			.getByRole("button", { name: "Move to" })
-			.closest("[data-slot=dialog-footer]") as HTMLElement;
-		expect(
-			within(footer)
-				.getAllByRole("button")
-				.map((button) => button.textContent),
-		).toEqual(["Move to", "Copy link", "Delete card"]);
+		await user.click(screen.getByRole("button", { name: "Card actions" }));
+
+		const items = screen.getAllByRole("menuitem");
+		expect(items.map((item) => item.textContent)).toEqual([
+			"Copy link",
+			"Delete card",
+		]);
+		expect(items[1]).toHaveAttribute("data-variant", "destructive");
 	});
 
-	it("isn't offered for a Card without an identifier, like a Template's", () => {
-		renderDialog();
+	it("isn't offered for a Card without an identifier, like a Template's", async () => {
+		const { user } = renderDialog();
+
+		await user.click(screen.getByRole("button", { name: "Card actions" }));
 
 		expect(
-			screen.queryByRole("button", { name: "Copy link" }),
-		).not.toBeInTheDocument();
+			screen.getAllByRole("menuitem").map((item) => item.textContent),
+		).toEqual(["Delete card"]);
 	});
 });
 
@@ -324,7 +362,7 @@ describe("CardDialog's Labels", () => {
 		{ id: "weeds", name: "Weeds", color: "green" as const },
 	];
 
-	function renderWithLabels() {
+	function renderWithLabels(labelIds = ["weeds"]) {
 		const labelActions = {
 			add: vi.fn(async () => {}),
 			remove: vi.fn(async () => {}),
@@ -334,7 +372,7 @@ describe("CardDialog's Labels", () => {
 		};
 		render(
 			<CardDialog
-				card={{ ...card, labelIds: ["weeds"] }}
+				card={{ ...card, labelIds }}
 				columns={columns}
 				labels={labels}
 				actions={actions()}
@@ -345,9 +383,31 @@ describe("CardDialog's Labels", () => {
 	}
 
 	async function openLabels(user: ReturnType<typeof userEvent.setup>) {
-		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(screen.getByRole("button", { name: "Labels: Weeds" }));
 		return screen.getByRole("dialog", { name: "Labels" });
 	}
+
+	it("names the button in the side panel after what it shows", () => {
+		renderWithLabels(["weeds", "bugs"]);
+
+		// In the Board's order.
+		expect(
+			within(detail("Labels")).getByRole("button", {
+				name: "Labels: Bugs, Weeds",
+			}),
+		).toHaveTextContent("BugsWeeds");
+	});
+
+	it("offers to add Labels to a Card without any", async () => {
+		const { labelActions, user } = renderWithLabels([]);
+
+		await user.click(
+			within(detail("Labels")).getByRole("button", { name: "Add labels" }),
+		);
+		await user.click(screen.getByRole("checkbox", { name: "Bugs" }));
+
+		expect(labelActions.add).toHaveBeenCalledWith("bugs");
+	});
 
 	it("shows the Card's Labels, and ticks Labels in the Board's Labels dialog to add and remove them", async () => {
 		const { labelActions, user } = renderWithLabels();
@@ -411,7 +471,7 @@ describe("CardDialog's Labels", () => {
 
 	it("stacks the Labels dialog over the Card dialog, and Escape closes only that", async () => {
 		const { user } = renderWithLabels();
-		const labelsButton = screen.getByRole("button", { name: "Labels" });
+		const labelsButton = screen.getByRole("button", { name: "Labels: Weeds" });
 
 		await openLabels(user);
 		await user.keyboard("{Escape}");
@@ -583,7 +643,9 @@ describe("CardDialog due date", () => {
 	}
 
 	const dueButton = () =>
-		screen.getByRole("button", { name: /^(add due date|(over)?due:)/i });
+		within(detail("Due date")).getByRole("button", {
+			name: /^(add due date|(over)?due:)/i,
+		});
 	const picker = () => screen.getByRole("dialog", { name: "Due date" });
 	const day = (name: RegExp) => within(picker()).getByRole("button", { name });
 
@@ -593,6 +655,7 @@ describe("CardDialog due date", () => {
 		expect(
 			screen.queryByRole("button", { name: /due/i }),
 		).not.toBeInTheDocument();
+		expect(screen.queryByText("Due date")).not.toBeInTheDocument();
 	});
 
 	it("saves a picked day at once and closes the calendar", async () => {

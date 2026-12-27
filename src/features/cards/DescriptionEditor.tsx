@@ -2,7 +2,14 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Fragment, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 
 import type { DescriptionEditorProps } from "./DescriptionBox";
 import { DescriptionMenu, optionId } from "./DescriptionMenu";
@@ -111,6 +118,7 @@ export default function DescriptionEditor({
 	useLayoutEffect(() => {
 		if (value === latest.current) return;
 		latest.current = value;
+		setSize("min-height");
 		editor
 			.chain()
 			.setMeta("addToHistory", false)
@@ -121,6 +129,14 @@ export default function DescriptionEditor({
 			written: serializeDescription(editor.getJSON()),
 		};
 	}, [editor, value]);
+
+	// Wrapped differently, the text no longer fits the height it had, as when a
+	// phone is turned.
+	useEffect(() => {
+		const release = () => setSize("min-height");
+		window.addEventListener("resize", release);
+		return () => window.removeEventListener("resize", release);
+	}, []);
 
 	return (
 		<>
