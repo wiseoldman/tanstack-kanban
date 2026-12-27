@@ -2,7 +2,7 @@
 
 The signed-in User's Settings page at `/settings` (`src/routes/settings.tsx`): display name, email, linked sign-ins and Delete account.
 
-- `queries.ts`: `readSettings`, `renameUser`, `unlinkProvider` and `deleteUser`, each scoped to one User. `deleteUser` deletes the `user` row; sessions, linked accounts, Boards and Templates (and their Columns, Cards and Labels) all cascade from it. It also deletes the User's unused magic links from `verification`, which has no `user_id`: Better Auth keys them by token, with the email inside the JSON value.
+- `queries.ts`: `readSettings`, `renameUser`, `unlinkProvider` and `deleteUser`, each scoped to one User. `deleteUser` deletes the `user` row; sessions, linked accounts, Boards and Templates (and their Columns, Cards and Labels) all cascade from it. It also deletes the User's unused magic links from `verification`, which has no `user_id`: Better Auth keys them by a hash of their token, with the email as it was typed inside the JSON value, so capitals are ignored when finding them.
 - `settings.functions.ts`: the server functions, each behind `requireUser`. `deleteUserFn` (Delete account) deletes first, then signs the browser out, so a failed delete leaves the User signed in to try again; Better Auth's sign-out clears the cookie even once the session is gone.
 - `settings.query.ts`: `settingsQuery`, what the route's loader caches and the page reads (ADR 0005).
 - `display-name.ts`: the display name's rules (trimmed, not blank, at most 50 characters), safe for the browser.

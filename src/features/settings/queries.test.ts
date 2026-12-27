@@ -117,7 +117,7 @@ describe("Deleting a User", () => {
 	});
 
 	/** Asks Better Auth for a magic link, so the row has the shape it stores. */
-	async function requestLink(id: string) {
+	async function requestLink(email: string) {
 		const auth = createAuth({
 			db,
 			secret: "test-secret-0123456789abcdefghijklmnop",
@@ -125,7 +125,7 @@ describe("Deleting a User", () => {
 			sender: { send: async () => {} },
 		});
 		await auth.api.signInMagicLink({
-			body: { email: `${id}@example.test`, callbackURL: "/" },
+			body: { email, callbackURL: "/" },
 			headers: new Headers(),
 		});
 	}
@@ -142,7 +142,7 @@ describe("Deleting a User", () => {
 			userId: id,
 			expiresAt: new Date(Date.now() + 60_000),
 		});
-		await requestLink(id);
+		await requestLink(`${id}@example.test`);
 		await db.insert(account).values({
 			id: `${id}-account`,
 			accountId: `${id}-github`,
@@ -219,5 +219,28 @@ describe("Deleting a User", () => {
 		expect(await counts()).toEqual({ ...one, verification: 2 });
 		expect(await readSettings(db, "ada")).toBeUndefined();
 		expect((await readSettings(db, "grace"))?.name).toBe("grace");
+	});
+
+	it("removes the User's magic links however the email was typed", async () => {
+		await addUser(db, "ada");
+		await addUser(db, "grace");
+		await requestLink("Ada@Example.test");
+		await requestLink("ADA@EXAMPLE.TEST");
+		await requestLink("Grace@Example.test");
+		// A row of some other kind that holds Ada's email stays.
+		await db.insert(verification).values({
+			id: "other",
+			identifier: "something-else",
+			value: JSON.stringify({ type: "other", email: "Ada@Example.test" }),
+			expiresAt: new Date(Date.now() + 60_000),
+		});
+
+		await deleteUser(db, "ada");
+
+		const left = await db.select().from(verification);
+		expect(left.map(({ value }) => JSON.parse(value))).toEqual([
+			{ type: "magic-link", email: "Grace@Example.test" },
+			{ type: "other", email: "Ada@Example.test" },
+		]);
 	});
 });
