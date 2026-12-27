@@ -236,11 +236,18 @@ describe("NewCardDialog", () => {
 	});
 
 	describe("with Labels", () => {
+		const labelsButton = () =>
+			screen.getByRole("button", { name: /^(\d+ l|L)abels/ });
+		/** The colours of the dots on the Labels button, all hidden from screen readers. */
+		const dots = () =>
+			[
+				...labelsButton().querySelectorAll('[aria-hidden="true"].rounded-full'),
+			].map((dot) => dot.className.match(/bg-\w+-\d+/)?.[0]);
 		const pick = async (
 			user: ReturnType<typeof userEvent.setup>,
 			...names: string[]
 		) => {
-			await user.click(screen.getByRole("button", { name: "Labels" }));
+			await user.click(labelsButton());
 			const dialog = screen.getByRole("dialog", { name: "Labels" });
 			for (const name of names) {
 				await user.click(within(dialog).getByRole("checkbox", { name }));
@@ -257,9 +264,7 @@ describe("NewCardDialog", () => {
 			await user.keyboard("{Escape}");
 
 			expect(actions.create).not.toHaveBeenCalled();
-			expect(
-				screen.getByRole("dialog", { name: "New card" }),
-			).toHaveTextContent("Weeds");
+			expect(labelsButton()).toHaveAccessibleName("Labels: Weeds");
 			await user.click(createButton());
 
 			expect(actions.create).toHaveBeenCalledWith({
@@ -272,8 +277,6 @@ describe("NewCardDialog", () => {
 
 		it("picks Labels in the Board's Labels dialog, and Escape returns to the New card dialog", async () => {
 			const { user } = renderDialog();
-			const labelsButton = screen.getByRole("button", { name: "Labels" });
-
 			const dialog = await pick(user, "Weeds");
 			expect(
 				within(dialog).getByRole("checkbox", { name: "Weeds" }),
@@ -283,10 +286,58 @@ describe("NewCardDialog", () => {
 			expect(
 				screen.queryByRole("dialog", { name: "Labels" }),
 			).not.toBeInTheDocument();
-			expect(
-				screen.getByRole("dialog", { name: "New card" }),
-			).toHaveTextContent("Weeds");
-			await vi.waitFor(() => expect(labelsButton).toHaveFocus());
+			expect(labelsButton()).toHaveAccessibleName("Labels: Weeds");
+			await vi.waitFor(() => expect(labelsButton()).toHaveFocus());
+		});
+
+		it("names the one Label picked on the button itself, with its dot, and no chip beside it", async () => {
+			const { user } = renderDialog();
+			expect(labelsButton()).toHaveTextContent(/^Labels$/);
+			expect(labelsButton()).toHaveAccessibleName("Labels");
+
+			await pick(user, "Weeds");
+			await user.keyboard("{Escape}");
+
+			expect(labelsButton()).toHaveTextContent(/^Weeds$/);
+			expect(labelsButton()).toHaveAccessibleName("Labels: Weeds");
+			expect(dots()).toEqual(["bg-green-500"]);
+			expect(screen.getAllByText("Weeds")).toHaveLength(1);
+		});
+
+		it("shows several picked as a count, with a dot for the first three by name, and names them all to screen readers", async () => {
+			const many: LabelView[] = [
+				...labels,
+				{ id: "wet", name: "Wet", color: "blue" },
+				{ id: "worms", name: "Worms", color: "pink" },
+			];
+			render(
+				<NewCardDialog
+					columnId="doing"
+					columns={columns}
+					labels={many}
+					actions={actions()}
+				/>,
+			);
+			const user = userEvent.setup();
+
+			await pick(user, "Worms", "Weeds");
+			await user.keyboard("{Escape}");
+			expect(labelsButton()).toHaveTextContent(/^2 labels$/);
+			expect(labelsButton()).toHaveAccessibleName("2 labels: Weeds, Worms");
+			expect(dots()).toEqual(["bg-green-500", "bg-pink-500"]);
+
+			await pick(user, "Wet", "Bugs");
+			await user.keyboard("{Escape}");
+			expect(labelsButton()).toHaveTextContent(/^4 labels$/);
+			expect(labelsButton()).toHaveAccessibleName(
+				"4 labels: Bugs, Weeds, Wet, Worms",
+			);
+			expect(dots()).toEqual(["bg-red-500", "bg-green-500", "bg-blue-500"]);
+
+			await pick(user, "Wet", "Bugs", "Weeds", "Worms");
+			await user.keyboard("{Escape}");
+			expect(labelsButton()).toHaveTextContent(/^Labels$/);
+			expect(dots()).toEqual([]);
 		});
 
 		it("keeps the Labels picked when the save fails", async () => {
@@ -300,9 +351,7 @@ describe("NewCardDialog", () => {
 			await pick(user, "Weeds");
 			await user.keyboard("{Escape}");
 			await user.click(createButton());
-			expect(
-				screen.getByRole("dialog", { name: "New card" }),
-			).toHaveTextContent("Weeds");
+			expect(labelsButton()).toHaveAccessibleName("Labels: Weeds");
 
 			await user.click(createButton());
 			expect(create).toHaveBeenLastCalledWith(
@@ -350,6 +399,7 @@ describe("NewCardDialog", () => {
 				within(dialog).getByRole("checkbox", { name: "Slugs" }),
 			).toBeChecked();
 			await user.keyboard("{Escape}");
+			expect(labelsButton()).toHaveAccessibleName("Labels: Slugs");
 
 			await user.click(createButton());
 			expect(given.create).toHaveBeenCalledWith(
@@ -357,7 +407,7 @@ describe("NewCardDialog", () => {
 			);
 		});
 
-		it("drops a picked Label that is deleted from the Board", async () => {
+		it("follows a picked Label renamed, recoloured or deleted on the Board", async () => {
 			const given = actions();
 			const { rerender } = render(
 				<NewCardDialog
@@ -372,14 +422,25 @@ describe("NewCardDialog", () => {
 			await pick(user, "Bugs", "Weeds");
 			await user.keyboard("{Escape}");
 
-			rerender(
-				<NewCardDialog
-					columnId="doing"
-					columns={columns}
-					labels={labels.filter((label) => label.id !== "bugs")}
-					actions={given}
-				/>,
-			);
+			const rerenderWith = (changed: LabelView[]) =>
+				rerender(
+					<NewCardDialog
+						columnId="doing"
+						columns={columns}
+						labels={changed}
+						actions={given}
+					/>,
+				);
+			rerenderWith([
+				{ id: "aphids", name: "Aphids", color: "blue" },
+				{ id: "bugs", name: "Beetles", color: "orange" },
+				{ id: "weeds", name: "Weeds", color: "green" },
+			]);
+			expect(labelsButton()).toHaveAccessibleName("2 labels: Beetles, Weeds");
+			expect(dots()).toEqual(["bg-orange-500", "bg-green-500"]);
+
+			rerenderWith(labels.filter((label) => label.id !== "bugs"));
+			expect(labelsButton()).toHaveTextContent(/^Weeds$/);
 			await user.click(createButton());
 			expect(given.create).toHaveBeenCalledWith(
 				expect.objectContaining({ labelIds: ["weeds"] }),

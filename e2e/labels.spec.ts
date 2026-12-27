@@ -282,26 +282,26 @@ test("Labels chosen in quick succession all count, even while the server is slow
 });
 
 /**
- * Throws unless `chip` is cut short with "…" inside `dialog`, and nothing
- * makes the page scroll sideways.
+ * Throws unless `name`, a Label's name on a chip or a button, is cut short
+ * with "…" inside `dialog`, and nothing makes the page scroll sideways.
  */
-async function expectChipShortenedInside(
+async function expectShortenedInside(
 	page: Page,
 	dialog: Locator,
-	chip: Locator,
+	name: Locator,
 ) {
-	await expect(chip).toBeVisible();
+	await expect(name).toBeVisible();
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error("no viewport");
 	const dialogBox = await dialog.boundingBox();
-	const chipBox = await chip.boundingBox();
-	if (!dialogBox || !chipBox) throw new Error("dialog or chip has no box");
+	const nameBox = await name.boundingBox();
+	if (!dialogBox || !nameBox) throw new Error("dialog or name has no box");
 	const dialogRight = dialogBox.x + dialogBox.width;
 	expect(dialogRight).toBeLessThanOrEqual(viewport.width);
-	expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(dialogRight);
-	// The chip's text is wider than the chip: `truncate` shows the "…".
+	expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(dialogRight);
+	// The text is wider than its box: `truncate` shows the "…".
 	expect(
-		await chip.evaluate((el) => el.scrollWidth > el.clientWidth),
+		await name.evaluate((el) => el.scrollWidth > el.clientWidth),
 	).toBeTruthy();
 	// Neither the page nor the dialog scrolls sideways.
 	expect(
@@ -342,12 +342,12 @@ test("shortens a long Label name with … in the Card dialogs on a phone", async
 	await card(page, "Dig beds").click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await pickLabel(page, dialog, long);
-	await expectChipShortenedInside(page, dialog, dialog.getByText(long));
+	await expectShortenedInside(page, dialog, dialog.getByText(long));
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 	// Opening a Card that already carries it.
 	await card(page, "Dig beds").click();
-	await expectChipShortenedInside(page, dialog, dialog.getByText(long));
+	await expectShortenedInside(page, dialog, dialog.getByText(long));
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 
@@ -356,7 +356,10 @@ test("shortens a long Label name with … in the Card dialogs on a phone", async
 	const newCard = page.getByRole("dialog", { name: "New card" });
 	await clickUntil(panel.getByRole("button", { name: "Add card" }), newCard);
 	await pickLabel(page, newCard, long);
-	await expectChipShortenedInside(page, newCard, newCard.getByText(long));
+	// Its Labels button shows the name instead of a chip.
+	const button = newCard.getByRole("button", { name: `Labels: ${long}` });
+	await expect(button).toBeFocused();
+	await expectShortenedInside(page, newCard, button.getByText(long));
 });
 
 test("keeps the ticks left after clicking faster than they save", async ({

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { LABEL_NAME_MAX_LENGTH } from "../src/features/labels/label-text";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
@@ -96,9 +97,12 @@ test("creates a Card with a description, Labels and a due date in another Column
 	await expect(picker.getByRole("checkbox", { name: "Slugs" })).toBeChecked();
 	await page.keyboard.press("Escape");
 	await expect(picker).toBeHidden();
-	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
-	await expect(dialog).toContainText("Weeds");
-	await expect(dialog).toContainText("Slugs");
+	const labelsButton = dialog.getByRole("button", { name: "Labels" });
+	await expect(labelsButton).toBeFocused();
+	await expect(labelsButton).toHaveText("2 labels");
+	await expect(labelsButton).toHaveAccessibleName("2 labels: Slugs, Weeds");
+	// No chips beside it.
+	await expect(dialog.getByText("Weeds")).toHaveCount(0);
 
 	await press(dialog.getByRole("button", { name: "Add due date" }));
 	const calendar = page.getByRole("dialog", { name: "Due date" });
@@ -213,7 +217,10 @@ test("creates a Card with a description, a Label and a due date in another Colum
 	await expect(labels.getByRole("checkbox", { name: "Weeds" })).toBeChecked();
 	await page.keyboard.press("Escape");
 	await expect(labels).toBeHidden();
-	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
+	const labelsButton = dialog.getByRole("button", { name: "Labels: Weeds" });
+	await expect(labelsButton).toBeFocused();
+	await expect(labelsButton).toHaveText("Weeds");
+	await expect(labelsButton).not.toHaveCSS("box-shadow", "none");
 
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
@@ -315,29 +322,48 @@ test("the New card dialog's row fits one line on desktop, and wraps at 320 px", 
 	await page.getByRole("menuitemradio", { name: long }).click();
 	await controls[1].click();
 	const picker = page.getByRole("dialog", { name: "Labels" });
-	const names = ["Weeds", "Slugs", "Seeds", "Tools", "Compost", "Watering"];
-	for (const name of names) {
+	const add = async (name: string) => {
 		await picker.getByRole("textbox", { name: "New label" }).fill(name);
 		await picker.getByRole("button", { name: "Add", exact: true }).click();
 		await expect(picker.getByRole("checkbox", { name })).toBeChecked();
-	}
-	await page.keyboard.press("Escape");
-	await expect(picker).toBeHidden();
+	};
+	const close = async () => {
+		await page.keyboard.press("Escape");
+		await expect(picker).toBeHidden();
+	};
+	const expectWrapsInside = async () => {
+		const outer = await dialog.boundingBox();
+		if (!outer) throw new Error("not on screen");
+		expect(outer.x).toBeGreaterThanOrEqual(0);
+		expect(outer.x + outer.width).toBeLessThanOrEqual(320);
+		const [first, ...rest] = await boxes();
+		for (const box of [first, ...rest]) {
+			expect(box.x).toBeGreaterThanOrEqual(outer.x);
+			expect(box.x + box.width).toBeLessThanOrEqual(outer.x + outer.width);
+			expect(box.height).toBeCloseTo(first.height, 0);
+		}
+		expect(rest[rest.length - 1].y).toBeGreaterThan(first.y);
+	};
 
+	// The longest name allowed, in wide letters.
+	await add("M".repeat(LABEL_NAME_MAX_LENGTH));
+	await close();
 	await page.setViewportSize({ width: 320, height: 640 });
-	const outer = await dialog.boundingBox();
-	if (!outer) throw new Error("not on screen");
-	expect(outer.x).toBeGreaterThanOrEqual(0);
-	expect(outer.x + outer.width).toBeLessThanOrEqual(320);
-	const inside = [...controls, ...names.map((name) => dialog.getByText(name))];
-	for (const item of inside) {
-		const box = await item.boundingBox();
-		if (!box) throw new Error("not on screen");
-		expect(box.x).toBeGreaterThanOrEqual(outer.x);
-		expect(box.x + box.width).toBeLessThanOrEqual(outer.x + outer.width);
+	await expectWrapsInside();
+	// Its text is wider than its box: it ends in "…".
+	expect(
+		await controls[1]
+			.getByText(/^M+$/)
+			.evaluate((el) => el.scrollWidth > el.clientWidth),
+	).toBe(true);
+
+	await controls[1].click();
+	for (const name of ["Weeds", "Slugs", "Seeds", "Tools", "Compost"]) {
+		await add(name);
 	}
-	const [first, , last] = await boxes();
-	expect(last.y).toBeGreaterThan(first.y);
+	await close();
+	await expect(controls[1]).toHaveText("6 labels");
+	await expectWrapsInside();
 	await expect(
 		dialog.getByRole("button", { name: "Create card" }),
 	).toBeInViewport({ ratio: 1 });
