@@ -66,9 +66,15 @@ async function newBoard(page: Page) {
 	await addColumn(page, "To do");
 }
 
-async function openNewCard(page: Page, title: string): Promise<Locator> {
+/** Opens the New card dialog from the Column's Add card, with a title in it. */
+async function openNewCard(
+	page: Page,
+	title: string,
+	columnName = "To do",
+): Promise<Locator> {
 	const dialog = page.getByRole("dialog", { name: "New card" });
-	await clickUntil(page.getByRole("button", { name: "Add card" }), dialog);
+	const column = page.getByRole("listitem", { name: columnName, exact: true });
+	await clickUntil(column.getByRole("button", { name: "Add card" }), dialog);
 	await dialog.getByRole("textbox", { name: "Title" }).fill(title);
 	return dialog;
 }
@@ -227,4 +233,50 @@ test("Clear due date stays on screen on a short screen, and today isn't overdue"
 	await expect(
 		picker(page).getByRole("button", { name: "Clear due date" }),
 	).toBeInViewport({ ratio: 1 });
+});
+
+// The words for screen readers are placed absolutely, so in a Column scrolled
+// out of sight they once widened the page. Whatever then locked scrolling took
+// the extra width for a scrollbar and squeezed the page into a narrow strip.
+test("a due date in a Column out of sight doesn't widen the page on a phone", async ({
+	page,
+	isMobile,
+}) => {
+	test.skip(!isMobile, "phone layout only");
+	await newBoard(page);
+	await addColumn(page, "Doing");
+	await addColumn(page, "Done");
+	const newCard = await openNewCard(page, "Sow peas", "Done");
+	await newCard.getByRole("button", { name: "Add due date" }).click();
+	await picker(page)
+		.getByRole("button", { name: /^Today/ })
+		.click();
+	await newCard.getByRole("button", { name: "Create card" }).click();
+	await expect(newCard).toBeHidden();
+
+	// Back to the first Column, with the Card's far off to the right.
+	await page.reload();
+	await waitForHydration(page);
+	const dueDate = page.locator("li time");
+	await expect(dueDate).toHaveCount(1);
+	await expect(dueDate).not.toBeInViewport();
+
+	const width = page.viewportSize()?.width ?? 0;
+	const widths = () =>
+		page.evaluate(() => ({
+			page: document.documentElement.scrollWidth,
+			body: document.body.getBoundingClientRect().width,
+		}));
+	const fullWidth = { page: width, body: width };
+	expect(await widths()).toEqual(fullWidth);
+
+	const menu = page.getByRole("menu");
+	await page.getByRole("button", { name: "Board actions" }).click();
+	await expect(menu).toBeVisible();
+	expect(await widths()).toEqual(fullWidth);
+
+	await menu.getByRole("menuitem", { name: "Add column" }).click();
+	await expect(page.getByRole("dialog", { name: "Add column" })).toBeVisible();
+	await expect(menu).toBeHidden();
+	expect(await widths()).toEqual(fullWidth);
 });

@@ -53,7 +53,9 @@ export function DueDate({
 			{overdue === null ? (
 				<span aria-hidden="true">&nbsp;</span>
 			) : (
-				<span>
+				// relative: the sr-only text is placed absolutely, and in a Column
+				// scrolled out of sight it would otherwise widen the page.
+				<span className="relative">
 					<span className="sr-only">{overdue ? "Overdue: " : "Due: "}</span>
 					<time dateTime={dueOn}>{formatDueDate(dueOn, new Date())}</time>
 				</span>
