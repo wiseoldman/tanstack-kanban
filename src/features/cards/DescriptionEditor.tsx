@@ -20,9 +20,7 @@ import { descriptionMenu, type OpenMenu } from "./description-menu";
  * It takes and gives Markdown.
  */
 export default function DescriptionEditor({
-	id,
 	label,
-	labelledBy,
 	describedBy,
 	placeholder,
 	value,
@@ -56,12 +54,10 @@ export default function DescriptionEditor({
 	const editorProps = useMemo(
 		() => ({
 			attributes: {
-				...(id && { id }),
 				role: "textbox",
 				"aria-multiline": "true",
 				"aria-placeholder": placeholder,
-				...(label && { "aria-label": label }),
-				...(labelledBy && { "aria-labelledby": labelledBy }),
+				"aria-label": label,
 				...(describedBy && {
 					"aria-describedby": describedBy,
 					"aria-invalid": "true",
@@ -83,9 +79,7 @@ export default function DescriptionEditor({
 			},
 		}),
 		[
-			id,
 			label,
-			labelledBy,
 			describedBy,
 			placeholder,
 			options,

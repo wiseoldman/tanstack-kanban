@@ -48,8 +48,17 @@ function renderDialog(given = actions()) {
 }
 
 const titleBox = () => screen.getByRole("textbox", { name: "Title" });
-const columnSelect = () => screen.getByRole("combobox", { name: "Column" });
+const columnButton = () => screen.getByRole("button", { name: /^Column: / });
+const closeButton = () => screen.getByRole("button", { name: "Close" });
 const createButton = () => screen.getByRole("button", { name: "Create card" });
+
+async function pickColumn(
+	user: ReturnType<typeof userEvent.setup>,
+	name: string,
+) {
+	await user.click(columnButton());
+	await user.click(screen.getByRole("menuitemradio", { name }));
+}
 
 describe("NewCardDialog", () => {
 	it("starts on the Column it was opened from, with the title box focused", () => {
@@ -58,8 +67,54 @@ describe("NewCardDialog", () => {
 		expect(
 			screen.getByRole("dialog", { name: "New card" }),
 		).toBeInTheDocument();
-		expect(columnSelect()).toHaveValue("doing");
+		expect(columnButton()).toHaveAccessibleName("Column: Doing");
 		expect(titleBox()).toHaveFocus();
+	});
+
+	it("shows only placeholders, the row of controls, Create card and Close", async () => {
+		render(
+			<NewCardDialog
+				columnId="doing"
+				columns={columns}
+				labels={labels}
+				actions={actions()}
+				dueDates
+			/>,
+		);
+		await descriptionBox();
+
+		expect(titleBox()).toHaveAttribute("placeholder", "Card title");
+		expect(screen.queryByText("Title")).not.toBeInTheDocument();
+		expect(screen.queryByText("Description")).not.toBeInTheDocument();
+		expect(
+			screen.getAllByRole("button").map((button) => button.textContent),
+		).toEqual(["Doing", "Labels", "Add due date", "Create card", "Close"]);
+	});
+
+	it("lists the Columns with the one picked ticked, and Escape closes only the list", async () => {
+		const { actions, user } = renderDialog();
+
+		await user.click(columnButton());
+		expect(
+			screen.getAllByRole("menuitemradio").map((item) => item.textContent),
+		).toEqual(["To do", "Doing", "Done"]);
+		expect(screen.getByRole("menuitemradio", { name: "Doing" })).toBeChecked();
+		await user.keyboard("{Escape}");
+
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+		expect(actions.close).not.toHaveBeenCalled();
+		expect(columnButton()).toHaveFocus();
+	});
+
+	it("picks a Column with the keyboard, creating nothing yet", async () => {
+		const { actions, user } = renderDialog();
+
+		columnButton().focus();
+		await user.keyboard("{Enter}{End}{Enter}");
+
+		expect(columnButton()).toHaveAccessibleName("Column: Done");
+		expect(columnButton()).toHaveFocus();
+		expect(actions.create).not.toHaveBeenCalled();
 	});
 
 	it("can't create a Card with a blank title", async () => {
@@ -75,7 +130,7 @@ describe("NewCardDialog", () => {
 	it("creates the Card, trimmed, in the Column chosen, on Enter, and closes", async () => {
 		const { actions, user } = renderDialog();
 
-		await user.selectOptions(columnSelect(), "Done");
+		await pickColumn(user, "Done");
 		await user.type(titleBox(), " Dig beds {Enter}");
 
 		expect(actions.create).toHaveBeenCalledOnce();
@@ -88,11 +143,31 @@ describe("NewCardDialog", () => {
 		expect(actions.close).toHaveBeenCalledOnce();
 	});
 
-	it("creates nothing on Cancel or Escape", async () => {
+	it("asks for another Column when the picked one is deleted from the Board", async () => {
+		const given = actions();
+		const dialog = (left: typeof columns) => (
+			<NewCardDialog columnId="doing" columns={left} actions={given} />
+		);
+		const { rerender } = render(dialog(columns));
+		const user = userEvent.setup();
+		await user.type(titleBox(), "Dig beds");
+
+		rerender(dialog(columns.filter(({ id }) => id !== "doing")));
+		expect(columnButton()).toHaveAccessibleName("Column: Pick a column");
+		expect(createButton()).toBeDisabled();
+
+		await pickColumn(user, "Done");
+		await user.click(createButton());
+		expect(given.create).toHaveBeenCalledWith(
+			expect.objectContaining({ columnId: "done", title: "Dig beds" }),
+		);
+	});
+
+	it("creates nothing on Close or Escape", async () => {
 		const { actions, user } = renderDialog();
 
 		await user.type(titleBox(), "Dig beds");
-		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await user.click(closeButton());
 		await user.keyboard("{Escape}");
 
 		expect(actions.close).toHaveBeenCalledTimes(2);
@@ -110,7 +185,7 @@ describe("NewCardDialog", () => {
 
 		await user.type(titleBox(), "Dig beds");
 		await typeDescription(user, "Front and back.");
-		await user.selectOptions(columnSelect(), "To do");
+		await pickColumn(user, "To do");
 		await user.click(createButton());
 
 		expect(failing.create).toHaveBeenCalledOnce();
@@ -120,11 +195,11 @@ describe("NewCardDialog", () => {
 		);
 		expect(titleBox()).toHaveValue("Dig beds");
 		expect(await descriptionBox()).toHaveTextContent("Front and back.");
-		expect(columnSelect()).toHaveValue("todo");
+		expect(columnButton()).toHaveAccessibleName("Column: To do");
 		expect(createButton()).toBeEnabled();
 	});
 
-	it("can't be cancelled while the Card is being saved", async () => {
+	it("can't be closed while the Card is being saved", async () => {
 		let finish = () => {};
 		const { actions: saving, user } = renderDialog(
 			actions({
@@ -139,20 +214,11 @@ describe("NewCardDialog", () => {
 
 		await user.type(titleBox(), "Dig beds{Enter}");
 		await user.keyboard("{Escape}");
-		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await user.click(closeButton());
 		expect(saving.close).not.toHaveBeenCalled();
 
 		finish();
 		await vi.waitFor(() => expect(saving.close).toHaveBeenCalledOnce());
-	});
-
-	it("puts the caret in the description when its label is clicked", async () => {
-		const { user } = renderDialog();
-		const box = await descriptionBox();
-
-		await user.click(screen.getByText("Description"));
-
-		expect(box).toHaveFocus();
 	});
 
 	it("doesn't create a Card with a description that is too long", async () => {

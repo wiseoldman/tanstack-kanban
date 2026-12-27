@@ -1,27 +1,25 @@
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
-	DialogClose,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
-	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
 import { failureText } from "#/features/board/limits";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
 import type { LabelColor } from "#/features/labels/label-text";
 
+import { ColumnPicker } from "./ColumnPicker";
 import { CARD_TITLE_MAX_LENGTH } from "./card-text";
 import { DescriptionBox, isDescriptionTooLong } from "./DescriptionBox";
 import { DueDatePicker } from "./DueDatePicker";
 import type { NewCard } from "./schema";
+import { useRoomAboveKeyboard } from "./use-room-above-keyboard";
 
 /** What the New card dialog can do. */
 export interface NewCardDialogActions {
@@ -40,12 +38,12 @@ export interface NewCardDialogActions {
 }
 
 /**
- * Add card's dialog: a new Card's title, description, Labels, due date
- * (on a Board, given `dueDates`) and Column,
- * created together by Create card, or Enter in the title box, which then
- * closes it. The title is required, and the Column starts on `columnId`.
+ * Add card's dialog: a new Card's title and description, as plain text to type
+ * over, then its Column, Labels and due date (on a Board, given `dueDates`) in
+ * one row of small buttons. Create card, or Enter in the title, creates it all
+ * together and closes the dialog. The title is required, and the Column starts on `columnId`.
  * Picking Labels only changes the selection; creating one adds it to the
- * Board at once. Cancel or Escape creates nothing; a failed save keeps
+ * Board at once. The X, Escape or a click outside creates nothing; a failed save keeps
  * everything as typed and shows a toast. `onCloseAutoFocus` says where focus
  * goes when it closes.
  */
@@ -74,11 +72,12 @@ export function NewCardDialog({
 	const [dueOn, setDueAt] = useState<string | null>(null);
 	const [column, setColumn] = useState(columnId);
 	const [busy, setBusy] = useState(false);
-	const titleId = useId();
-	const descriptionId = useId();
-	const columnSelectId = useId();
+	const room = useRoomAboveKeyboard();
 	const trimmed = title.trim();
-	const canCreate = trimmed && !isDescriptionTooLong(description) && !busy;
+	// The picked Column can be deleted from the Board meanwhile.
+	const hasColumn = columns.some(({ id }) => id === column);
+	const canCreate =
+		trimmed && hasColumn && !isDescriptionTooLong(description) && !busy;
 	// A picked Label deleted from the Board meanwhile is no longer picked.
 	const picked = labelIds.filter((id) =>
 		labels.some((label) => label.id === id),
@@ -109,88 +108,68 @@ export function NewCardDialog({
 		// appears, so it waits for the save.
 		<Dialog open onOpenChange={(open) => open || busy || actions.close()}>
 			<DialogContent
-				className="sm:max-w-lg"
+				// The fields say enough: there is no description to point at.
+				aria-describedby={undefined}
+				style={room}
+				className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-lg"
 				onCloseAutoFocus={onCloseAutoFocus}
 			>
-				<form onSubmit={submit} className="grid gap-4">
-					<DialogHeader>
-						<DialogTitle>New card</DialogTitle>
-						<DialogDescription>
-							It goes at the bottom of the column.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="grid gap-2">
-						<Label htmlFor={titleId}>Title</Label>
-						<Input
-							id={titleId}
-							value={title}
-							maxLength={CARD_TITLE_MAX_LENGTH}
-							autoComplete="off"
-							autoFocus
-							onChange={(event) => setTitle(event.target.value)}
-						/>
-					</div>
-					<div className="grid gap-2">
-						{/* A label only focuses form fields, and the editor isn't one. */}
-						<Label
-							id={`${descriptionId}-label`}
-							onClick={() => document.getElementById(descriptionId)?.focus()}
-						>
-							Description
-						</Label>
+				<DialogTitle className="sr-only">New card</DialogTitle>
+				<form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
+					<Input
+						aria-label="Title"
+						placeholder="Card title"
+						value={title}
+						maxLength={CARD_TITLE_MAX_LENGTH}
+						autoComplete="off"
+						autoFocus
+						onChange={(event) => setTitle(event.target.value)}
+						// Text on the dialog, not a box, and clear of the dialog's X.
+						className="h-auto shrink-0 rounded-none border-0 py-0 pr-8 pl-0 font-semibold text-xl tracking-tight focus-visible:ring-0 md:text-xl dark:bg-transparent"
+					/>
+					{/* Scrolls when the dialog is taller than the screen, so that the
+					    title and Create card stay on it. The padding leaves room for
+					    the buttons' focus rings. */}
+					<div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1">
 						<DescriptionBox
-							id={descriptionId}
-							labelledBy={`${descriptionId}-label`}
+							label="Description"
 							value={description}
 							onChange={setDescription}
+							borderless
 							className="min-h-24"
 						/>
+						<div className="flex min-w-0 flex-wrap items-center gap-2">
+							<ColumnPicker
+								columnId={column}
+								columns={columns}
+								onChange={setColumn}
+							/>
+							{/* Picking only changes the selection: nothing is saved until
+							    Create card. Labels created, changed or deleted here change
+							    the Board at once. */}
+							<LabelPicker
+								labels={labels}
+								carried={picked}
+								actions={{
+									add: async (id) => setLabelIds((ids) => [...ids, id]),
+									remove: async (id) =>
+										setLabelIds((ids) => ids.filter((other) => other !== id)),
+									create: async (name, color) => {
+										const id = await actions.createLabel(name, color);
+										setLabelIds((ids) => [...ids, id]);
+									},
+									update: actions.updateLabel,
+									delete: actions.deleteLabel,
+								}}
+							/>
+							{/* Each chip wraps on its own, among the buttons. */}
+							<LabelChips labels={labels} ids={picked} className="contents" />
+							{dueDates && (
+								<DueDatePicker dueOn={dueOn} onChange={setDueAt} size="sm" />
+							)}
+						</div>
 					</div>
-					<div className="flex min-w-0 flex-wrap items-center gap-2">
-						{/* Picking only changes the selection: nothing is saved until
-						    Create card. Labels created, changed or deleted here change
-						    the Board at once. */}
-						<LabelPicker
-							labels={labels}
-							carried={picked}
-							actions={{
-								add: async (id) => setLabelIds((ids) => [...ids, id]),
-								remove: async (id) =>
-									setLabelIds((ids) => ids.filter((other) => other !== id)),
-								create: async (name, color) => {
-									const id = await actions.createLabel(name, color);
-									setLabelIds((ids) => [...ids, id]);
-								},
-								update: actions.updateLabel,
-								delete: actions.deleteLabel,
-							}}
-						/>
-						<LabelChips labels={labels} ids={picked} />
-					</div>
-					{dueDates && <DueDatePicker dueOn={dueOn} onChange={setDueAt} />}
-					<div className="grid gap-2">
-						<Label htmlFor={columnSelectId}>Column</Label>
-						<select
-							id={columnSelectId}
-							value={column}
-							onChange={(event) => setColumn(event.target.value)}
-							// A native select, styled like Input: on a phone it opens
-							// the system picker.
-							className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-						>
-							{columns.map((option) => (
-								<option key={option.id} value={option.id}>
-									{option.name}
-								</option>
-							))}
-						</select>
-					</div>
-					<DialogFooter>
-						<DialogClose asChild>
-							<Button type="button" variant="outline" disabled={busy}>
-								Cancel
-							</Button>
-						</DialogClose>
+					<DialogFooter className="shrink-0">
 						<Button type="submit" disabled={!canCreate}>
 							Create card
 						</Button>

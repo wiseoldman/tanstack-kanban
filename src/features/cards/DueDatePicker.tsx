@@ -20,11 +20,14 @@ import { fromDay, toDay } from "./due-date";
 export function DueDatePicker({
 	dueOn,
 	onChange,
+	size,
 }: {
 	/** "YYYY-MM-DD". */
 	dueOn: string | null;
 	/** Gets the new due date, or null when it is cleared. */
 	onChange: (dueOn: string | null) => void;
+	/** The button's; "sm" to match the label picker's. */
+	size?: "sm";
 }) {
 	const [open, setOpen] = useState(false);
 	const selected = dueOn ? fromDay(dueOn) : undefined;
@@ -38,9 +41,17 @@ export function DueDatePicker({
 		// Modal, so a click outside closes only this and not the dialog it is in.
 		<Popover modal open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<Button type="button" variant="outline" className="justify-self-start">
+				<Button
+					type="button"
+					variant="outline"
+					size={size}
+					className="justify-self-start"
+				>
 					{dueOn ? (
-						<DueDate dueOn={dueOn} className="text-foreground text-sm" />
+						<DueDate
+							dueOn={dueOn}
+							className="text-[length:inherit] text-foreground"
+						/>
 					) : (
 						<>
 							<ClockIcon aria-hidden="true" />
