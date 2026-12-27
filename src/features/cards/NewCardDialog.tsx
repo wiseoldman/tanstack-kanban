@@ -10,7 +10,7 @@ import {
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { failureText } from "#/features/board/limits";
-import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
+import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
 import type { LabelColor } from "#/features/labels/label-text";
 
@@ -161,8 +161,6 @@ export function NewCardDialog({
 									delete: actions.deleteLabel,
 								}}
 							/>
-							{/* Each chip wraps on its own, among the buttons. */}
-							<LabelChips labels={labels} ids={picked} className="contents" />
 							{dueDates && <DueDatePicker dueOn={dueOn} onChange={setDueAt} />}
 						</div>
 					</div>
