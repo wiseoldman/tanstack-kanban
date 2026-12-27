@@ -379,7 +379,8 @@ test("Create card stays on screen with a long description on a short screen", as
 
 /**
  * Covers the page below this many pixels, as a phone's keyboard does.
- * Playwright has none: this shrinks only the visual viewport.
+ * Playwright has none: this shrinks only the visual viewport. Null takes the
+ * keyboard away.
  */
 const setKeyboard = (page: Page, visible: number | null) =>
 	page.evaluate((height) => {
@@ -612,6 +613,32 @@ for (const size of [
 		}
 	});
 }
+
+test("a description follows the window's width without scrolling in a box of its own", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	const newCard = await openNewCard(page, "To do");
+	await newCard.getByRole("textbox", { name: "Title" }).fill("Dig beds");
+	await newCard
+		.getByRole("textbox", { name: "Description" })
+		.fill("Front and back, before the frost. ".repeat(25));
+	await newCard.getByRole("button", { name: "Create card" }).click();
+	await expect(newCard).toBeHidden();
+	const card = page.getByRole("button", { name: "Dig beds" });
+	await card.click();
+	await expect(page).toHaveURL(/card=/);
+
+	// From its link, so that the editor loads after the text shows.
+	await page.reload();
+	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	const description = dialog.getByRole("textbox", { name: "Description" });
+	await expect(description).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect
+		.poll(() => description.evaluate((el) => el.scrollHeight - el.clientHeight))
+		.toBe(0);
+});
 
 test("a phone's keyboard doesn't cover the Card dialog", async ({ page }) => {
 	await openNewBoard(page, ["To do"]);
@@ -952,6 +979,16 @@ test.describe("on a phone", () => {
 		await dialog.getByRole("button", { name: "Close" }).tap();
 		await expect(cardTitles(page, "Done")).toHaveText(["Dig deep"]);
 		await expect(cards(page, "To do")).toHaveCount(0);
+
+		await cards(page, "Done").first().tap();
+		await dialog.getByRole("button", { name: "Card actions" }).tap();
+		await page.getByRole("menuitem", { name: "Delete card" }).tap();
+		await page
+			.getByRole("alertdialog", { name: "Delete this card?" })
+			.getByRole("button", { name: "Delete" })
+			.tap();
+		await expect(dialog).toBeHidden();
+		await expect(cards(page, "Done")).toHaveCount(0);
 	});
 });
 

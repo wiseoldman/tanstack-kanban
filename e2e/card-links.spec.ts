@@ -143,14 +143,22 @@ test("a link to no Card on the Board opens nothing and leaves the Board usable",
 test("Copy link copies the link to the Card and confirms it", async ({
 	page,
 	context,
+	hasTouch,
 }) => {
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 	const board = await openBoard(page);
 
 	await card(page, "Store listing").click();
 	const dialog = page.getByRole("dialog", { name: "Store listing" });
-	await dialog.getByRole("button", { name: "Card actions" }).click();
-	await page.getByRole("menuitem", { name: "Copy link" }).click();
+	const menuButton = dialog.getByRole("button", { name: "Card actions" });
+	const copyLink = page.getByRole("menuitem", { name: "Copy link" });
+	if (hasTouch) {
+		await menuButton.tap();
+		await copyLink.tap();
+	} else {
+		await menuButton.click();
+		await copyLink.click();
+	}
 
 	await expect(page.getByText("Link copied")).toBeVisible();
 	const link = await page.evaluate(() => navigator.clipboard.readText());

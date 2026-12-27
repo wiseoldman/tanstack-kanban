@@ -32,7 +32,7 @@ export interface DescriptionEditorProps {
 	className: string;
 	/**
 	 * In pixels, of what it takes the place of, if anything. It stays that high
-	 * until the User changes the text, so that the dialog doesn't jump.
+	 * until the text or the window changes, so that the dialog doesn't jump.
 	 */
 	height: number | undefined;
 }
@@ -126,6 +126,7 @@ function PlainEditor({
 	value,
 	onChange,
 	onBlur,
+	className,
 	height,
 }: DescriptionEditorProps) {
 	return (
@@ -138,7 +139,10 @@ function PlainEditor({
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 			onBlur={onBlur}
-			className="max-h-[45svh] rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+			className={cn(
+				className,
+				"rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
+			)}
 			style={{ minHeight: height }}
 		/>
 	);
