@@ -255,28 +255,33 @@ test("a due date in a Column out of sight doesn't widen the page on a phone", as
 	await expect(newCard).toBeHidden();
 
 	// Back to the first Column, with the Card's far off to the right.
-	await page.reload();
-	await waitForHydration(page);
+	await page.getByRole("tab", { name: "To do", exact: true }).click();
+	await expect(
+		page.getByRole("listitem", { name: "To do", exact: true }),
+	).toBeInViewport({ ratio: 1 });
 	const dueDate = page.locator("li time");
 	await expect(dueDate).toHaveCount(1);
 	await expect(dueDate).not.toBeInViewport();
 
-	const width = page.viewportSize()?.width ?? 0;
-	const widths = () =>
+	const viewportWidth = page.viewportSize()?.width ?? 0;
+	const measureWidths = () =>
 		page.evaluate(() => ({
 			page: document.documentElement.scrollWidth,
 			body: document.body.getBoundingClientRect().width,
 		}));
-	const fullWidth = { page: width, body: width };
-	expect(await widths()).toEqual(fullWidth);
+	const fullWidth = { page: viewportWidth, body: viewportWidth };
+	expect(await measureWidths()).toEqual(fullWidth);
 
 	const menu = page.getByRole("menu");
 	await page.getByRole("button", { name: "Board actions" }).click();
 	await expect(menu).toBeVisible();
-	expect(await widths()).toEqual(fullWidth);
+	// The scroll lock, which is what squeezed the page.
+	await expect(page.locator("body")).toHaveAttribute("data-scroll-locked");
+	expect(await measureWidths()).toEqual(fullWidth);
 
 	await menu.getByRole("menuitem", { name: "Add column" }).click();
 	await expect(page.getByRole("dialog", { name: "Add column" })).toBeVisible();
 	await expect(menu).toBeHidden();
-	expect(await widths()).toEqual(fullWidth);
+	await expect(page.locator("body")).toHaveAttribute("data-scroll-locked");
+	expect(await measureWidths()).toEqual(fullWidth);
 });
