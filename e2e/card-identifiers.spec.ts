@@ -95,7 +95,9 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 	await card(page, "To do", "Offline mode").click();
 	const dialog = page.getByRole("dialog", { name: "Offline mode" });
 	await expect(dialog.getByText("MAL-1", { exact: true })).toBeVisible();
-	await expect(dialog).toContainText("In To do");
+	await expect(
+		dialog.getByRole("button", { name: "Column: To do" }),
+	).toBeVisible();
 
 	// Deleting a Card never frees its number.
 	await dialog.getByRole("button", { name: "Close" }).click();
@@ -103,8 +105,9 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 	await card(page, "To do", "Store listing").click();
 	await page
 		.getByRole("dialog", { name: "Store listing" })
-		.getByRole("button", { name: "Delete card" })
+		.getByRole("button", { name: "Card actions" })
 		.click();
+	await page.getByRole("menuitem", { name: "Delete card" }).click();
 	await page
 		.getByRole("alertdialog", { name: "Delete this card?" })
 		.getByRole("button", { name: "Delete" })

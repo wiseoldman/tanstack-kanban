@@ -149,7 +149,8 @@ test("Copy link copies the link to the Card and confirms it", async ({
 
 	await card(page, "Store listing").click();
 	const dialog = page.getByRole("dialog", { name: "Store listing" });
-	await dialog.getByRole("button", { name: "Copy link" }).click();
+	await dialog.getByRole("button", { name: "Card actions" }).click();
+	await page.getByRole("menuitem", { name: "Copy link" }).click();
 
 	await expect(page.getByText("Link copied")).toBeVisible();
 	const link = await page.evaluate(() => navigator.clipboard.readText());

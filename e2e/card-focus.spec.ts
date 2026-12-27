@@ -97,9 +97,11 @@ for (const kind of ["board", "template"] as const) {
 
 		await card.click();
 		dialog = await openedDialog(page, "Sow peas");
-		await dialog.getByRole("button", { name: "Move to" }).click();
+		await dialog.getByRole("button", { name: /^Column: / }).click();
 		await page.getByRole("menuitemradio", { name: "Done" }).click();
-		await expect(dialog.getByText("In Done")).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "Column: Done" }),
+		).toBeVisible();
 		await page.keyboard.press("Escape");
 		const moved = cardIn(page, "Done", "Sow peas");
 		await expect(moved).toBeFocused();
@@ -107,7 +109,8 @@ for (const kind of ["board", "template"] as const) {
 
 		await moved.press("Enter");
 		dialog = await openedDialog(page, "Sow peas");
-		await dialog.getByRole("button", { name: "Delete card" }).click();
+		await dialog.getByRole("button", { name: "Card actions" }).click();
+		await page.getByRole("menuitem", { name: "Delete card" }).click();
 		await page
 			.getByRole("alertdialog")
 			.getByRole("button", { name: "Delete" })

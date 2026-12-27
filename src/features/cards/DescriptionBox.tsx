@@ -14,13 +14,9 @@ import { CARD_DESCRIPTION_MAX_LENGTH } from "./card-text";
 
 const PLACEHOLDER = "Add a description, or type / for formats…";
 
-/** For formatted text, with or without a border. */
+/** For formatted text, which looks like text on the dialog, not an input box. */
 const BOX =
 	"card-description block max-h-[45svh] w-full overflow-y-auto bg-transparent text-base outline-none md:text-sm";
-
-/** Textarea's looks (components/ui/textarea.tsx). */
-const BORDERED =
-	"rounded-lg border border-input px-2.5 py-2 transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 export interface DescriptionEditorProps {
 	/** Its name for a screen reader. */
@@ -33,8 +29,6 @@ export interface DescriptionEditorProps {
 	/** Called with the new Markdown when the User changes the text. */
 	onChange: (value: string) => void;
 	onBlur?: () => void;
-	/** Looks like text on the dialog instead of an input box. */
-	borderless?: boolean;
 	className: string;
 	/**
 	 * In pixels, of what it takes the place of, if anything. It stays that high
@@ -59,19 +53,15 @@ export const isDescriptionTooLong = (markdown: string) =>
  */
 export function DescriptionBox({
 	value,
-	borderless = false,
 	className = "",
 	...props
-}: Pick<
-	DescriptionEditorProps,
-	"label" | "value" | "onChange" | "onBlur" | "borderless"
-> & {
+}: Pick<DescriptionEditorProps, "label" | "value" | "onChange" | "onBlur"> & {
 	/** For its height. */
 	className?: string;
 }) {
 	const errorId = useId();
 	const [height, setHeight] = useState<number>();
-	const box = cn(BOX, !borderless && BORDERED, className);
+	const box = cn(BOX, className);
 	const over = value.length - CARD_DESCRIPTION_MAX_LENGTH;
 
 	return (
@@ -86,13 +76,17 @@ export function DescriptionBox({
 					value={value}
 					placeholder={PLACEHOLDER}
 					describedBy={over > 0 ? errorId : undefined}
-					borderless={borderless}
 					className={box}
 					height={height}
 				/>
 			</Suspense>
 			{over > 0 && (
-				<p id={errorId} role="alert" className="text-destructive text-sm">
+				<p
+					id={errorId}
+					role="alert"
+					// Stays on screen while a long description scrolls.
+					className="sticky bottom-0 bg-popover py-1 text-destructive text-sm"
+				>
 					{over.toLocaleString("en")} {over === 1 ? "character" : "characters"}{" "}
 					too long. Shorten the description to save it.
 				</p>
@@ -132,7 +126,6 @@ function PlainEditor({
 	value,
 	onChange,
 	onBlur,
-	borderless,
 	height,
 }: DescriptionEditorProps) {
 	return (
@@ -145,11 +138,7 @@ function PlainEditor({
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 			onBlur={onBlur}
-			className={cn(
-				"max-h-[45svh]",
-				borderless &&
-					"rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
-			)}
+			className="max-h-[45svh] rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
 			style={{ minHeight: height }}
 		/>
 	);

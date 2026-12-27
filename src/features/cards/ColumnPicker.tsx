@@ -12,17 +12,20 @@ import {
 /**
  * A small button with the name of the Column a Card is in, or will go to,
  * that lists the Board's Columns to pick another. A name too long for its row
- * is cut off on the button, not in the list.
+ * is cut off on the button, not in the list. `asValue` drops its border, for
+ * the Card dialog's side panel.
  */
 export function ColumnPicker({
 	columnId,
 	columns,
 	onChange,
+	asValue = false,
 }: {
 	columnId: string;
 	/** The Board's Columns, in order. */
 	columns: ReadonlyArray<{ id: string; name: string }>;
 	onChange: (columnId: string) => void;
+	asValue?: boolean;
 }) {
 	// Deleted meanwhile, elsewhere: ask for another.
 	const name =
@@ -33,7 +36,7 @@ export function ColumnPicker({
 			<DropdownMenuTrigger asChild>
 				<Button
 					type="button"
-					variant="outline"
+					variant={asValue ? "ghost" : "outline"}
 					size="sm"
 					aria-label={`Column: ${name}`}
 					className="min-w-0 max-w-full"

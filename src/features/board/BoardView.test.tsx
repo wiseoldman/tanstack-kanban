@@ -130,16 +130,18 @@ const cardsIn = (column: string) =>
 		.map((button) => button.textContent);
 
 describe("BoardView", () => {
-	it("moves the open Card with Move to at once, in its Column and the counts", async () => {
+	it("moves the open Card at once, in its Column, the side panel and the counts", async () => {
 		vi.mocked(moveCardFn).mockImplementation(never);
 		const { user } = await open("dig");
 
-		await user.click(screen.getByRole("button", { name: "Move to" }));
+		await user.click(screen.getByRole("button", { name: "Column: To do" }));
 		await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
 
 		expect(cardsIn("Done")).toEqual(["Buy seeds", "Dig beds"]);
 		expect(cardsIn("To do")).toEqual(["Sow peas"]);
-		expect(screen.getByRole("dialog")).toHaveTextContent("In Done");
+		expect(
+			screen.getByRole("button", { name: "Column: Done" }),
+		).toBeInTheDocument();
 		const count = (name: string) =>
 			within(screen.getByRole("listitem", { name, hidden: true })).getByText(
 				/^\d+ cards?$/,
@@ -152,7 +154,9 @@ describe("BoardView", () => {
 		vi.mocked(addCardLabelFn).mockImplementation(never);
 		vi.mocked(removeCardLabelFn).mockImplementation(never);
 		const { user } = await open("dig");
-		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(
+			screen.getByRole("button", { name: /^(Labels:|Add labels)/ }),
+		);
 		const box = (name: string) => screen.getByRole("checkbox", { name });
 
 		for (const name of ["Bugs", "Bugs", "Bugs", "Weeds", "Weeds"]) {
@@ -166,7 +170,9 @@ describe("BoardView", () => {
 	it("unticks a box whose save fails, and says so", async () => {
 		vi.mocked(addCardLabelFn).mockRejectedValue(new Error("down"));
 		const { user } = await open("dig");
-		await user.click(screen.getByRole("button", { name: "Labels" }));
+		await user.click(
+			screen.getByRole("button", { name: /^(Labels:|Add labels)/ }),
+		);
 
 		await user.click(screen.getByRole("checkbox", { name: "Bugs" }));
 
@@ -192,7 +198,9 @@ describe("BoardView", () => {
 
 		expect(title).toHaveValue("Dig beds deep");
 		expect(await descriptionBox()).toHaveTextContent("Now.");
-		expect(screen.getByRole("dialog")).toHaveTextContent("In Done");
+		expect(
+			screen.getByRole("button", { name: "Column: Done" }),
+		).toBeInTheDocument();
 		await user.tab();
 		expect(updateCardFn).toHaveBeenCalledWith({
 			data: { cardId: "dig", title: "Dig beds deep" },

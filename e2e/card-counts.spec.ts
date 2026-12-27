@@ -94,9 +94,11 @@ test("counts follow adding, moving and deleting Cards, and ignore the Label filt
 	// Move Dig beds to Doing from the Card dialog.
 	await cards(page, "To do").filter({ hasText: "Dig beds" }).click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
-	await dialog.getByRole("button", { name: "Move to" }).click();
+	await dialog.getByRole("button", { name: /^Column: / }).click();
 	await page.getByRole("menuitemradio", { name: "Doing" }).click();
-	await expect(dialog).toContainText("In Doing");
+	await expect(
+		dialog.getByRole("button", { name: "Column: Doing" }),
+	).toBeVisible();
 	// The open dialog hides the board from assistive technology: close it.
 	await dialog.getByRole("button", { name: "Close" }).click();
 	await expect(dialog).toBeHidden();
@@ -104,7 +106,8 @@ test("counts follow adding, moving and deleting Cards, and ignore the Label filt
 
 	// Delete it.
 	await cards(page, "Doing").filter({ hasText: "Dig beds" }).click();
-	await dialog.getByRole("button", { name: "Delete card" }).click();
+	await dialog.getByRole("button", { name: "Card actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete card" }).click();
 	await page
 		.getByRole("alertdialog", { name: "Delete this card?" })
 		.getByRole("button", { name: "Delete" })
@@ -148,7 +151,8 @@ test("the Boards page counts Cards added and deleted, and those of a deleted Col
 	await row.click();
 	await cards(page, "Done").filter({ hasText: "Buy seeds" }).click();
 	const dialog = page.getByRole("dialog", { name: "Buy seeds" });
-	await dialog.getByRole("button", { name: "Delete card" }).click();
+	await dialog.getByRole("button", { name: "Card actions" }).click();
+	await page.getByRole("menuitem", { name: "Delete card" }).click();
 	await page
 		.getByRole("alertdialog", { name: "Delete this card?" })
 		.getByRole("button", { name: "Delete" })
