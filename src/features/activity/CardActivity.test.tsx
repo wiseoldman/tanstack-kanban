@@ -74,14 +74,15 @@ const nth = (calls: Call[], index: number): Call => {
 	return call;
 };
 
-function show() {
-	const client = createQueryClient();
-	render(
+function show(client = createQueryClient()) {
+	const { unmount } = render(
 		<QueryClientProvider client={client}>
 			<CardActivity boardId="b1" cardId="c1" />
 		</QueryClientProvider>,
 	);
 	return {
+		client,
+		close: unmount,
 		user: userEvent.setup(),
 		refresh: () => refreshView(client, { boardId: "b1" }),
 	};
@@ -241,6 +242,30 @@ describe("CardActivity", () => {
 		expect(screen.getByRole("listitem")).toHaveFocus();
 	});
 
+	it("doesn't bring up an old failure when the Card opens again", async () => {
+		const calls = serve();
+		const { client, close, user } = show();
+		await nth(calls, 0).fail();
+		await user.click(button("Try again"));
+		await nth(calls, 1).answer({ lines: titles(1, 1), older: null });
+		close();
+		// It would only show until the lines are ready, so look at what went away.
+		const gone: string[] = [];
+		const watch = new MutationObserver((changes) => {
+			for (const { removedNodes } of changes) {
+				for (const node of removedNodes) gone.push(node.textContent ?? "");
+			}
+		});
+		watch.observe(document.body, { childList: true, subtree: true });
+
+		show(client);
+		await waitFor(() => expect(items()).toHaveLength(1));
+
+		watch.disconnect();
+		expect(gone.join()).toContain("Loading");
+		expect(gone.join()).not.toContain("Couldn't load");
+	});
+
 	it("keeps the newest lines when older ones can't load, and tries again", async () => {
 		const calls = serve();
 		const { user } = show();
@@ -327,6 +352,23 @@ describe("CardActivity", () => {
 			expect((await screen.findByText("fork")).tagName).toBe("STRONG");
 			expect(items()[0]).toMatch("Ada Lovelace just now");
 			expect(items()[1]).toMatch("Ada Lovelace created the card just now");
+		});
+
+		it("shows 50 comments without starting an editor for any", async () => {
+			const calls = serve();
+			show();
+
+			await nth(calls, 0).answer({
+				lines: Array.from({ length: 50 }, (_, i) =>
+					line({ id: `${i}`, kind: "comment", to: "**x** ".repeat(50) }),
+				),
+				older: null,
+			});
+			await waitFor(() =>
+				expect(region().querySelectorAll("li strong")).toHaveLength(2500),
+			);
+
+			expect(region().querySelector("li [contenteditable]")).toBeNull();
 		});
 
 		it("says when there are no comments", async () => {

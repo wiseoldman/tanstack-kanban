@@ -11,7 +11,7 @@ A Card's description is saved as Markdown, in the text column that held plain te
 
 ## Comments
 
-Comments on a Card follow all of this too: the same formats, the same editor (`DescriptionBox`) and the same Markdown in the database. A posted comment is only read, and there can be 50 on screen, so it gets no editor: `DescriptionText` reads its Markdown with the same `description-markdown.ts` and makes plain elements of it, never HTML. Tests hold the two to the same result for each format.
+Comments on a Card follow all of this too: the same formats, the same editor (`DescriptionBox`) and the same Markdown in the database. A posted comment is only read, and 50 or more can be on screen, so it gets no editor: `DescriptionText` reads its Markdown with the same `description-markdown.ts` and makes plain elements of it, never HTML. Tests hold the two to the same result for each format.
 
 ## Considered Options
 

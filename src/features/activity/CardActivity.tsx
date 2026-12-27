@@ -114,6 +114,7 @@ function Lines({
 	const data = useDeferredValue(query.data, null);
 	const lines = data?.pages.flatMap((page) => page.lines);
 	const hasOlder = data?.pages.at(-1)?.older != null;
+	const [errorsBefore] = useState(query.errorUpdateCount);
 	const [loading, setLoading] = useState(false);
 	const list = useRef<HTMLOListElement>(null);
 	/** How many lines there were when more were asked for. */
@@ -160,8 +161,9 @@ function Lines({
 	}
 
 	// While trying again the query is no longer in error, but the button stays
-	// until there are lines to take its place.
-	const failed = !lines && query.errorUpdateCount > 0;
+	// until there are lines to take its place. Failures from before the Card
+	// was opened again don't count.
+	const failed = !lines && query.errorUpdateCount > errorsBefore;
 	const failure = failed
 		? `Couldn't load the ${name}.`
 		: query.isFetchNextPageError && `Couldn't load older ${name}.`;

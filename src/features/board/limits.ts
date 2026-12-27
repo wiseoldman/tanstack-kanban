@@ -36,7 +36,7 @@ export function limitError(what: Limited): Error {
 }
 
 /**
- * What a dialog says when a create failed: the limit it would have passed,
+ * What the User is told when a create failed: the limit it would have passed,
  * or `fallback`. Only an error's message survives the trip from a server
  * function, so that is what tells a limit from any other failure.
  */

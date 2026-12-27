@@ -67,8 +67,12 @@ export function useCommentDraft(boardId: string, cardId: string) {
 		// Unless signing out has cleared it.
 		if (client.getQueryData(draftKey(cardId))) {
 			const now = read(client, cardId).text;
-			const posted = !failure && now === text;
-			write(client, cardId, { text: posted ? "" : now, posting: false });
+			// What was typed on after it stays, without what is posted now.
+			const left =
+				!failure && now.startsWith(text)
+					? now.slice(text.length).trimStart()
+					: now;
+			write(client, cardId, { text: left, posting: false });
 		}
 		if (failure) {
 			toast.error(

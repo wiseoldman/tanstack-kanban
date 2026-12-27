@@ -66,7 +66,7 @@ export function CardPage({
 	labelActions: LabelPickerActions;
 	/** The Card's comments and activity. */
 	activity: ReactNode;
-	/** Whether a comment would be lost by closing the tab now. */
+	/** Whether a comment on it would be lost by closing the tab now. */
 	hasUnposted: () => boolean;
 }) {
 	const draft = useCardDraft(card, actions.update);

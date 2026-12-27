@@ -118,18 +118,24 @@ describe("Comments on a Card", () => {
 		expect(await pages("comments")).toEqual([["  One\n\nTwo"]]);
 	});
 
-	it.each(["", "  \n\t\n", "-", "> \n> - ", "1. ", "```\n\n```", "<!---->"])(
-		"refuses a blank one: %j",
-		async (blank) => {
-			const failure = addComment(db, ada, dig, blank);
+	it.each([
+		"",
+		"  \n\t\n",
+		"-",
+		"> \n> - ",
+		"1. ",
+		"```\n\n```",
+		"```js\n```",
+		"<!---->",
+	])("refuses a blank one: %j", async (blank) => {
+		const failure = addComment(db, ada, dig, blank);
 
-			await expect(failure).rejects.toThrow(PlannedError);
-			await expect(failure).rejects.toThrow("A comment can't be blank");
-			expect(await rows()).toBe(0);
-		},
-	);
+		await expect(failure).rejects.toThrow(PlannedError);
+		await expect(failure).rejects.toThrow("A comment can't be blank");
+		expect(await rows()).toBe(0);
+	});
 
-	it.each(["1", "?", "\\-", "---", "- [ ]", "`x`", "<br>"])(
+	it.each(["1", "?", "\\-", "---", "- [ ]", "`x`", "<br>", "```\n-\n```"])(
 		"takes a short one: %j",
 		async (short) => {
 			await comment(short);

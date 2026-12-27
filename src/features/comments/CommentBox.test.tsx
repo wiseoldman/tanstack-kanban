@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -61,7 +67,11 @@ describe("CommentBox", () => {
 	it("posts the text as Markdown and is empty again once it is saved", async () => {
 		const posts = serve();
 		const { client, user } = open();
-		const invalidated = vi.spyOn(client, "invalidateQueries");
+		const list = activityQuery("b1", "c1", "all");
+		client.setQueryData(list.queryKey, {
+			pages: [{ lines: [], older: null }],
+			pageParams: [undefined],
+		});
 		expect((await box()).querySelector("[data-placeholder]")).toHaveAttribute(
 			"data-placeholder",
 			"Write a comment…",
@@ -75,9 +85,8 @@ describe("CommentBox", () => {
 		await posts[0]?.save();
 		expect(await box()).toHaveTextContent(/^$/);
 		expect(button()).toHaveFocus();
-		// Every one of the Card's lists starts with this.
-		const key = invalidated.mock.lastCall?.[0]?.queryKey ?? [];
-		expect(activityQuery("b1", "c1", "all").queryKey.slice(0, -1)).toEqual(key);
+		// The list is out of date now, so it loads again with the comment.
+		expect(client.getQueryState(list.queryKey)?.isInvalidated).toBe(true);
 	});
 
 	it.each(["Control", "Meta"])("posts with %s and Enter", async (key) => {
@@ -117,16 +126,16 @@ describe("CommentBox", () => {
 
 	it("says when it is too long, keeps all of it, and doesn't post it", async () => {
 		const posts = serve();
-		const { client, close } = open();
-		await box();
-		close();
-		client.setQueryData(["comment-draft", "c1"], {
-			text: "x".repeat(10_000),
-			posting: false,
+		const { user } = open();
+		fireEvent.paste(await box(), {
+			clipboardData: {
+				types: ["text/plain"],
+				files: [],
+				items: [],
+				getData: (kind: string) =>
+					kind === "text/plain" ? "x".repeat(10_002) : "",
+			},
 		});
-		const { user } = open(client);
-
-		await type(user, "yz");
 		await user.click(button());
 
 		expect(screen.getByRole("alert")).toHaveTextContent(
@@ -165,14 +174,16 @@ describe("CommentBox", () => {
 		);
 	});
 
-	it("keeps what is typed while it posts", async () => {
+	it("keeps what is typed on while it posts, without what is posted", async () => {
 		const posts = serve();
 		const { user } = open();
 		await type(user, "One{Control>}{Enter}{/Control} more");
 
 		await posts[0]?.save();
 
-		expect(await box()).toHaveTextContent("One more");
+		expect(await box()).toHaveTextContent(/^more$/);
+		await user.keyboard(" to do");
+		expect(await box()).toHaveTextContent(/^more to do$/);
 	});
 
 	it("has an unposted comment again when the Card reopens, for each Card apart", async () => {
