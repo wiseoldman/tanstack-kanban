@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 import { toast } from "sonner";
 
@@ -20,7 +19,7 @@ import {
 	type OpenCardActions,
 	useCardDraft,
 } from "./CardDetails";
-import { CardMenu } from "./CardMenu";
+import { CardMenu, CardPageLink } from "./CardMenu";
 import { useRoomAboveKeyboard } from "./use-room-above-keyboard";
 
 /** What the Card dialog can do with its Card. */
@@ -117,14 +116,13 @@ export function CardDialog({
 							// title below it.
 							className="relative self-start rounded-sm font-mono tabular-nums underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
 						>
-							<Link
-								to="/boards/$boardId/cards/$card"
-								params={{ boardId, card: card.identifier }}
-								replace
+							<CardPageLink
+								boardId={boardId}
+								identifier={card.identifier}
 								onClick={openPage}
 							>
 								{card.identifier}
-							</Link>
+							</CardPageLink>
 						</DialogDescription>
 					)}
 				</DialogHeader>

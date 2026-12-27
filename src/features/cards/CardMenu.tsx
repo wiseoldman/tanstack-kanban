@@ -5,7 +5,7 @@ import {
 	Maximize2Icon,
 	Trash2Icon,
 } from "lucide-react";
-import { type MouseEvent, useRef, useState } from "react";
+import { type ComponentProps, type MouseEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "#/components/ui/button";
@@ -76,10 +76,9 @@ export function CardMenu({
 						<>
 							{onOpenPage && (
 								<DropdownMenuItem asChild className="pointer-coarse:py-2">
-									<Link
-										to="/boards/$boardId/cards/$card"
-										params={{ boardId, card: identifier }}
-										replace
+									<CardPageLink
+										boardId={boardId}
+										identifier={identifier}
 										// The menu closes by itself only on a click that goes on.
 										onClick={(event) => {
 											onOpenPage(event);
@@ -91,7 +90,7 @@ export function CardMenu({
 									>
 										<Maximize2Icon aria-hidden="true" />
 										Open full page
-									</Link>
+									</CardPageLink>
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuItem
@@ -126,6 +125,25 @@ export function CardMenu({
 				onConfirm={onDelete}
 			/>
 		</>
+	);
+}
+
+/**
+ * A link from the Card dialog to the Card's page. It replaces the dialog's
+ * history entry, so Back goes to the Board and never opens the Card again.
+ */
+export function CardPageLink({
+	boardId,
+	identifier,
+	...props
+}: ComponentProps<"a"> & { boardId: string; identifier: string }) {
+	return (
+		<Link
+			to="/boards/$boardId/cards/$card"
+			params={{ boardId, card: identifier }}
+			replace
+			{...props}
+		/>
 	);
 }
 
