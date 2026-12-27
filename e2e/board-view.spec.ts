@@ -194,7 +194,13 @@ test("Add column sits in the header and adds through a dialog that can be closed
 		(dialog: ReturnType<Page["getByRole"]>) =>
 			dialog.getByRole("button", { name: "Cancel" }).click(),
 		() => page.keyboard.press("Escape"),
-		() => page.mouse.click(5, 5),
+		async (dialog: ReturnType<Page["getByRole"]>) => {
+			// Radix misses a click outside until just after the dialog opens (#301).
+			await dialog.evaluate((element) =>
+				Promise.all(element.getAnimations().map((a) => a.finished)),
+			);
+			await page.mouse.click(5, 5);
+		},
 	];
 	for (const close of closers) {
 		const dialog = await openAddColumn(page);
