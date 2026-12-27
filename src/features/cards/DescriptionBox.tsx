@@ -13,7 +13,20 @@ import { Textarea } from "#/components/ui/textarea";
 
 import { CARD_DESCRIPTION_MAX_LENGTH } from "./card-text";
 
-const PLACEHOLDER = "Add a description, or type / for formats…";
+/** What the box says about the text it is for. */
+interface Words {
+	placeholder: string;
+	/** For the plain text box, which has no / menu. */
+	plainPlaceholder: string;
+	/** What to do about text that is too long. */
+	shorten: string;
+}
+
+const DESCRIPTION_WORDS: Words = {
+	placeholder: "Add a description, or type / for formats…",
+	plainPlaceholder: "Add a description…",
+	shorten: "Shorten the description to save it.",
+};
 
 /** For formatted text, which looks like text on its dialog or page, not an input box. */
 const BOX =
@@ -25,11 +38,15 @@ export interface DescriptionEditorProps {
 	/** The id of what is wrong with the text, if anything is. */
 	describedBy?: string;
 	placeholder: string;
+	/** For the plain text box. */
+	plainPlaceholder: string;
 	/** Markdown. */
 	value: string;
 	/** Called with the new Markdown when the User changes the text. */
 	onChange: (value: string) => void;
 	onBlur?: () => void;
+	/** On Ctrl or Cmd with Enter, which is a new line without it. */
+	onSubmit?: () => void;
 	className: string;
 	/**
 	 * In pixels, of what it takes the place of, if anything. It stays that high
@@ -46,8 +63,22 @@ const DescriptionEditor = lazy(() =>
 export const isDescriptionTooLong = (markdown: string) =>
 	markdown.length > CARD_DESCRIPTION_MAX_LENGTH;
 
+/** Whether a key is Ctrl or Cmd with Enter. */
+export const isSubmitKey = (event: {
+	key: string;
+	ctrlKey: boolean;
+	metaKey: boolean;
+	shiftKey: boolean;
+	altKey: boolean;
+}) =>
+	event.key === "Enter" &&
+	(event.ctrlKey || event.metaKey) &&
+	!event.shiftKey &&
+	!event.altKey;
+
 /**
- * A Card's description: Markdown, shown formatted and edited in place. The
+ * A Card's description, or with other `words` another text by the same rules,
+ * like a comment: Markdown, shown formatted and edited in place. The
  * editor loads when the box is first shown; until then the Markdown itself is
  * there to read. Text over the limit isn't cut off: the box says so, and what
  * it is in mustn't save it (`isDescriptionTooLong`).
@@ -56,12 +87,18 @@ export function DescriptionBox({
 	value,
 	className = "",
 	surfaceClassName = "bg-popover",
+	words = DESCRIPTION_WORDS,
 	...props
-}: Pick<DescriptionEditorProps, "label" | "value" | "onChange" | "onBlur"> & {
+}: Pick<
+	DescriptionEditorProps,
+	"label" | "value" | "onChange" | "onBlur" | "onSubmit"
+> & {
 	/** For its height. */
 	className?: string;
 	/** The background it is on, a dialog's unless given. */
 	surfaceClassName?: string;
+	/** A description's unless given. */
+	words?: Words;
 }) {
 	const errorId = useId();
 	const [height, setHeight] = useState<number>();
@@ -69,7 +106,12 @@ export function DescriptionBox({
 	const over = value.length - CARD_DESCRIPTION_MAX_LENGTH;
 	const inBrowser = useInBrowser();
 	const loading = (
-		<Loading value={value} className={box} onHeight={setHeight} />
+		<Loading
+			value={value}
+			placeholder={words.placeholder}
+			className={box}
+			onHeight={setHeight}
+		/>
 	);
 
 	return (
@@ -80,7 +122,8 @@ export function DescriptionBox({
 					<DescriptionEditor
 						{...props}
 						value={value}
-						placeholder={PLACEHOLDER}
+						placeholder={words.placeholder}
+						plainPlaceholder={words.plainPlaceholder}
 						describedBy={over > 0 ? errorId : undefined}
 						className={box}
 						height={height}
@@ -100,7 +143,7 @@ export function DescriptionBox({
 					)}
 				>
 					{over.toLocaleString("en")} {over === 1 ? "character" : "characters"}{" "}
-					too long. Shorten the description to save it.
+					too long. {words.shorten}
 				</p>
 			)}
 		</div>
@@ -121,10 +164,12 @@ function useInBrowser(): boolean {
 
 function Loading({
 	value,
+	placeholder,
 	className,
 	onHeight,
 }: {
 	value: string;
+	placeholder: string;
 	className: string;
 	onHeight: (pixels: number) => void;
 }) {
@@ -137,7 +182,7 @@ function Loading({
 			{value ? (
 				<p className="whitespace-pre-wrap">{value}</p>
 			) : (
-				<p className="text-muted-foreground">{PLACEHOLDER}</p>
+				<p className="text-muted-foreground">{placeholder}</p>
 			)}
 		</div>
 	);
@@ -147,9 +192,11 @@ function Loading({
 function PlainEditor({
 	label,
 	describedBy,
+	plainPlaceholder,
 	value,
 	onChange,
 	onBlur,
+	onSubmit,
 	className,
 	height,
 }: DescriptionEditorProps) {
@@ -158,11 +205,15 @@ function PlainEditor({
 			aria-label={label}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy !== undefined}
-			// Not `placeholder`: this one has no / menu.
-			placeholder="Add a description…"
+			placeholder={plainPlaceholder}
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 			onBlur={onBlur}
+			onKeyDown={(event) => {
+				if (!onSubmit || !isSubmitKey(event)) return;
+				event.preventDefault();
+				onSubmit();
+			}}
 			className={cn(
 				className,
 				"rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",

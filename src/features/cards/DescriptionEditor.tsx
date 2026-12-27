@@ -11,7 +11,7 @@ import {
 	useState,
 } from "react";
 
-import type { DescriptionEditorProps } from "./DescriptionBox";
+import { type DescriptionEditorProps, isSubmitKey } from "./DescriptionBox";
 import { DescriptionMenu, optionId } from "./DescriptionMenu";
 import {
 	descriptionFormats,
@@ -33,6 +33,7 @@ export default function DescriptionEditor({
 	value,
 	onChange,
 	onBlur,
+	onSubmit,
 	className,
 	height,
 }: DescriptionEditorProps) {
@@ -41,6 +42,10 @@ export default function DescriptionEditor({
 	const given = useRef({ value, written: "" });
 	/** The text the parent has, unless it changed it itself. */
 	const latest = useRef(value);
+	const submit = useRef(onSubmit);
+	useLayoutEffect(() => {
+		submit.current = onSubmit;
+	});
 
 	const [menu, setMenu] = useState<OpenMenu | null>(null);
 	const menuId = useId();
@@ -75,6 +80,16 @@ export default function DescriptionEditor({
 				...(selected && { "aria-activedescendant": selected }),
 				class: className,
 				...(height && { style: `${size}: ${height}px` }),
+			},
+			handleDOMEvents: {
+				// Before Tiptap's own, which makes it a new line. Not
+				// `handleKeyDown`: on Android that never hears of Enter.
+				keydown: (_view: EditorView, event: KeyboardEvent) => {
+					if (!submit.current || !isSubmitKey(event)) return false;
+					event.preventDefault();
+					submit.current();
+					return true;
+				},
 			},
 			handleClick: openLink,
 			handlePaste: pasteFromEditor,

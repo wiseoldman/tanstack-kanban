@@ -64,7 +64,7 @@ export function CardDialog({
 	labelActions?: LabelPickerActions;
 	/** Offers a due date; a Template's Cards have none. */
 	dueDates?: boolean;
-	/** The Card's activity; a Template's Cards have none. */
+	/** The Card's comments and activity; a Template's Cards have none. */
 	activity?: ReactNode;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {

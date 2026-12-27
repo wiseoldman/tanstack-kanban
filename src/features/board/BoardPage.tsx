@@ -230,7 +230,7 @@ export function BoardPage({
 	openCardId?: string;
 	/** Opens a Card, or with null closes the one open. */
 	onOpenCard: (cardId: string | null) => void;
-	/** On a Board: the activity of the open Card, for its dialog. */
+	/** On a Board: the comments and activity of the open Card, for its dialog. */
 	activityOf?: (cardId: string) => ReactNode;
 	labelFilter?: ReadonlyArray<string>;
 	/** Gets a function from the chosen Label ids to the new ones. */

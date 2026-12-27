@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { CardActivity } from "#/features/activity/CardActivity";
 import { CardNotFound, CardPage } from "#/features/cards/CardPage";
 import { findCardByIdentifier } from "#/features/cards/card-identifier";
 import { deleteCardFn } from "#/features/cards/cards.functions";
+import { hasUnpostedComment } from "#/features/comments/comment-draft";
 
 import { BoardNotFound } from "./BoardPage";
 import { boardQuery } from "./board-queries";
@@ -36,6 +38,7 @@ export function BoardCardPage({
 	identifier: string;
 	leave: () => Promise<void>;
 }) {
+	const queryClient = useQueryClient();
 	const view = useView(boardQuery(boardId));
 	const { actions, leaveAfter, refreshAll } = useBoardActions("board", {
 		boardId,
@@ -75,6 +78,7 @@ export function BoardCardPage({
 			actions={{ ...open.actions, delete: deleteCard }}
 			labelActions={open.labelActions}
 			activity={<CardActivity boardId={boardId} cardId={cardId} />}
+			hasUnposted={() => hasUnpostedComment(queryClient, cardId)}
 		/>
 	);
 }
