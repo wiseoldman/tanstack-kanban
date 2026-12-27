@@ -241,7 +241,8 @@ test.describe("on a phone", () => {
 		}) => {
 			// Pixel 7 is 412px wide; 390px is a common smaller phone.
 			await page.setViewportSize({ width: 390, height: 800 });
-			const name = "Mobile app launch checklist";
+			// The longest a name can be: 40 characters.
+			const name = "Mobile app launch checklist for the team";
 			await openNewBoard(page, ["To do"], {
 				name,
 				template: kind === "Template",
@@ -321,7 +322,8 @@ test.describe("on a desktop", () => {
 			page,
 		}) => {
 			await page.setViewportSize({ width, height: 720 });
-			const name = "Mobile app launch checklist";
+			// The longest a name can be: 40 characters.
+			const name = "Mobile app launch checklist for the team";
 			await openNewBoard(page, [], { name });
 
 			const nameBox = await box(header(page).getByRole("button", { name }));

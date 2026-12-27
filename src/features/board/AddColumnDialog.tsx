@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from "react";
+import { useId } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -14,7 +14,7 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 
 import { COLUMN_NAME_MAX_LENGTH } from "./board-name";
-import { failureText } from "./limits";
+import { useBoardNameDialog } from "./use-board-name-dialog";
 
 /**
  * The Add column dialog, opened and closed by the caller: asks for a name
@@ -33,38 +33,17 @@ export function AddColumnDialog({
 	onOpenChange: (open: boolean) => void;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
-	const [name, setName] = useState("");
-	const [busy, setBusy] = useState(false);
-	const [failure, setFailure] = useState<string | null>(null);
+	const { changeOpen, name, setName, canSubmit, failure, submit } =
+		useBoardNameDialog(
+			onAdd,
+			"Couldn't add the column. Try again.",
+			undefined,
+			{ open, onOpenChange },
+		);
 	const nameId = useId();
-	const trimmed = name.trim();
-
-	const [wasOpen, setWasOpen] = useState(open);
-	if (open !== wasOpen) {
-		setWasOpen(open);
-		if (open) {
-			setName("");
-			setFailure(null);
-		}
-	}
-
-	async function submit(event: FormEvent) {
-		event.preventDefault();
-		if (!trimmed || busy) return;
-		setBusy(true);
-		setFailure(null);
-		try {
-			await onAdd(trimmed);
-			onOpenChange(false);
-		} catch (error) {
-			setFailure(failureText(error, "Couldn't add the column. Try again."));
-		} finally {
-			setBusy(false);
-		}
-	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={changeOpen}>
 			<DialogContent onCloseAutoFocus={onCloseAutoFocus}>
 				<form onSubmit={submit} className="grid gap-4">
 					<DialogHeader>
@@ -92,7 +71,7 @@ export function AddColumnDialog({
 						<DialogClose asChild>
 							<Button variant="outline">Cancel</Button>
 						</DialogClose>
-						<Button type="submit" disabled={!trimmed || busy}>
+						<Button type="submit" disabled={!canSubmit}>
 							Add
 						</Button>
 					</DialogFooter>

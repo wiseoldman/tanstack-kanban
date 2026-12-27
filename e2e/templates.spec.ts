@@ -147,7 +147,16 @@ test("New makes an empty Template, which edits like a Board and makes Boards", a
 	).toHaveCount(0);
 	await expect(menuButton(page)).toBeVisible();
 
-	await addColumn(page, "To do");
+	// The first Column from the button on the empty Template, the next from
+	// the menu.
+	const addFirst = page.getByRole("button", { name: "Add column" });
+	await addFirst.click();
+	const firstColumn = page.getByRole("dialog", { name: "Add column" });
+	await firstColumn.getByLabel("Name").fill("To do");
+	await firstColumn.getByRole("button", { name: "Add", exact: true }).click();
+	await expect(columnNames(page)).toHaveText(["To do"]);
+	await expect(addFirst).toHaveCount(0);
+	await expect(menuButton(page)).toBeFocused();
 	await addColumn(page, "Done");
 	await addCard(page, "To do", "Plan");
 	await addCard(page, "To do", "Ship");

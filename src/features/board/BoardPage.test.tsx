@@ -310,7 +310,7 @@ describe("BoardPage", () => {
 		).not.toBeInTheDocument();
 	});
 
-	it("puts Labels, Make template and Delete board in the actions menu", async () => {
+	it("puts Add column first in the actions menu, then Labels, Make template and Delete board", async () => {
 		const { user } = renderPage();
 
 		await user.click(screen.getByRole("button", { name: "Board actions" }));
@@ -972,7 +972,7 @@ describe("BoardPage for a Template", () => {
 		expect(headerButtons()).toEqual(["Sprint", "Template actions"]);
 	});
 
-	it("puts Labels, Use template and Delete template in the actions menu, with a separator before Delete", async () => {
+	it("puts Add column, Labels, Use template and Delete template in the actions menu, with a separator before Delete", async () => {
 		const { user } = renderTemplate();
 
 		await user.click(screen.getByRole("button", { name: "Template actions" }));

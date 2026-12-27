@@ -159,6 +159,7 @@ test("Columns stop at the limit", async ({ page }) => {
 	await expect(dialog.getByRole("alert")).toHaveText(
 		"A board or template can have at most 30 columns.",
 	);
+	await expect(dialog.getByLabel("Name")).toHaveValue("One more");
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 
