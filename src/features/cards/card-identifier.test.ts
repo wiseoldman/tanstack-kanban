@@ -4,6 +4,7 @@ import {
 	cardLink,
 	cardRef,
 	findCard,
+	findCardByIdentifier,
 	parseCardIdentifier,
 } from "./card-identifier";
 
@@ -75,13 +76,18 @@ describe("cardRef", () => {
 	});
 });
 
+describe("findCardByIdentifier", () => {
+	it("finds a Card by its identifier in any case, never by its id", () => {
+		expect(findCardByIdentifier(cards, "mal-12")).toBe(cards[1]);
+		expect(findCardByIdentifier(cards, "MAL-3")).toBeUndefined();
+		expect(findCardByIdentifier(cards, "template-card")).toBeUndefined();
+	});
+});
+
 describe("cardLink", () => {
-	it("links to the Card on the page's Board, without its other search params", () => {
-		expect(
-			cardLink(
-				"https://kanban.example/boards/b1?card=abc&labels=l1#top",
-				"MAL-12",
-			),
-		).toBe("https://kanban.example/boards/b1?card=MAL-12");
+	it("is the address of the Card's page", () => {
+		expect(cardLink("https://kanban.example", "b1", "MAL-12")).toBe(
+			"https://kanban.example/boards/b1/cards/MAL-12",
+		);
 	});
 });

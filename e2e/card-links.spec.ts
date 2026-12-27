@@ -7,7 +7,7 @@ import { addColumn } from "./helpers/columns";
 // Card links (#225): `?card=MAL-12` opens that Card over its Board, in any
 // case, and opening a Card from the Board writes its identifier there, so
 // the address bar is shareable. Old `?card=<id>` links still work. The Card
-// dialog's Copy link copies the link. Runs at both viewports; each test
+// dialog's Copy link copies the address of the Card's page (#313). Runs at both viewports; each test
 // signs in as its own new User.
 
 const column = (page: Page, name: string) =>
@@ -140,7 +140,7 @@ test("a link to no Card on the Board opens nothing and leaves the Board usable",
 	expect(page.url()).toBe(`${board}?card=MAL-1`);
 });
 
-test("Copy link copies the link to the Card and confirms it", async ({
+test("Copy link copies the address of the Card's page and confirms it", async ({
 	page,
 	context,
 	hasTouch,
@@ -162,12 +162,12 @@ test("Copy link copies the link to the Card and confirms it", async ({
 
 	await expect(page.getByText("Link copied")).toBeVisible();
 	const link = await page.evaluate(() => navigator.clipboard.readText());
-	expect(link).toBe(`${board}?card=MAL-2`);
+	expect(link).toBe(`${board}/cards/MAL-2`);
 
-	// The copied link opens the Card afresh.
+	// The copied link opens the Card's page.
 	const other = await context.newPage();
 	await other.goto(link);
 	await expect(
-		other.getByRole("dialog", { name: "Store listing" }),
+		other.getByRole("heading", { level: 1, name: "Store listing" }),
 	).toBeVisible();
 });
