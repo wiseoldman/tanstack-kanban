@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -51,10 +50,7 @@ export function DueDatePicker({
 					{dueOn ? (
 						<DueDate
 							dueOn={dueOn}
-							className={cn(
-								"text-foreground",
-								size === "sm" ? "text-[0.8rem]" : "text-sm",
-							)}
+							className="text-[length:inherit] text-foreground"
 						/>
 					) : (
 						<>

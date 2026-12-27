@@ -8,15 +8,18 @@ import {
 	DialogFooter,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import { Input } from "#/components/ui/input";
 import { failureText } from "#/features/board/limits";
 import { LabelChips, type LabelView } from "#/features/labels/LabelChip";
 import { LabelPicker } from "#/features/labels/LabelPicker";
 import type { LabelColor } from "#/features/labels/label-text";
+
 import { ColumnPicker } from "./ColumnPicker";
 import { CARD_TITLE_MAX_LENGTH } from "./card-text";
 import { DescriptionBox, isDescriptionTooLong } from "./DescriptionBox";
 import { DueDatePicker } from "./DueDatePicker";
 import type { NewCard } from "./schema";
+import { useRoomAboveKeyboard } from "./use-room-above-keyboard";
 
 /** What the New card dialog can do. */
 export interface NewCardDialogActions {
@@ -69,6 +72,7 @@ export function NewCardDialog({
 	const [dueOn, setDueAt] = useState<string | null>(null);
 	const [column, setColumn] = useState(columnId);
 	const [busy, setBusy] = useState(false);
+	const room = useRoomAboveKeyboard();
 	const trimmed = title.trim();
 	const canCreate = trimmed && !isDescriptionTooLong(description) && !busy;
 	// A picked Label deleted from the Board meanwhile is no longer picked.
@@ -103,12 +107,13 @@ export function NewCardDialog({
 			<DialogContent
 				// The fields say enough: there is no description to point at.
 				aria-describedby={undefined}
+				style={room}
 				className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-lg"
 				onCloseAutoFocus={onCloseAutoFocus}
 			>
 				<DialogTitle className="sr-only">New card</DialogTitle>
 				<form onSubmit={submit} className="flex min-h-0 flex-col gap-4">
-					<input
+					<Input
 						aria-label="Title"
 						placeholder="Card title"
 						value={title}
@@ -116,8 +121,8 @@ export function NewCardDialog({
 						autoComplete="off"
 						autoFocus
 						onChange={(event) => setTitle(event.target.value)}
-						// Clear of the dialog's X.
-						className="w-full shrink-0 bg-transparent pr-8 font-semibold text-xl tracking-tight outline-none placeholder:text-muted-foreground"
+						// Text on the dialog, not a box, and clear of the dialog's X.
+						className="h-auto shrink-0 rounded-none border-0 py-0 pr-8 pl-0 font-semibold text-xl tracking-tight focus-visible:ring-0 md:text-xl dark:bg-transparent"
 					/>
 					{/* Scrolls when the dialog is taller than the screen, so that the
 					    title and Create card stay on it. The padding leaves room for

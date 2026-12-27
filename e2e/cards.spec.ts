@@ -52,9 +52,11 @@ async function addCards(page: Page, columnName: string, titles: string[]) {
 	}
 }
 
-test("creates a Card with a description and Labels in another Column, from the New card dialog", async ({
+test("creates a Card with a description, Labels and a due date in another Column, from the New card dialog", async ({
 	page,
+	hasTouch,
 }) => {
+	const press = (target: Locator) => (hasTouch ? target.tap() : target.click());
 	await openNewBoard(page, ["To do", "Done"]);
 	await addCards(page, "Done", ["Buy seeds"]);
 
@@ -86,9 +88,9 @@ test("creates a Card with a description and Labels in another Column, from the N
 		.fill("Front and back.");
 
 	// Pick the Board's Label, and create a second one from the picker.
-	await dialog.getByRole("button", { name: "Labels" }).click();
+	await press(dialog.getByRole("button", { name: "Labels" }));
 	const picker = page.getByRole("dialog", { name: "Labels" });
-	await picker.getByRole("checkbox", { name: "Weeds" }).click();
+	await press(picker.getByRole("checkbox", { name: "Weeds" }));
 	await picker.getByRole("textbox", { name: "New label" }).fill("Slugs");
 	await picker.getByRole("button", { name: "Add", exact: true }).click();
 	await expect(picker.getByRole("checkbox", { name: "Slugs" })).toBeChecked();
@@ -98,12 +100,16 @@ test("creates a Card with a description and Labels in another Column, from the N
 	await expect(dialog).toContainText("Weeds");
 	await expect(dialog).toContainText("Slugs");
 
-	await dialog.getByRole("button", { name: "Column: To do" }).click();
-	await page.getByRole("menuitemradio", { name: "Done" }).click();
+	await press(dialog.getByRole("button", { name: "Add due date" }));
+	const calendar = page.getByRole("dialog", { name: "Due date" });
+	await press(calendar.getByRole("button", { name: /^Today/ }));
+	await expect(calendar).toBeHidden();
+	await press(dialog.getByRole("button", { name: "Column: To do" }));
+	await press(page.getByRole("menuitemradio", { name: "Done" }));
 	await expect(
 		dialog.getByRole("button", { name: "Column: Done" }),
 	).toBeVisible();
-	await dialog.getByRole("button", { name: "Create card" }).click();
+	await press(dialog.getByRole("button", { name: "Create card" }));
 	await expect(dialog).toBeHidden();
 
 	const created = cards(page, "Done").last();
@@ -113,6 +119,7 @@ test("creates a Card with a description and Labels in another Column, from the N
 	await expect(created).toContainText("Dig beds");
 	await expect(created).toContainText("Weeds");
 	await expect(created).toContainText("Slugs");
+	await expect(created).toContainText("Due: ");
 	await expect(cards(page, "To do")).toHaveCount(0);
 
 	await created.click();
@@ -125,7 +132,9 @@ test("creates a Card with a description and Labels in another Column, from the N
 /** Waits until a dialog has opened: Radix hears Escape a moment after it shows. */
 const settled = (dialog: Locator) =>
 	dialog.evaluate((element) =>
-		Promise.all(element.getAnimations().map(({ finished }) => finished)),
+		Promise.all(
+			element.getAnimations({ subtree: true }).map(({ finished }) => finished),
+		),
 	);
 
 /** Opens the New card dialog, and waits until it has settled and loaded. */
@@ -142,7 +151,7 @@ async function openNewCard(page: Page, columnName: string) {
 	return dialog;
 }
 
-test("creates a Card in another Column with the keyboard alone, Escape closing one thing at a time", async ({
+test("creates a Card with a description, a Label and a due date in another Column with the keyboard alone, Escape closing one thing at a time", async ({
 	page,
 }) => {
 	await openNewBoard(page, ["To do", "Done"]);
@@ -192,6 +201,19 @@ test("creates a Card in another Column with the keyboard alone, Escape closing o
 	await page.keyboard.press("Escape");
 	await expect(labels).toBeHidden();
 	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	const newLabel = labels.getByRole("textbox", { name: "New label" });
+	await expect(newLabel).toBeVisible();
+	await settled(labels);
+	while (!(await newLabel.evaluate((el) => el === document.activeElement))) {
+		await page.keyboard.press("Tab");
+	}
+	await page.keyboard.type("Weeds");
+	await page.keyboard.press("Enter");
+	await expect(labels.getByRole("checkbox", { name: "Weeds" })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(labels).toBeHidden();
+	await expect(dialog.getByRole("button", { name: "Labels" })).toBeFocused();
 
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Enter");
@@ -200,9 +222,14 @@ test("creates a Card in another Column with the keyboard alone, Escape closing o
 	await settled(calendar);
 	await page.keyboard.press("Escape");
 	await expect(calendar).toBeHidden();
-	const dueDate = dialog.getByRole("button", { name: "Add due date" });
-	await expect(dueDate).toBeFocused();
-	await expect(dialog).toBeVisible();
+	await expect(
+		dialog.getByRole("button", { name: "Add due date" }),
+	).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(calendar.getByRole("button", { name: /^Today/ })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(calendar).toBeHidden();
+	await expect(dialog.getByRole("button", { name: /^Due: / })).toBeFocused();
 
 	await page.keyboard.press("Tab");
 	await expect(
@@ -211,34 +238,49 @@ test("creates a Card in another Column with the keyboard alone, Escape closing o
 	await page.keyboard.press("Enter");
 	await expect(dialog).toBeHidden();
 	await expect(cardTitles(page, "Done")).toHaveText(["Dig beds"]);
+	const created = cards(page, "Done").first();
+	await expect(created).toContainText("Weeds");
+	await expect(created).toContainText("Due: ");
+	await created.press("Enter");
+	await expect(
+		page
+			.getByRole("dialog", { name: "Dig beds" })
+			.getByRole("textbox", { name: "Description" }),
+	).toHaveText("Front and back.");
 });
 
-test("the New card dialog's title and description look like text, in light and dark", async ({
-	page,
-}) => {
-	await openNewBoard(page, ["To do"]);
-	const dialog = await openNewCard(page, "To do");
+/** No border, background, ring or outline. */
+async function expectPlainText(box: Locator) {
+	await expect(box).toHaveCSS("border-top-width", "0px");
+	await expect(box).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+	await expect(box).not.toHaveCSS("box-shadow", /[1-9]\d*px/);
+	await expect(box).toHaveCSS("outline-style", "none");
+}
 
-	for (const colorScheme of ["light", "dark"] as const) {
-		await page.emulateMedia({ colorScheme });
-		for (const name of ["Title", "Description"]) {
-			const box = dialog.getByRole("textbox", { name });
-			const expectPlain = async () => {
-				await expect(box).toHaveCSS("border-top-width", "0px");
-				await expect(box).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-				await expect(box).toHaveCSS("box-shadow", "none");
-				await expect(box).toHaveCSS("outline-style", "none");
-			};
-			await dialog.getByRole("button", { name: "Labels" }).focus();
-			await expectPlain();
-			await box.hover();
-			await expectPlain();
-			await box.focus();
-			await page.keyboard.type("a");
-			await expectPlain();
+for (const loads of [true, false]) {
+	test(`the New card dialog's title and description look like text, in light and dark${loads ? "" : ", when the editor can't load"}`, async ({
+		page,
+	}) => {
+		if (!loads) await page.route("**/DescriptionEditor*", (r) => r.abort());
+		await openNewBoard(page, ["To do"]);
+		const dialog = await openNewCard(page, "To do");
+		await expect(dialog.locator("textarea")).toHaveCount(loads ? 0 : 1);
+
+		for (const colorScheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme });
+			for (const name of ["Title", "Description"]) {
+				const box = dialog.getByRole("textbox", { name });
+				await dialog.getByRole("button", { name: "Labels" }).focus();
+				await expectPlainText(box);
+				await box.hover();
+				await expectPlainText(box);
+				await box.focus();
+				await page.keyboard.type("a");
+				await expectPlainText(box);
+			}
 		}
-	}
-});
+	});
+}
 
 test("the New card dialog's row fits one line on desktop, and wraps at 320 px", async ({
 	page,
@@ -335,6 +377,39 @@ test("Create card stays on screen with a long description on a short screen", as
 	await expect(cardTitles(page, "To do")).toHaveText(["Dig beds"]);
 });
 
+test("a phone's keyboard doesn't cover the New card dialog", async ({
+	page,
+}) => {
+	await openNewBoard(page, ["To do"]);
+	const dialog = await openNewCard(page, "To do");
+	const create = dialog.getByRole("button", { name: "Create card" });
+	const bottom = () =>
+		create.evaluate((element) => element.getBoundingClientRect().bottom);
+	const before = await bottom();
+
+	// Playwright has no on-screen keyboard: it shrinks only the visual viewport.
+	const setKeyboard = (visible: number | null) =>
+		page.evaluate((height) => {
+			const viewport = window.visualViewport;
+			if (!viewport) throw new Error("no visual viewport");
+			if (height === null) Reflect.deleteProperty(viewport, "height");
+			else {
+				Object.defineProperty(viewport, "height", {
+					value: height,
+					configurable: true,
+				});
+			}
+			viewport.dispatchEvent(new Event("resize"));
+		}, visible);
+	await setKeyboard(300);
+	await expect.poll(bottom).toBeLessThan(300);
+	const title = dialog.getByRole("textbox", { name: "Title" });
+	expect((await title.boundingBox())?.y).toBeGreaterThan(0);
+
+	await setKeyboard(null);
+	await expect.poll(bottom).toBe(before);
+});
+
 /** Drags `from` with the mouse and drops it on the middle of `to`. */
 async function drag(page: Page, from: Locator, to: Locator) {
 	const a = await from.boundingBox();
@@ -427,9 +502,7 @@ test("the Card dialog's footer puts Move to first and Delete card last", async (
 
 	// The dialog zooms in as it opens: measure once it has stopped, or the two
 	// boxes come from different frames (#239).
-	await dialog.evaluate((el) =>
-		Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
-	);
+	await settled(dialog);
 	const [moveTo, deleteCard] = await Promise.all([
 		dialog.getByRole("button", { name: "Move to" }).boundingBox(),
 		dialog.getByRole("button", { name: "Delete card" }).boundingBox(),
