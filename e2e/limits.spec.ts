@@ -9,6 +9,7 @@ import {
 import { LIMITS } from "../src/features/board/limits";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn, openAddColumn } from "./helpers/columns";
 import { goTo } from "./helpers/navigation";
 
 // How much a User can create (#280): at a limit, each dialog that creates
@@ -149,12 +150,12 @@ test("Templates stop at the limit, new or made from a Board", async ({
 test("Columns stop at the limit", async ({ page }) => {
 	await openNewBoard(page);
 	await fillUp(page, LIMITS.columns, async () => {
-		await expect(
-			await submitName(page, "Add column", "Add column", NAME),
-		).toBeHidden();
+		await addColumn(page, NAME);
 	});
 
-	const dialog = await submitName(page, "Add column", "Add column", "One more");
+	const dialog = await openAddColumn(page);
+	await dialog.getByLabel("Name").fill("One more");
+	await dialog.getByLabel("Name").press("Enter");
 	await expect(dialog.getByRole("alert")).toHaveText(
 		"A board or template can have at most 30 columns.",
 	);

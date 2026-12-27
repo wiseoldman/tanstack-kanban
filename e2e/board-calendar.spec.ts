@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // The Board's calendar view (#265): Cards on their due dates, in a month grid
@@ -60,11 +61,7 @@ async function newBoard(page: Page) {
 	await dialog.getByLabel("Name").fill("Garden");
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 }
 
 /** Picks a day in the open due date picker: today, or one of next month's. */

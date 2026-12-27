@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 import { goTo } from "./helpers/navigation";
@@ -71,15 +72,6 @@ async function nameIt(
 	await dialog.getByRole("textbox").fill(name);
 	await dialog.getByRole("button", { name: submit, exact: true }).click();
 	await expect(dialog).toBeHidden();
-}
-
-async function addColumn(page: Page, name: string) {
-	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
-	await dialog.getByLabel("Name").fill(name);
-	await dialog.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect(columnNames(page).last()).toHaveText(name);
 }
 
 async function addCard(page: Page, column: string, title: string) {

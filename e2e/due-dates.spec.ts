@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { pickUpWithKeyboard } from "./helpers/drag";
 import { waitForHydration } from "./helpers/hydration";
 
@@ -62,11 +63,7 @@ async function newBoard(page: Page) {
 	await dialog.getByLabel("Name").fill("Garden");
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 }
 
 async function openNewCard(page: Page, title: string): Promise<Locator> {

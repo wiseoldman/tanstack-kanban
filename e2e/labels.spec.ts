@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LABEL_NAME_MAX_LENGTH } from "../src/features/labels/label-text";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 
 // Labels on the board view (#115): manage them in the Labels panel, put
 // them on Cards from the Card dialog's picker (creating one there too), see
@@ -20,11 +21,7 @@ async function openNewBoard(page: Page, titles: string[]) {
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 
 	const panel = page.getByRole("listitem", { name: "To do", exact: true });
 	const newCard = page.getByRole("dialog", { name: "New card" });

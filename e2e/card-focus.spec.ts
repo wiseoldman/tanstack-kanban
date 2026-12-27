@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // Where keyboard focus goes when a Card's dialog or the New card dialog closes
@@ -39,16 +40,7 @@ async function newPage(page: Page, kind: "board" | "template" = "board") {
 	if (kind === "board") {
 		await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
 	}
-	for (const name of ["To do", "Done"]) {
-		const addColumn = page.getByRole("dialog", { name: "Add column" });
-		await clickUntil(
-			page.getByRole("button", { name: "Add column" }),
-			addColumn,
-		);
-		await addColumn.getByLabel("Name").fill(name);
-		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(addColumn).toBeHidden();
-	}
+	for (const name of ["To do", "Done"]) await addColumn(page, name);
 }
 
 /** Adds a Card to To do, due today if asked. */

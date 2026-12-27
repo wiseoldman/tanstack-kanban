@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn, openAddColumn } from "./helpers/columns";
 import { arrow, pickUpWithKeyboard } from "./helpers/drag";
 
 // The board view (#112): rename and delete the Board, and add, rename,
@@ -51,26 +52,10 @@ async function openNewBoard(page: Page, name: string) {
 	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-const addColumnDialog = (page: Page) =>
-	page.getByRole("dialog", { name: "Add column" });
-
-/** Opens the header's Add column dialog. */
-async function openAddColumn(page: Page) {
-	await clickUntil(
-		page.getByRole("button", { name: "Add column" }),
-		addColumnDialog(page),
-	);
-	return addColumnDialog(page);
-}
-
 /** Adds each Column through the Add column dialog, waiting for it to show. */
 async function addColumns(page: Page, names: string[]) {
 	for (const name of names) {
-		const dialog = await openAddColumn(page);
-		await dialog.getByLabel("Name").fill(name);
-		await dialog.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(dialog).toBeHidden();
-		await expect(columnNames(page).last()).toHaveText(name);
+		await addColumn(page, name);
 	}
 }
 

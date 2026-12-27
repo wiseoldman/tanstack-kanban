@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { arrow, nextFrame, pickUpWithKeyboard } from "./helpers/drag";
 
 // Scrolling on the board view (#244): the page itself doesn't scroll up and
@@ -39,15 +40,6 @@ const cardsIn = (page: Page, name: string) =>
 /** A long title, so each Card takes two lines and a few fill a Column. */
 const longTitle = (n: number) =>
 	`Card ${n}: a title long enough to wrap onto a second line`;
-
-async function addColumn(page: Page, name: string) {
-	const dialog = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), dialog);
-	await dialog.getByLabel("Name").fill(name);
-	await dialog.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(dialog).toBeHidden();
-	await expect(column(page, name)).toBeVisible();
-}
 
 async function addCard(page: Page, columnName: string, title: string) {
 	const dialog = page.getByRole("dialog", { name: "New card" });

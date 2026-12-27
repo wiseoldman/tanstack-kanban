@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { pickUpWithKeyboard } from "./helpers/drag";
 
 // Card identifiers (#224): each Card on a Board shows its Board key and
@@ -61,11 +62,7 @@ test("a new Board's Cards show its key and their numbers, on the face and in the
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
 		"Mobile app launch",
 	);
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 
 	await addCard(page, "To do", "Offline mode");
 	await addCard(page, "To do", "Store listing");

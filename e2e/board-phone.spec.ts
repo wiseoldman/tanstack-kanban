@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 
 // The board view on a phone (#114): each Column takes most of the screen and
 // snaps into place, with the next one peeking in; Column tabs jump to a
@@ -33,17 +34,7 @@ async function openNewBoard(
 	}
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	for (const name of columns) {
-		await clickUntil(
-			page.getByRole("button", { name: "Add column" }),
-			addColumn,
-		);
-		await addColumn.getByLabel("Name").fill(name);
-		await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-		await expect(addColumn).toBeHidden();
-		await expect(column(page, name)).toBeAttached();
-	}
+	for (const name of columns) await addColumn(page, name);
 }
 
 /** The board view's header, with the name and its buttons. */

@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 
 // Card links (#225): `?card=MAL-12` opens that Card over its Board, in any
 // case, and opening a Card from the Board writes its identifier there, so
@@ -36,11 +37,7 @@ async function openBoard(page: Page): Promise<string> {
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText(
 		"Mobile app launch",
 	);
-	const addColumn = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), addColumn);
-	await addColumn.getByLabel("Name").fill("To do");
-	await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(addColumn).toBeHidden();
+	await addColumn(page, "To do");
 
 	const newCard = page.getByRole("dialog", { name: "New card" });
 	for (const title of ["Offline mode", "Store listing"]) {

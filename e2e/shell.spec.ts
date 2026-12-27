@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // The app shell's navigation, at both viewports (playwright.config.ts runs
@@ -318,15 +319,8 @@ test.describe("desktop sidebar collapse", () => {
 		await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
 		const columns = page.getByRole("list", { name: "Columns" });
-		const addColumn = page.getByRole("dialog", { name: "Add column" });
 		for (const column of ["To do", "Doing", "Review", "Done", "Shipped"]) {
-			await page.getByRole("button", { name: "Add column" }).click();
-			await addColumn.getByLabel("Name").fill(column);
-			await addColumn.getByRole("button", { name: "Add", exact: true }).click();
-			await expect(addColumn).toBeHidden();
-			await expect(
-				columns.getByRole("heading", { level: 2 }).last(),
-			).toHaveText(column);
+			await addColumn(page, column);
 		}
 
 		const columnsScroll = () =>

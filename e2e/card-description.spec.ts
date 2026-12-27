@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 
 // Card descriptions in Markdown (#274): typed, saved and shown formatted, in
@@ -32,11 +33,7 @@ async function openBoard(page: Page) {
 	await dialog.getByLabel("Name").fill("Garden");
 	await dialog.getByRole("button", { name: "Create" }).click();
 	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
-	const column = page.getByRole("dialog", { name: "Add column" });
-	await clickUntil(page.getByRole("button", { name: "Add column" }), column);
-	await column.getByLabel("Name").fill("To do");
-	await column.getByRole("button", { name: "Add", exact: true }).click();
-	await expect(column).toBeHidden();
+	await addColumn(page, "To do");
 }
 
 async function openNewCard(page: Page, title: string) {
