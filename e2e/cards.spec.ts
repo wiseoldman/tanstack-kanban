@@ -135,10 +135,14 @@ test("creates a Card with a description, Labels and a due date in another Column
 	);
 });
 
-/** Waits until a dialog has opened: Radix hears Escape a moment after it shows. */
+/**
+ * Waits until a dialog has opened: Radix hears Escape a moment after it shows.
+ * A loading placeholder that goes away cancels its animation, which is as good
+ * as finished.
+ */
 const settled = (dialog: Locator) =>
 	dialog.evaluate((element) =>
-		Promise.all(
+		Promise.allSettled(
 			element.getAnimations({ subtree: true }).map(({ finished }) => finished),
 		),
 	);
