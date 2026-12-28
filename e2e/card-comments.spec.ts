@@ -320,6 +320,7 @@ async function pick(page: Page, name: "Edit" | "Delete", line = 0) {
 async function change(page: Page, text: string, line = 0) {
 	await pick(page, "Edit", line);
 	await expect(editBox(page)).toBeFocused();
+	await expect(save(page)).toBeInViewport({ ratio: 1 });
 	await page.keyboard.type(text);
 }
 const failPosts = (page: Page) =>

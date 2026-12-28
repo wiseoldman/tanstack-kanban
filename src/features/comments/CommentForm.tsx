@@ -1,4 +1,10 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
+import {
+	type ComponentProps,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 
 import { DescriptionBox } from "#/features/cards/DescriptionBox";
 
@@ -47,6 +53,12 @@ export function CommentForm({
 			window.visualViewport?.removeEventListener("resize", stayInView);
 		};
 	}, []);
+
+	const [opened] = useState(box.autoFocus);
+	useEffect(() => {
+		// The editor scrolls to its text, but the buttons can be off the screen.
+		if (opened) form.current?.scrollIntoView({ block: "nearest" });
+	}, [opened]);
 
 	useEffect(() => {
 		if (!onCancel) return;

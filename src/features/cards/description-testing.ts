@@ -8,6 +8,7 @@ import type { UserEvent } from "@testing-library/user-event";
 Range.prototype.getClientRects = () => Object.assign([], { item: () => null });
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 document.elementFromPoint = () => null;
+Element.prototype.scrollIntoView = () => {};
 // jsdom has none; the editor makes an empty one to paste text itself.
 globalThis.ClipboardEvent ??= class extends Event {
 	clipboardData = null;

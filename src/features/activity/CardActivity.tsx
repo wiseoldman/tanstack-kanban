@@ -397,7 +397,7 @@ function Comment({
 
 	if (editing) {
 		return (
-			<div className="mt-1">
+			<div className="mt-1 text-foreground">
 				<EditComment
 					boardId={boardId}
 					cardId={cardId}
