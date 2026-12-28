@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { activityQuery } from "#/features/activity/activity.query";
 import { limitError } from "#/features/board/limits";
 import "#/features/cards/description-testing";
+// Loaded up front: on a busy computer it takes longer than the first test waits.
+import "#/features/cards/DescriptionEditor";
 import { createQueryClient } from "#/query-client";
 
 import { CommentBox } from "./CommentBox";

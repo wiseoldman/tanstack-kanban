@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,12 @@ vi.mock("./activity.functions");
 vi.mock("#/features/board/boards.functions");
 vi.mock("#/features/comments/comments.functions");
 
+// Not on a timer, as by default: on a busy computer that can come after the
+// wait in `serve`, and the list would not be there yet.
+notifyManager.setScheduler(queueMicrotask);
+
 afterEach(() => {
+	vi.useRealTimers();
 	vi.resetAllMocks();
 });
 
@@ -130,11 +135,12 @@ describe("CardActivity", () => {
 	);
 
 	it("says how long ago, with the exact time on hover and for screen readers", async () => {
+		// Only the date: a day is a full one 24 hours later, so what it says
+		// would otherwise depend on when this runs.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 9) });
 		const calls = serve();
 		show();
-		const at = new Date();
-		at.setDate(at.getDate() - 18);
-		at.setHours(0, 5);
+		const at = new Date(2026, 11, 10, 0, 5);
 
 		await nth(calls, 0).answer({ lines: [line({ at })], older: null });
 
