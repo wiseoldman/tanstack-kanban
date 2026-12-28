@@ -118,6 +118,10 @@ describe("DescriptionText", () => {
 
 		rerender(<DescriptionText markdown="Use the **spade**" />);
 		expect(container).not.toHaveTextContent("fork");
+		// Changed back: what the server sent is gone from the page by now.
+		rerender(<DescriptionText markdown="Use the **fork**" />);
+		expect(skeleton()).toBeInTheDocument();
+		rerender(<DescriptionText markdown="Use the **spade**" />);
 		await settle(true);
 
 		expect((await screen.findByText("spade")).tagName).toBe("STRONG");

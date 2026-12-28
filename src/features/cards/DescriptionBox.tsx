@@ -78,10 +78,11 @@ export const isSubmitKey = (event: {
 
 /**
  * A Card's description, or with other `words` another text by the same rules,
- * like a comment: Markdown, shown formatted and edited in place. The
- * editor loads when the box is first shown, unless `loadEditor` came before;
- * until then the formatted text is there to read. Text over the limit isn't cut off: the box says so, and what
- * it is in mustn't save it (`isDescriptionTooLong`).
+ * like a comment: Markdown, shown formatted and edited in place. The editor
+ * loads when the box is first shown, unless `loadEditor` came before. Until
+ * then the text is there to read (`DescriptionText`). Text over the limit
+ * isn't cut off: the box says so, and what it is in mustn't save it
+ * (`isDescriptionTooLong`).
  */
 export function DescriptionBox({
 	value,

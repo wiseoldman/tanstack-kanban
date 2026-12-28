@@ -10,11 +10,11 @@ import { loadFormats } from "#/features/cards/DescriptionText";
 export const Route = createFileRoute("/boards/$boardId_/cards/$card")({
 	loader: {
 		handler: async ({ context: { queryClient }, params }) => {
-			const [view] = await Promise.all([
-				loadQuery(queryClient, boardQuery(params.boardId)),
-				// So that the server's page has the description formatted.
-				loadFormats(),
-			]);
+			const formats = loadFormats();
+			const view = await loadQuery(queryClient, boardQuery(params.boardId));
+			// So that the server's page has the description formatted. In the
+			// browser the page doesn't wait: a placeholder shows until then.
+			if (typeof window === "undefined") await formats;
 			const card = view && findCardByIdentifier(view.cards, params.card);
 			// A 404, whatever is missing. The page tells the User which, from
 			// what they may see: another User's Board looks like a missing one.

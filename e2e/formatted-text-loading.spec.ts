@@ -9,8 +9,8 @@ import { waitForHydration } from "./helpers/hydration";
 // A Card's description and comments never show as raw Markdown while they load
 // (#337): on the Card's page, opened and refreshed, and in the first dialog
 // after loading a Board or a Template. It checks every frame, as the raw
-// Markdown used to show for less than half a second. Runs at both viewports;
-// each test signs in as its own new User.
+// Markdown used to show for less than half a second. Runs at both viewports,
+// but for being offline; each test signs in as its own new User.
 
 /** Long enough that React could send it apart from the rest of the page. */
 const DESCRIPTION = `## Goal
@@ -288,6 +288,22 @@ test("the Board works without the formats, and a Card opened before them shows a
 
 	await expectLoaded(dialog);
 	expectSteady(await framesOf(page), { still: false });
+});
+
+test("a link to the Card's page doesn't wait for the formats", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
+	const board = await makeBoard(page);
+	const loadFormats = await hold(page, FORMATS);
+	await page.goto(board);
+	await openDialog(page);
+
+	await cardDialog(page).getByRole("link", { name: "GAR-1" }).click();
+	await expect(cardDialog(page)).toBeHidden();
+	await expect(page.getByRole("link", { name: "Garden" })).toBeVisible();
+	await expect(page.locator("[data-slot=skeleton]").first()).toBeVisible();
+	loadFormats();
+	await expectLoaded(page);
 });
 
 test("offline, the page keeps its formatted text until the plain box takes over", {

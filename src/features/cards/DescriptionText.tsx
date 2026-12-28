@@ -34,7 +34,9 @@ export const DescriptionText = memo(function DescriptionText({
 	const loaded = useLoaded(formats);
 	const hydrated = useHydrated();
 	/** The text that the server has put on the page, formatted. */
-	const [sent] = useState(hydrated ? undefined : markdown);
+	const [sent, setSent] = useState(hydrated ? undefined : markdown);
+	// Gone from the page with the first other text, also if that changes back.
+	if (sent !== undefined && sent !== markdown) setSent(undefined);
 
 	if (loaded && loaded !== "failed") {
 		const Formatted = loaded;
