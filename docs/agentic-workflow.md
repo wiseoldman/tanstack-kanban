@@ -22,7 +22,7 @@ Every item of **Definition of done** in [`CLAUDE.md`](../CLAUDE.md) holds before
 
 Push the branch and open a PR into `main` with its body written by [`/pr`](../.claude/skills/pr/SKILL.md). Then:
 
-- **CI**: the `check` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the required status check.
+- **CI**: the `check` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is the required status check. It passes only when the workflow's other jobs do: `quality` (lint, types, unit and tooling tests) and the four `e2e` shards.
 - **Claude review**: every non-draft PR gets an advisory review from [`.github/workflows/claude-review.yml`](../.github/workflows/claude-review.yml). It comments and never approves. Its limits, and how `@claude` mentions work, are in [`docs/agents/claude-mention.md`](agents/claude-mention.md).
 - **Dependabot** opens its own PRs; how they are reviewed and why agents leave them alone is in [`docs/agents/dependabot.md`](agents/dependabot.md).
 
