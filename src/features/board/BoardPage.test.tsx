@@ -1735,7 +1735,7 @@ describe("BoardPage's focus after a dialog closes", () => {
 		save();
 
 		await waitFor(() => expect(before).not.toBeInTheDocument());
-		expect(cardIn("Days", "Dig beds")).toHaveFocus();
+		await waitFor(() => expect(cardIn("Days", "Dig beds")).toHaveFocus());
 	});
 
 	it("follows the Card from the “more” button to its new day", async () => {
