@@ -340,9 +340,6 @@ test("a day with more Cards than fit lists them all", async ({
 	// All of what a day shows lies inside it.
 	await page.setViewportSize({ width: 1280, height: 640 });
 	const more = calendar(page).getByRole("button", { name: /^\+\d more/ });
-	const shown = calendar(page).getByRole("button", {
-		name: new RegExp(`^(${titles.join("|")})$`),
-	});
 	const inside = () =>
 		more.evaluate((button) => {
 			const cell = button.closest("ol > li") as Element;
@@ -351,14 +348,19 @@ test("a day with more Cards than fit lists them all", async ({
 				cell.getBoundingClientRect().bottom
 			);
 		});
-	// The day refits just after the window's new size, so until then its Cards,
-	// its number and the page's height can each be from before: check them
-	// together, afresh each time.
+	await expect(more).toBeVisible();
+	// The day refits just after the window's new size. Until then the page is too
+	// tall for the window, so wait for it to fit, then read the day's Cards and
+	// its "+N more" in one go: read apart, a refit between them could make a
+	// wrong number look right.
 	await expect(async () => {
-		const hidden = titles.length - (await shown.count());
-		expect(await more.textContent()).toContain(`+${hidden} more`);
 		await expectFits(page, viewTab(page, "Calendar"));
 		expect(await inside()).toBe(true);
+		const buttons = await calendar(page).getByRole("button").allTextContents();
+		const hidden = titles.filter((title) => !buttons.includes(title));
+		expect(buttons).toContainEqual(
+			expect.stringContaining(`+${hidden.length} more`),
+		);
 	}).toPass({ timeout: 5_000 });
 
 	await more.press("Enter");
