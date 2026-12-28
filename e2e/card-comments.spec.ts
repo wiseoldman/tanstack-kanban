@@ -7,8 +7,8 @@ import { complaints } from "./helpers/complaints";
 import { waitForHydration } from "./helpers/hydration";
 
 // Comments on a Card (#321, #322), in its dialog and on its page: posting one,
-// the three tabs, a comment that isn't posted yet, and editing and deleting. Runs at both viewports;
-// each test signs in as its own new User.
+// the three tabs, a comment that isn't posted yet, and editing and deleting.
+// Runs at both viewports; each test signs in as its own new User.
 
 /** Signs in and makes a Board (key GAR) with "Dig beds" and "Sow peas". */
 async function makeBoard(page: Page, email = newEmail()): Promise<string> {

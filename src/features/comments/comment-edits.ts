@@ -137,6 +137,7 @@ export function useCommentEdit(boardId: string, cardId: string, id: string) {
 		text,
 		/** The text as it is saved. */
 		saved: line?.to ?? "",
+		saving,
 		canSave: !saving && canSave(text),
 		setText(text: string) {
 			const now = edits.read(client, cardId);
@@ -147,25 +148,39 @@ export function useCommentEdit(boardId: string, cardId: string, id: string) {
 			});
 		},
 		save,
-		cancel: () => endEdit(client, cardId, id),
+		/** Not while it is being saved: that can't be taken back. */
+		cancel() {
+			if (edits.read(client, cardId).saving.includes(id)) return;
+			endEdit(client, cardId, id);
+		},
 	};
 }
 
 const canSave = (text: string) =>
 	!isBlankComment(text) && cleanComment(text).length <= COMMENT_MAX_LENGTH;
 
+/** The ids of the comments being deleted. */
+const deleting = new Set<string>();
+
 /** Deletes a comment for good; a failure says so and leaves it there. */
-export async function deleteOrSay(
+export async function deleteCommentOrSay(
 	client: QueryClient,
 	boardId: string,
 	cardId: string,
 	id: string,
 ) {
+	// A second try would fail once the first has deleted it.
+	if (deleting.has(id)) return;
+	deleting.add(id);
 	try {
 		await deleteCommentFn({ data: { commentId: id } });
 		changeInLists(client, boardId, cardId, id, null);
+		// It may have been opened meanwhile, which would keep it in the list.
+		if (id in edits.read(client, cardId).texts) endEdit(client, cardId, id);
 	} catch {
 		toast.error("Couldn't delete the comment. Try again.");
+	} finally {
+		deleting.delete(id);
 	}
 	// After a failure too, in case it was deleted elsewhere already.
 	await refresh(client, activityKey(boardId, cardId));

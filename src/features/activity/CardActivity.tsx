@@ -22,7 +22,7 @@ import { fromDay } from "#/features/cards/due-date";
 import { CommentBox } from "#/features/comments/CommentBox";
 import { CommentMenu } from "#/features/comments/CommentMenu";
 import {
-	deleteOrSay,
+	deleteCommentOrSay,
 	dropEdits,
 	startEdit,
 	useEditedLines,
@@ -281,7 +281,8 @@ function Lines({
 				title="Delete this comment?"
 				description="The comment is deleted for good. This can't be undone."
 				onConfirm={() => {
-					if (deleting) void deleteOrSay(client, boardId, cardId, deleting);
+					if (deleting)
+						void deleteCommentOrSay(client, boardId, cardId, deleting);
 				}}
 			/>
 		</div>
@@ -390,7 +391,13 @@ function Comment({
 	useLayoutEffect(() => {
 		const closed = wasEditing.current && !editing;
 		wasEditing.current = editing;
-		if (closed && document.activeElement === document.body) {
+		if (!closed) return;
+		// Safari doesn't focus a button that is clicked, but the line around it.
+		const focused = document.activeElement;
+		if (
+			focused === document.body ||
+			focused === button.current?.closest("li")
+		) {
 			button.current?.focus();
 		}
 	}, [editing]);

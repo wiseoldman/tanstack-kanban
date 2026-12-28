@@ -38,7 +38,14 @@ export function EditComment({
 			words={WORDS}
 			buttons={
 				<>
-					<Button type="button" variant="ghost" size="sm" onClick={edit.cancel}>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						aria-disabled={edit.saving}
+						className="aria-disabled:opacity-50"
+						onClick={edit.cancel}
+					>
 						Cancel
 					</Button>
 					<Button

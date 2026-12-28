@@ -31,7 +31,7 @@ export default function DescriptionEditor({
 	describedBy,
 	placeholder,
 	value,
-	saved = value,
+	saved,
 	autoFocus = false,
 	onChange,
 	onBlur,
@@ -41,7 +41,7 @@ export default function DescriptionEditor({
 }: DescriptionEditorProps) {
 	// As the editor was given it, and as the editor writes the same text: that
 	// can differ, and isn't a change by the User.
-	const given = useRef({ value: saved, written: "" });
+	const given = useRef({ value: saved ?? value, written: "" });
 	/** The text the parent has, unless it changed it itself. */
 	const latest = useRef(value);
 	const submit = useRef(onSubmit);
@@ -133,8 +133,11 @@ export default function DescriptionEditor({
 		onUpdate: ({ editor }) => {
 			setSize("min-height");
 			const written = serializeDescription(editor.getJSON());
-			latest.current =
-				written === given.current.written ? given.current.value : written;
+			const isSame =
+				saved === undefined
+					? written === given.current.written
+					: written.trimEnd() === given.current.written.trimEnd();
+			latest.current = isSame ? given.current.value : written;
 			onChange(latest.current);
 		},
 		onBlur,

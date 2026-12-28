@@ -1,5 +1,12 @@
 import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -157,6 +164,7 @@ describe("editing a comment", () => {
 	it.each([
 		["never", "", ""],
 		["and back", "x", "{Backspace}"],
+		["only by a space at the end", "x", "{Backspace} "],
 	])(
 		"saves nothing when it changed %s, however the editor writes it",
 		async (_, change, back) => {
@@ -249,6 +257,27 @@ describe("editing a comment", () => {
 		expect(await box()).toHaveTextContent("One more");
 		await user.click(button("Save"));
 		expect(calls).toHaveLength(2);
+	});
+
+	it("can't be cancelled once it saves", async () => {
+		const { user, calls } = await open(comment("2", "One"));
+		await edit(user, 0);
+		await user.keyboard(" more{Control>}{Enter}{/Control}{Escape}");
+		await user.click(button("Cancel"));
+		expect(await box()).toHaveTextContent("One more");
+
+		await calls[0]?.save();
+		noBox();
+	});
+
+	it("goes back to the ⋯ button where a click focuses the line, as in Safari", async () => {
+		const { user } = await open(comment("2", "One"));
+		await edit(user, 0);
+
+		act(() => item(0).focus());
+		fireEvent.click(button("Cancel"));
+
+		expect(actions(0)).toHaveFocus();
 	});
 
 	it("keeps what is typed on while it saves", async () => {
@@ -359,6 +388,24 @@ describe("deleting a comment", () => {
 		expect(items()).toHaveLength(2);
 		expect(item(0)).toHaveTextContent("One");
 		expect(list()).toHaveFocus();
+	});
+
+	it("is asked of the server once, and closes a box opened meanwhile", async () => {
+		const { user, calls, server } = await open(comment("2", "One"));
+		for (let time = 0; time < 2; time++) {
+			await pick(user, 0, "Delete");
+			await confirm(user);
+			await waitFor(() => expect(actions(0)).toHaveFocus());
+		}
+		await edit(user, 0);
+		expect(calls).toHaveLength(1);
+
+		server.now = [created];
+		await calls[0]?.save();
+
+		noBox();
+		expect(items()).toHaveLength(1);
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 
 	it("says there are none after the last one, which gets the focus", async () => {

@@ -45,7 +45,7 @@ export interface DescriptionEditorProps {
 	/**
 	 * What counts as unchanged, `value` at first unless given: changed back to
 	 * it, the text is exactly this again, also where the editor would write it
-	 * differently.
+	 * differently. When given, spaces at its end don't count as a change.
 	 */
 	saved?: string;
 	/** Starts with the focus, at the end of the text. */
