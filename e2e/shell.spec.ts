@@ -258,6 +258,26 @@ test.describe("desktop sidebar collapse", () => {
 		await expectEvenMenuGaps(page);
 	});
 
+	test("the framed panel has no shadow, expanded or collapsed, light or dark (#347)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		// No shadow computes to "none", or to layers that are all clear and empty.
+		const noShadow =
+			/^(none|rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, rgba\(0, 0, 0, 0\) 0px 0px 0px 0px)*)$/;
+		const expectFlat = async () => {
+			for (const colorScheme of ["light", "dark"] as const) {
+				await page.emulateMedia({ colorScheme });
+				await expect(frame(page)).toHaveCSS("box-shadow", noShadow);
+			}
+		};
+
+		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
+		await expectFlat();
+		await collapse(page);
+		await expectFlat();
+	});
+
 	test("the sidebar snaps open and shut, with no slide (#186)", async ({
 		page,
 	}) => {
