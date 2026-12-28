@@ -122,9 +122,10 @@ export function CardText({
 					autoComplete="off"
 					onChange={(event) => title.setDraft(event.target.value)}
 					onBlur={() => void title.commit()}
-					// The Card's heading, editable in place: a border only on hover
-					// and focus, and the text lined up with what is around it (#194).
-					className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:border-input md:text-xl dark:bg-transparent"
+					// The Card's heading, editable in place (#194): text with a caret,
+					// like the other names (#351), filled only under the pointer. The
+					// text lines up with what is around it.
+					className="-mx-2 h-auto w-[calc(100%+1rem)] border-transparent px-2 py-1 font-semibold text-xl tracking-tight hover:bg-muted focus:bg-transparent focus-visible:border-transparent focus-visible:ring-0 md:text-xl dark:bg-transparent dark:hover:bg-muted dark:focus:bg-transparent"
 				/>
 			</form>
 			<DescriptionBox
