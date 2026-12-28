@@ -615,9 +615,11 @@ function ColumnPanel({
 				"motion-safe:transition-[background-color,border-color] motion-safe:duration-200 motion-safe:ease-out",
 				landing && "border-primary/45 bg-primary/[0.06] dark:bg-primary/[0.1]",
 				// Where the Column will land: an empty outlined slot of its size,
-				// while its copy rides the hand (ColumnPreview).
+				// while its copy rides the hand (ColumnPreview). A Button's
+				// transition covers `visibility` too, and would keep it showing for
+				// a moment, so nothing in the slot transitions.
 				isDragging &&
-					"border-primary/40 border-dashed bg-primary/5 [&>*]:invisible",
+					"border-primary/40 border-dashed bg-primary/5 [&>*]:invisible [&_*]:transition-none",
 			)}
 		>
 			<div className="flex items-center gap-1 p-2">
