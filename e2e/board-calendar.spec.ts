@@ -340,12 +340,9 @@ test("a day with more Cards than fit lists them all", async ({
 	// All of what a day shows lies inside it.
 	await page.setViewportSize({ width: 1280, height: 640 });
 	const more = calendar(page).getByRole("button", { name: /^\+\d more/ });
-	await expect(more).toBeVisible();
-	const shown = await calendar(page)
-		.getByRole("button", { name: new RegExp(`^(${titles.join("|")})$`) })
-		.count();
-	await expect(more).toContainText(`+${titles.length - shown} more`);
-	await expectFits(page, viewTab(page, "Calendar"));
+	const shown = calendar(page).getByRole("button", {
+		name: new RegExp(`^(${titles.join("|")})$`),
+	});
 	const inside = () =>
 		more.evaluate((button) => {
 			const cell = button.closest("ol > li") as Element;
@@ -354,7 +351,15 @@ test("a day with more Cards than fit lists them all", async ({
 				cell.getBoundingClientRect().bottom
 			);
 		});
-	await expect.poll(inside).toBe(true);
+	// The day refits just after the window's new size, so until then its Cards,
+	// its number and the page's height can each be from before: check them
+	// together, afresh each time.
+	await expect(async () => {
+		const hidden = titles.length - (await shown.count());
+		expect(await more.textContent()).toContain(`+${hidden} more`);
+		await expectFits(page, viewTab(page, "Calendar"));
+		expect(await inside()).toBe(true);
+	}).toPass({ timeout: 5_000 });
 
 	await more.press("Enter");
 	const all = page.getByRole("dialog", { name: /^Cards due / });
