@@ -22,13 +22,18 @@ export type ActivityShow = (typeof ACTIVITY_SHOWS)[number];
  * were then; null when there was none, and for a description.
  */
 export interface ActivityLine {
-	/** Unique among the Card's lines and comments, and the same on every load. */
+	/**
+	 * Unique among the Card's lines and comments, and the same on every load. Of
+	 * a comment, its own id.
+	 */
 	id: string;
 	kind: ActivityKind | "comment" | "created";
 	userName: string;
 	from: string | null;
 	to: string | null;
 	at: Date;
+	/** A comment whose text was changed after it was posted. */
+	edited: boolean;
 }
 
 /** Some of a Card's lines, newest first. */

@@ -36,7 +36,7 @@ import {
 	BoardCalendar,
 	type CalendarHandle,
 } from "#/features/calendar/BoardCalendar";
-import { CardDialog } from "#/features/cards/CardDialog";
+import { CardDialog, type CommentEdits } from "#/features/cards/CardDialog";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
 import {
@@ -202,6 +202,7 @@ export function BoardPage({
 	openCardId,
 	onOpenCard,
 	activityOf,
+	commentEditsOf,
 	labelFilter = [],
 	onLabelFilterChange = () => {},
 	view = "board",
@@ -232,6 +233,8 @@ export function BoardPage({
 	onOpenCard: (cardId: string | null) => void;
 	/** On a Board: the comments and activity of the open Card, for its dialog. */
 	activityOf?: (cardId: string) => ReactNode;
+	/** Likewise, the changes to its comments that aren't saved. */
+	commentEditsOf?: (cardId: string) => CommentEdits;
 	labelFilter?: ReadonlyArray<string>;
 	/** Gets a function from the chosen Label ids to the new ones. */
 	onLabelFilterChange?: (update: (labelIds: string[]) => string[]) => void;
@@ -616,6 +619,7 @@ export function BoardPage({
 					labels={labels}
 					dueDates={kind === "board"}
 					activity={activityOf?.(openCard.id)}
+					commentEdits={commentEditsOf?.(openCard.id)}
 					onCloseAutoFocus={(event) => returnFocus.toCard(event, openCard.id)}
 					labelActions={openCardProps.labelActions}
 					actions={{

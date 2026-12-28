@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -11,6 +11,7 @@ import {
 import type { LabelView } from "#/features/labels/LabelChip";
 import type { LabelPickerActions } from "#/features/labels/LabelPicker";
 
+import { AskToLeave, focusEditedComment } from "./AskToLeave";
 import {
 	CardPanel,
 	CardText,
@@ -28,6 +29,13 @@ export interface CardActions extends OpenCardActions {
 	close: () => void;
 }
 
+/** The changes to posted comments that are still in their boxes. */
+export interface CommentEdits {
+	/** Whether closing the Card would lose any. */
+	hasChanged: () => boolean;
+	drop: () => void;
+}
+
 /**
  * One Card, over the board: its title and Markdown description, each saved
  * when the User leaves the box (Enter too, for the title) or closes the
@@ -39,7 +47,8 @@ export interface CardActions extends OpenCardActions {
  * dialog's place. The menu also has Copy link (only on a Board) and Delete
  * card, which asks first. A blank title is never saved; the old one comes
  * back. A description that is too long isn't either, and keeps the dialog open
- * so that it isn't lost. The URL opens it, not a button, so `onCloseAutoFocus`
+ * so that it isn't lost. With a changed comment in its box (`commentEdits`),
+ * closing asks first, but Back doesn't. The URL opens it, not a button, so `onCloseAutoFocus`
  * says where focus goes when it closes.
  */
 export function CardDialog({
@@ -51,6 +60,7 @@ export function CardDialog({
 	labelActions,
 	dueDates = false,
 	activity,
+	commentEdits,
 	onCloseAutoFocus,
 }: {
 	card: OpenCard;
@@ -66,6 +76,7 @@ export function CardDialog({
 	dueDates?: boolean;
 	/** The Card's comments and activity; a Template's Cards have none. */
 	activity?: ReactNode;
+	commentEdits?: CommentEdits;
 	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const room = useRoomAboveKeyboard();
@@ -80,8 +91,23 @@ export function CardDialog({
 		return saved;
 	}
 
+	const content = useRef<HTMLDivElement>(null);
+	const pageLink = useRef<HTMLAnchorElement>(null);
+	const [asking, setAsking] = useState(false);
+	/** What the User was doing when they were asked. */
+	const leave = useRef(() => {});
+
+	/** Saves the text. False, saying so or asking, if anything would be lost. */
+	function canLeave(then: () => void): boolean {
+		if (!saveOrSay()) return false;
+		if (!commentEdits?.hasChanged()) return true;
+		leave.current = then;
+		setAsking(true);
+		return false;
+	}
+
 	function close() {
-		if (saveOrSay()) actions.close();
+		if (canLeave(actions.close)) actions.close();
 	}
 
 	/** On a click on a link to the Card's page, which takes this one's place. */
@@ -90,12 +116,13 @@ export function CardDialog({
 		if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
 			return;
 		}
-		if (!saveOrSay()) event.preventDefault();
+		if (!canLeave(() => pageLink.current?.click())) event.preventDefault();
 	}
 
 	return (
 		<Dialog open onOpenChange={(open) => open || close()}>
 			<DialogContent
+				ref={content}
 				style={room}
 				className="flex max-h-[calc(100dvh-2rem)] flex-col gap-2 sm:max-w-[min(64rem,calc(100%-2rem))]"
 				// A Template's Card has no identifier to describe it with.
@@ -121,6 +148,7 @@ export function CardDialog({
 							className="relative self-start rounded-sm font-mono tabular-nums underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
 						>
 							<CardPageLink
+								ref={pageLink}
 								boardId={boardId}
 								identifier={card.identifier}
 								onClick={openPage}
@@ -168,6 +196,19 @@ export function CardDialog({
 					onOpenPage={openPage}
 					onDelete={() => deleteOrSay(actions)}
 					className="absolute top-2 right-10"
+				/>
+				<AskToLeave
+					open={asking}
+					description={false}
+					comment
+					onStay={() => setAsking(false)}
+					onLeave={() => {
+						commentEdits?.drop();
+						leave.current();
+					}}
+					onCloseAutoFocus={(event) =>
+						focusEditedComment(event, content.current)
+					}
 				/>
 			</DialogContent>
 		</Dialog>

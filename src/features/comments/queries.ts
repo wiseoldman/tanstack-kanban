@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 // Relative `.ts` imports so Node can load this file directly, like the Card
 // queries.
@@ -42,6 +42,55 @@ export async function addComment(
 		.values({ cardId, userId: ownerId, body })
 		.returning({ id: cardComment.id });
 	return added;
+}
+
+/**
+ * Changes the text of the User's comment, by the rules of `addComment`, and
+ * marks it edited unless the text is what it was. False when the comment is
+ * missing or someone else's.
+ */
+export async function editComment(
+	db: Db,
+	ownerId: string,
+	commentId: string,
+	markdown: string,
+): Promise<boolean> {
+	const body = commentBody(markdown);
+	const edited = await db
+		.update(cardComment)
+		.set({
+			body,
+			// The database's clock, as for `created_at`: that they differ is what
+			// tells that a comment was edited.
+			updatedAt: sql`case when ${cardComment.body} = ${body} then ${cardComment.updatedAt} else now() end`,
+		})
+		.where(ownComment(ownerId, commentId))
+		.returning({ id: cardComment.id });
+	return edited.length > 0;
+}
+
+/**
+ * Deletes the User's comment for good. False when it is missing or someone
+ * else's.
+ */
+export async function deleteComment(
+	db: Db,
+	ownerId: string,
+	commentId: string,
+): Promise<boolean> {
+	const deleted = await db
+		.delete(cardComment)
+		.where(ownComment(ownerId, commentId))
+		.returning({ id: cardComment.id });
+	return deleted.length > 0;
+}
+
+/** The comment with this id, if the User wrote it. */
+function ownComment(ownerId: string, commentId: string) {
+	const id = /^\d+$/.test(commentId) ? Number(commentId) : Number.NaN;
+	// Anything else as an id would make Postgres throw.
+	if (!Number.isSafeInteger(id)) return sql`false`;
+	return and(eq(cardComment.id, id), eq(cardComment.userId, ownerId));
 }
 
 function commentBody(markdown: string): string {

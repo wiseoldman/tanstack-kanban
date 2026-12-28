@@ -31,6 +31,8 @@ export default function DescriptionEditor({
 	describedBy,
 	placeholder,
 	value,
+	saved = value,
+	autoFocus = false,
 	onChange,
 	onBlur,
 	onSubmit,
@@ -39,7 +41,7 @@ export default function DescriptionEditor({
 }: DescriptionEditorProps) {
 	// As the editor was given it, and as the editor writes the same text: that
 	// can differ, and isn't a change by the User.
-	const given = useRef({ value, written: "" });
+	const given = useRef({ value: saved, written: "" });
 	/** The text the parent has, unless it changed it itself. */
 	const latest = useRef(value);
 	const submit = useRef(onSubmit);
@@ -48,6 +50,7 @@ export default function DescriptionEditor({
 	});
 
 	const [menu, setMenu] = useState<OpenMenu | null>(null);
+	const isMenuOpen = menu !== null;
 	const menuId = useId();
 	const options = menu?.formats.length ? menuId : undefined;
 	const format = menu?.formats[menu.selected];
@@ -78,6 +81,8 @@ export default function DescriptionEditor({
 				"aria-haspopup": "listbox",
 				...(options && { "aria-controls": options }),
 				...(selected && { "aria-activedescendant": selected }),
+				// Tells whoever hears Escape first that it is for the menu.
+				...(isMenuOpen && { "data-menu-open": "" }),
 				class: className,
 				...(height && { style: `${size}: ${height}px` }),
 			},
@@ -106,6 +111,7 @@ export default function DescriptionEditor({
 			placeholder,
 			options,
 			selected,
+			isMenuOpen,
 			className,
 			height,
 			size,
@@ -114,9 +120,15 @@ export default function DescriptionEditor({
 	const editor = useEditor({
 		extensions,
 		content,
+		autofocus: autoFocus && "end",
 		immediatelyRender: true,
 		onCreate: ({ editor }) => {
-			given.current.written = serializeDescription(editor.getJSON());
+			const { value: unchanged } = given.current;
+			given.current.written = serializeDescription(
+				unchanged === value
+					? editor.getJSON()
+					: editor.schema.nodeFromJSON(parseDescription(unchanged)).toJSON(),
+			);
 		},
 		onUpdate: ({ editor }) => {
 			setSize("min-height");

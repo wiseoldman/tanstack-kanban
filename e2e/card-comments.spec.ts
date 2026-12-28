@@ -6,8 +6,8 @@ import { addColumn } from "./helpers/columns";
 import { complaints } from "./helpers/complaints";
 import { waitForHydration } from "./helpers/hydration";
 
-// Comments on a Card (#321), in its dialog and on its page: posting one, the
-// three tabs, and a comment that isn't posted yet. Runs at both viewports;
+// Comments on a Card (#321, #322), in its dialog and on its page: posting one,
+// the three tabs, a comment that isn't posted yet, and editing and deleting. Runs at both viewports;
 // each test signs in as its own new User.
 
 /** Signs in and makes a Board (key GAR) with "Dig beds" and "Sow peas". */
@@ -44,7 +44,7 @@ const tab = (page: Page, name: string) =>
 const box = (page: Page) =>
 	section(page).getByRole("textbox", { name: "Write a comment" });
 const button = (page: Page) =>
-	section(page).getByRole("button", { name: "Comment" });
+	section(page).getByRole("button", { name: "Comment", exact: true });
 const closeButton = (page: Page) => page.getByRole("button", { name: "Close" });
 
 /** Types in the box, once its editor is there. */
@@ -297,4 +297,207 @@ test("doesn't scroll sideways at 320 px, with long words and code", async ({
 	await waitForHydration(page);
 	await expect(lines(page)).toHaveCount(2);
 	expect(await sideways(page.locator("html"))).toBe(0);
+});
+
+const actions = (page: Page, line = 0) =>
+	lines(page).nth(line).getByRole("button", { name: "Comment actions" });
+const editBox = (page: Page) =>
+	section(page).getByRole("textbox", { name: "Edit comment" });
+const save = (page: Page) =>
+	section(page).getByRole("button", { name: "Save" });
+
+async function post(page: Page, text: string) {
+	const before = await lines(page).count();
+	await write(page, text);
+	await button(page).click();
+	await expect(lines(page)).toHaveCount(before + 1);
+}
+async function pick(page: Page, name: "Edit" | "Delete", line = 0) {
+	await actions(page, line).click();
+	await page.getByRole("menuitem", { name }).click();
+}
+/** Picks Edit, and types after the text. */
+async function change(page: Page, text: string, line = 0) {
+	await pick(page, "Edit", line);
+	await expect(editBox(page)).toBeFocused();
+	await page.keyboard.type(text);
+}
+const failPosts = (page: Page) =>
+	page.route("**/_serverFn/**", (route) =>
+		route.request().method() === "POST" ? route.abort() : route.continue(),
+	);
+
+for (const place of ["dialog", "page"]) {
+	test(`edits and deletes comments on a Card's ${place}`, async ({ page }) => {
+		const board = await makeBoard(page);
+		if (place === "page") await page.goto(`${board}/cards/GAR-1`);
+		await waitForHydration(page);
+		if (place === "dialog") await openCard(page);
+		await expect(lines(page)).toHaveCount(1);
+		await post(page, "Use the fork");
+		await post(page, "Second");
+
+		await change(page, " **now**", 1);
+		await save(page).click();
+		await expect(editBox(page)).toBeHidden();
+		await expect(actions(page, 1)).toBeFocused();
+		await expect(lines(page).nth(1)).toContainText("Use the fork now");
+		await expect(lines(page).nth(1)).toContainText("edited");
+		await expect(lines(page).first()).toContainText("Second");
+		await expect(lines(page).first()).not.toContainText("edited");
+
+		// Without a change, nothing is saved.
+		await pick(page, "Edit");
+		await expect(editBox(page)).toBeFocused();
+		await page.keyboard.press("ControlOrMeta+Enter");
+		await expect(editBox(page)).toBeHidden();
+		await expect(actions(page)).toBeFocused();
+		await expect(lines(page).first()).not.toContainText("edited");
+
+		await pick(page, "Delete", 1);
+		const question = page.getByRole("alertdialog", {
+			name: "Delete this comment?",
+		});
+		await question.getByRole("button", { name: "Cancel" }).click();
+		await expect(actions(page, 1)).toBeFocused();
+		await pick(page, "Delete", 1);
+		await question.getByRole("button", { name: "Delete" }).click();
+		await expect(lines(page)).toHaveCount(2);
+		await expect(section(page).locator("ol")).toBeFocused();
+
+		await tab(page, "Activity").click();
+		await expect(lines(page)).toHaveCount(1);
+		await page.goto(`${board}/cards/GAR-1`);
+		await waitForHydration(page);
+		await expect(lines(page)).toHaveCount(2);
+		await expect(lines(page).first()).toContainText("Second");
+	});
+}
+
+test("edits and deletes with the keyboard alone, where Escape closes one thing at a time", async ({
+	page,
+}) => {
+	await makeBoard(page);
+	await openCard(page);
+	await post(page, "One");
+	const menu = page.getByRole("menu");
+	await actions(page).focus();
+	await page.keyboard.press("Enter");
+	await expect(menu).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(menu).toBeHidden();
+	await expect(actions(page)).toBeFocused();
+
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(editBox(page)).toBeFocused();
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("/");
+	const formats = section(page).getByRole("listbox", { name: "Formats" });
+	await expect(formats).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(formats).toBeHidden();
+	await expect(editBox(page)).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(editBox(page)).toBeHidden();
+	await expect(actions(page)).toBeFocused();
+	await expect(cardDialog(page)).toBeVisible();
+	await expect(lines(page).first()).not.toContainText("/");
+
+	await page.keyboard.press("Enter");
+	await expect(page.getByRole("menuitem", { name: "Edit" })).toBeFocused();
+	await page.keyboard.press("ArrowDown");
+	await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+	await page.keyboard.press("Enter");
+	const question = page.getByRole("alertdialog");
+	await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await page.keyboard.press("Enter");
+	await expect(lines(page)).toHaveCount(1);
+	await expect(section(page).locator("ol")).toBeFocused();
+});
+
+test("keeps the comment and the text when a change or delete fails", async ({
+	page,
+}) => {
+	await makeBoard(page);
+	await openCard(page);
+	await post(page, "One");
+	await failPosts(page);
+
+	await change(page, " more");
+	await save(page).click();
+	await expect(
+		page.getByText("Couldn't save the comment. Try again."),
+	).toBeVisible();
+	await expect(editBox(page)).toHaveText("One more");
+	await page.keyboard.press("Escape");
+	await expect(editBox(page)).toBeHidden();
+
+	await pick(page, "Delete");
+	await page
+		.getByRole("alertdialog")
+		.getByRole("button", { name: "Delete" })
+		.click();
+	await expect(
+		page.getByText("Couldn't delete the comment. Try again."),
+	).toBeVisible();
+	await expect(lines(page).first()).toContainText("One");
+});
+
+test("asks before a changed comment is lost, in the dialog and on the page", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	await openCard(page);
+	await post(page, "One");
+	const question = page.getByRole("alertdialog", {
+		name: "Leave without saving?",
+	});
+	const answer = (name: string) =>
+		question.getByRole("button", { name }).click();
+
+	await change(page, " more");
+	await closeButton(page).click();
+	await answer("Stay");
+	await expect(editBox(page)).toBeFocused();
+	await expect(editBox(page)).toHaveText("One more");
+	await closeButton(page).click();
+	await answer("Leave");
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page.getByRole("button", { name: "Dig beds" })).toBeFocused();
+
+	// Unchanged, it doesn't ask.
+	await openCard(page);
+	await expect(lines(page).first()).toContainText("One");
+	await expect(editBox(page)).toBeHidden();
+	await pick(page, "Edit");
+	await expect(editBox(page)).toBeFocused();
+	await closeButton(page).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+
+	await openCard(page);
+	await change(page, " more");
+	await cardDialog(page).getByRole("link", { name: "GAR-1" }).click();
+	await answer("Leave");
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page).toHaveURL(`${board}/cards/GAR-1`);
+
+	await expect(editBox(page)).toBeHidden();
+	await change(page, " more");
+	const asked = page.waitForEvent("dialog");
+	// Refused below, so it never finishes: not awaited.
+	void page.reload().catch(() => null);
+	const browserQuestion = await asked;
+	expect(browserQuestion.type()).toBe("beforeunload");
+	await browserQuestion.dismiss();
+
+	const back = page.getByRole("main").getByRole("link", { name: "Garden" });
+	await back.click();
+	await answer("Stay");
+	await expect(editBox(page)).toBeFocused();
+	await back.click();
+	await answer("Leave");
+	await expect(page).toHaveURL(board);
 });

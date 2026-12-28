@@ -1,9 +1,10 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,
 	type Ref,
 	useCallback,
 	useDeferredValue,
+	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -14,15 +15,25 @@ import { Avatar, AvatarFallback } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
+import { ConfirmDelete } from "#/features/board/ConfirmDelete";
 import { CHECK_EVERY_MS, onClockCheck } from "#/features/cards/clock-check";
 import { DescriptionText } from "#/features/cards/DescriptionText";
 import { fromDay } from "#/features/cards/due-date";
 import { CommentBox } from "#/features/comments/CommentBox";
+import { CommentMenu } from "#/features/comments/CommentMenu";
+import {
+	deleteOrSay,
+	dropEdits,
+	startEdit,
+	useEditedLines,
+} from "#/features/comments/comment-edits";
+import { EditComment } from "#/features/comments/EditComment";
 
 import { activityQuery } from "./activity.query";
 import {
 	ACTIVITY_SHOWS,
 	type ActivityLine,
+	type ActivityPage,
 	type ActivityShow,
 } from "./activity-line";
 import { exactDay, exactTime, timeAgo } from "./time-ago";
@@ -43,7 +54,8 @@ const TABS: Record<
 /**
  * The comments on a Card on a Board and what happened to it, newest first, in
  * three tabs: both, or either alone. A box to write a comment is above the
- * lists with comments. Each list loads by itself, only in the browser, so the
+ * lists with comments, and a comment can be edited and deleted where it is
+ * listed. Each list loads by itself, only in the browser, so the
  * Card never waits for it, and a failure stays in this part, with Try again.
  */
 export function CardActivity({
@@ -57,6 +69,10 @@ export function CardActivity({
 	// The old list stays until the new one is ready, instead of the page waiting
 	// for it (see `Lines`).
 	const listed = useDeferredValue(show);
+	const client = useQueryClient();
+	// Whoever closes the Card asks before a changed comment is lost
+	// (`hasChangedComment`); it isn't there again when the Card next opens.
+	useEffect(() => () => dropEdits(client, cardId), [client, cardId]);
 	return (
 		<section aria-label="Comments and activity">
 			<Tabs
@@ -111,8 +127,17 @@ function Lines({
 	// Formatting many long comments takes a while: deferred, it happens in
 	// short steps, and the page stays quick meanwhile. Null: also when the
 	// lines were loaded before, as when the Card opens again.
-	const data = useDeferredValue(query.data, null);
-	const lines = data?.pages.flatMap((page) => page.lines);
+	const deferred = useDeferredValue(query.data, null);
+	// But an edited or deleted comment shows at once, as little is formatted:
+	// the old text would show for a moment after its box closes.
+	const data =
+		deferred && query.data && lineCount(query.data) <= lineCount(deferred)
+			? query.data
+			: deferred;
+	const edited = useEditedLines(cardId);
+	const loaded = data?.pages.flatMap((page) => page.lines);
+	const lines =
+		loaded && show !== "activity" ? withEdited(loaded, edited) : loaded;
 	const hasOlder = data?.pages.at(-1)?.older != null;
 	const [errorsBefore] = useState(query.errorUpdateCount);
 	const [loading, setLoading] = useState(false);
@@ -121,6 +146,28 @@ function Lines({
 	const shown = useRef(0);
 	/** The button had the focus when it went away. */
 	const focusLost = useRef(false);
+	const empty = useRef<HTMLParagraphElement>(null);
+	/** Likewise, a line had it. */
+	const lineLost = useRef(false);
+	const client = useQueryClient();
+	/** The comment that the User is asked about. */
+	const [deleting, setDeleting] = useState<string | null>(null);
+	/** Its ⋯ button, for when they have answered. */
+	const askedFrom = useRef<HTMLButtonElement>(null);
+
+	const focusList = useCallback(() => {
+		(list.current ?? empty.current)?.focus({ preventScroll: true });
+	}, []);
+	const watchLine = useCallback((line: HTMLLIElement) => {
+		return () => {
+			if (line.contains(document.activeElement)) lineLost.current = true;
+		};
+	}, []);
+	useLayoutEffect(() => {
+		if (!lineLost.current) return;
+		lineLost.current = false;
+		focusList();
+	});
 
 	const watchFocus = useCallback((button: HTMLButtonElement) => {
 		return () => {
@@ -171,10 +218,34 @@ function Lines({
 	return (
 		<div aria-busy={isFetching && !lines} className="flex flex-col gap-3">
 			{lines && lines.length > 0 && (
-				<LineList lines={lines} ref={list} label={name} />
+				<LineList
+					lines={lines}
+					ref={list}
+					label={name}
+					watchLine={watchLine}
+					comment={(line) => (
+						<Comment
+							boardId={boardId}
+							cardId={cardId}
+							line={line}
+							editing={edited.some(({ id }) => id === line.id)}
+							onEdit={() => startEdit(client, cardId, line)}
+							onDelete={(button) => {
+								askedFrom.current = button;
+								setDeleting(line.id);
+							}}
+						/>
+					)}
+				/>
 			)}
 			{lines?.length === 0 && (
-				<p className="text-muted-foreground text-sm">No comments yet</p>
+				<p
+					ref={empty}
+					tabIndex={-1}
+					className="rounded-md text-muted-foreground text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+				>
+					No comments yet
+				</p>
 			)}
 			{!lines && !failed && <Loading name={name} />}
 			{(failed || hasOlder) && (
@@ -198,25 +269,74 @@ function Lines({
 					</Button>
 				</div>
 			)}
+			<ConfirmDelete
+				open={deleting !== null}
+				onOpenChange={(open) => open || setDeleting(null)}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					// Gone already if the server was quick.
+					if (askedFrom.current?.isConnected) askedFrom.current.focus();
+					else focusList();
+				}}
+				title="Delete this comment?"
+				description="The comment is deleted for good. This can't be undone."
+				onConfirm={() => {
+					if (deleting) void deleteOrSay(client, boardId, cardId, deleting);
+				}}
+			/>
 		</div>
 	);
+}
+
+const lineCount = ({ pages }: { pages: ReadonlyArray<ActivityPage> }) =>
+	pages.reduce((count, { lines }) => count + lines.length, 0);
+
+/**
+ * The lines with every comment being edited among them, also one that isn't
+ * loaded: older than what this tab has, pushed off the last page by a new
+ * line, or deleted elsewhere. Its box would otherwise go, with the text in it.
+ */
+function withEdited(
+	lines: ReadonlyArray<ActivityLine>,
+	edited: ReadonlyArray<ActivityLine>,
+): ReadonlyArray<ActivityLine> {
+	const missing = edited.filter(({ id }) =>
+		lines.every((line) => line.id !== id),
+	);
+	if (missing.length === 0) return lines;
+	// By id, newest first; that the Card was created is always last.
+	const place = ({ id, kind }: ActivityLine) =>
+		kind === "created" ? 0 : Number(id);
+	return [...lines, ...missing].sort((a, b) => place(b) - place(a));
 }
 
 function LineList({
 	lines,
 	label,
 	ref,
+	watchLine,
+	comment,
 }: {
 	lines: ReadonlyArray<ActivityLine>;
 	label: string;
 	ref: Ref<HTMLOListElement>;
+	/** Gets each line's element, and what it returns runs when that goes. */
+	watchLine: (line: HTMLLIElement) => () => void;
+	/** What a comment shows under its writer's name and the time. */
+	comment: (line: ActivityLine) => ReactNode;
 }) {
 	const now = useNow();
 	return (
-		<ol ref={ref} aria-label={label} className="flex w-full flex-col gap-3">
+		<ol
+			ref={ref}
+			aria-label={label}
+			tabIndex={-1}
+			className="flex w-full flex-col gap-3 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+		>
 			{lines.map((line) => (
 				<li
 					key={line.id}
+					ref={watchLine}
 					tabIndex={-1}
 					className="flex gap-2 rounded-md text-muted-foreground text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 				>
@@ -224,15 +344,13 @@ function LineList({
 						<AvatarFallback>{initials(line.userName)}</AvatarFallback>
 					</Avatar>
 					{line.kind === "comment" ? (
-						<div className="min-w-0 flex-1">
-							<p className="wrap-anywhere leading-6">
+						// relative: the ⋯ button is in its corner.
+						<div className="relative min-w-0 flex-1">
+							<p className="wrap-anywhere pr-8 leading-6">
 								<Name>{line.userName}</Name> <Time at={line.at} now={now} />
+								{line.edited && <span className="text-xs"> · edited</span>}
 							</p>
-							<DescriptionText
-								markdown={line.to ?? ""}
-								// The same size as in the box.
-								className="text-base text-foreground md:text-sm"
-							/>
+							{comment(line)}
 						</div>
 					) : (
 						// As tall as the avatar; long names wrap anywhere.
@@ -244,6 +362,69 @@ function LineList({
 				</li>
 			))}
 		</ol>
+	);
+}
+
+/** A comment's text and ⋯ menu, or the box to change it in. */
+function Comment({
+	boardId,
+	cardId,
+	line,
+	editing,
+	onEdit,
+	onDelete,
+}: {
+	boardId: string;
+	cardId: string;
+	line: ActivityLine;
+	editing: boolean;
+	onEdit: () => void;
+	/** Gets the ⋯ button. */
+	onDelete: (button: HTMLButtonElement | null) => void;
+}) {
+	const button = useRef<HTMLButtonElement>(null);
+	/** Not for a box that comes back with its tab. */
+	const [focusBox, setFocusBox] = useState(false);
+	const wasEditing = useRef(editing);
+	// Back to the button, if the focus was in the box that closed.
+	useLayoutEffect(() => {
+		const closed = wasEditing.current && !editing;
+		wasEditing.current = editing;
+		if (closed && document.activeElement === document.body) {
+			button.current?.focus();
+		}
+	}, [editing]);
+
+	if (editing) {
+		return (
+			<div className="mt-1">
+				<EditComment
+					boardId={boardId}
+					cardId={cardId}
+					id={line.id}
+					autoFocus={focusBox}
+				/>
+			</div>
+		);
+	}
+	return (
+		<>
+			<DescriptionText
+				markdown={line.to ?? ""}
+				// The same size as in the box.
+				className="text-base text-foreground md:text-sm"
+			/>
+			<div className="absolute top-0 right-0">
+				<CommentMenu
+					ref={button}
+					onEdit={() => {
+						setFocusBox(true);
+						onEdit();
+					}}
+					onDelete={() => onDelete(button.current)}
+				/>
+			</div>
+		</>
 	);
 }
 

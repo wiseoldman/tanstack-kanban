@@ -72,6 +72,7 @@ export async function listActivity(
 			from: changes.from,
 			to: changes.to,
 			createdAt: changes.createdAt,
+			edited: sql<boolean>`false`.as("edited"),
 		})
 		.from(changes)
 		.where(sql`not ${changes.repeated}`);
@@ -83,6 +84,10 @@ export async function listActivity(
 			from: sql<string | null>`null`.as("from_value"),
 			to: sql<string | null>`${cardComment.body}`.as("to_value"),
 			createdAt: cardComment.createdAt,
+			edited:
+				sql<boolean>`${cardComment.updatedAt} <> ${cardComment.createdAt}`.as(
+					"edited",
+				),
 		})
 		.from(cardComment)
 		.where(eq(cardComment.cardId, cardId));
@@ -103,6 +108,7 @@ export async function listActivity(
 			from: lines.from,
 			to: lines.to,
 			at: lines.createdAt,
+			edited: lines.edited,
 		})
 		.from(lines)
 		.innerJoin(user, eq(lines.userId, user.id))
@@ -128,6 +134,7 @@ export async function listActivity(
 			from: null,
 			to: null,
 			at: found.createdAt,
+			edited: false,
 		});
 	}
 	return { lines: page, older: null };
