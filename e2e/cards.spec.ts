@@ -161,9 +161,9 @@ async function openNewCard(page: Page, columnName: string) {
 	return dialog;
 }
 
-test("creates a Card with a description, a Label and a due date in another Column with the keyboard alone, Escape closing one thing at a time", async ({
-	page,
-}) => {
+test("creates a Card with a description, a Label and a due date in another Column with the keyboard alone, Escape closing one thing at a time", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openNewBoard(page, ["To do", "Done"]);
 	const dialog = await openNewCard(page, "To do");
 
@@ -586,9 +586,9 @@ for (const size of [
 	{ width: 1280, height: 480 },
 	{ width: 320, height: 568 },
 ]) {
-	test(`a Card with a long description and many Labels scrolls inside its dialog at ${size.width} × ${size.height}`, async ({
-		page,
-	}) => {
+	test(`a Card with a long description and many Labels scrolls inside its dialog at ${size.width} × ${size.height}`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		await openNewBoard(page, ["To do"]);
 		await addCards(page, "To do", ["Dig beds"]);
 		const dialog = await openCard(page, "Dig beds");
@@ -692,10 +692,9 @@ test("a phone's keyboard doesn't cover the Card dialog", async ({ page }) => {
 	await expect.poll(() => boxOf(dialog)).toEqual(before);
 });
 
-test("the Card dialog works with the keyboard alone, Escape closing one thing at a time", async ({
-	page,
-	context,
-}) => {
+test("the Card dialog works with the keyboard alone, Escape closing one thing at a time", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 	await openNewBoard(page, ["To do", "Done"]);
 	await addCards(page, "To do", ["Dig beds"]);

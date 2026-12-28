@@ -126,9 +126,9 @@ async function deleteFromMenu(page: Page, kind: "board" | "template") {
 }
 
 for (const kind of ["Board", "Template"] as const) {
-	test(`a ${kind} is in the server's HTML with its title, isn't fetched again on load, and its title follows a rename`, async ({
-		page,
-	}) => {
+	test(`a ${kind} is in the server's HTML with its title, isn't fetched again on load, and its title follows a rename`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		if (kind === "Board") await openBoard(page, ["Dig beds"]);
 		else await openTemplate(page);
 		const name = kind === "Board" ? "Garden" : "Sprint";
@@ -153,9 +153,9 @@ for (const kind of ["Board", "Template"] as const) {
 		await expect(page).toHaveTitle(`Allotment · ${suffix}`);
 	});
 
-	test(`a ${kind} deleted elsewhere becomes not found on coming back`, async ({
-		page,
-	}) => {
+	test(`a ${kind} deleted elsewhere becomes not found on coming back`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		if (kind === "Board") await openBoard(page, []);
 		else await openTemplate(page);
 		const other = await elsewhere(page);
@@ -168,9 +168,9 @@ for (const kind of ["Board", "Template"] as const) {
 	});
 }
 
-test("changing a Board that was deleted elsewhere shows it is not found", async ({
-	page,
-}) => {
+test("changing a Board that was deleted elsewhere shows it is not found", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page, []);
 	const other = await elsewhere(page);
 	await deleteFromMenu(other, "board");
@@ -182,9 +182,9 @@ test("changing a Board that was deleted elsewhere shows it is not found", async 
 	await expect(heading(page)).toHaveText("Board not found");
 });
 
-test("a refresh keeps the text being typed in the open Card, and it wins when saved", async ({
-	page,
-}) => {
+test("a refresh keeps the text being typed in the open Card, and it wins when saved", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page, ["Dig beds"]);
 	const other = await elsewhere(page);
 	await cards(page, "To do").first().click();
@@ -215,7 +215,9 @@ test("a refresh keeps the text being typed in the open Card, and it wins when sa
 	await expect(description).toHaveText("With the fork.");
 });
 
-test("the open Card closes when it was deleted elsewhere", async ({ page }) => {
+test("the open Card closes when it was deleted elsewhere", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page, ["Dig beds", "Sow peas"]);
 	const other = await elsewhere(page);
 	await cards(page, "To do").first().click();
@@ -238,9 +240,9 @@ test("the open Card closes when it was deleted elsewhere", async ({ page }) => {
 	await expect(page).toHaveURL(/\/boards\/[0-9a-f-]{36}$/);
 });
 
-test("a refresh while a move is saving shows what is new, and never the old place", async ({
-	page,
-}) => {
+test("a refresh while a move is saving shows what is new, and never the old place", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page, ["Dig beds", "Sow peas"]);
 	const other = await elsewhere(page);
 	await addCard(other, "Buy seeds");
@@ -289,10 +291,9 @@ test("a refresh while a move is saving shows what is new, and never the old plac
 	await expect(cardTitles(page, "Done")).toHaveText(["Dig beds"]);
 });
 
-test("offline, a move goes back with a message, and isn't sent later", async ({
-	page,
-	context,
-}) => {
+test("offline, a move goes back with a message, and isn't sent later", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await openBoard(page, ["Dig beds"]);
 	await cards(page, "To do").first().click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });

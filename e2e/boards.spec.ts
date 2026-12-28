@@ -143,9 +143,9 @@ test("each Board shows how many Cards are on it", async ({ page }) => {
 	]);
 });
 
-test("the Boards are in the server's HTML, and aren't fetched again on load", async ({
-	page,
-}) => {
+test("the Boards are in the server's HTML, and aren't fetched again on load", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	await createBoard(page, "Garden");
 	const html = await (await page.request.get("/")).text();
@@ -195,10 +195,9 @@ test("a rename and a delete show on going straight back to the list", async ({
 	expect(await boardLinks(page).allTextContents()).toEqual(["Home 0 cards"]);
 });
 
-test("a Board made in another tab shows on coming back, once 30 seconds have passed", async ({
-	page,
-	context,
-}) => {
+test("a Board made in another tab shows on coming back, once 30 seconds have passed", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await page.clock.install();
 	await signIn(page);
 	await createBoard(page, "Garden");
@@ -217,10 +216,9 @@ test("a Board made in another tab shows on coming back, once 30 seconds have pas
 	await expect(boardLinks(page)).toHaveText(["Home 0 cards", "Garden 0 cards"]);
 });
 
-test("offline, creating a Board fails at once, keeps the dialog open and isn't sent later", async ({
-	page,
-	context,
-}) => {
+test("offline, creating a Board fails at once, keeps the dialog open and isn't sent later", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await signIn(page);
 	await waitForHydration(page);
 	await page.getByRole("button", { name: "New board" }).click();
@@ -242,10 +240,9 @@ test("offline, creating a Board fails at once, keeps the dialog open and isn't s
 	await expect(boardLinks(page)).toHaveText(["Garden 0 cards"]);
 });
 
-test("another User's Board, and a missing one, show not found", async ({
-	browser,
-	page,
-}) => {
+test("another User's Board, and a missing one, show not found", {
+	tag: "@desktop-only",
+}, async ({ browser, page }) => {
 	const other = await browser.newPage();
 	await signIn(other);
 	await createBoard(other, "Private");

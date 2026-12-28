@@ -38,9 +38,9 @@ async function addCard(page: Page, columnName: string, title: string) {
 	await expect(dialog).toBeHidden();
 }
 
-test("a Board's key can be changed from Board actions, and its Cards take the new key", async ({
-	page,
-}) => {
+test("a Board's key can be changed from Board actions, and its Cards take the new key", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	await newBoard(page, "Mail");
 	await newBoard(page, "Garden");

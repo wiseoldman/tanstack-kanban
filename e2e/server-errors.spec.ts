@@ -47,9 +47,9 @@ async function renameCall(page: Page) {
 	};
 }
 
-test("an error the app didn't plan for reaches the browser as a generic message", async ({
-	page,
-}) => {
+test("an error the app didn't plan for reaches the browser as a generic message", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const call = await renameCall(page);
 
 	// With no JSON in the call, the function fails reading the name.
@@ -62,9 +62,9 @@ test("an error the app didn't plan for reaches the browser as a generic message"
 	expect(text).not.toContain("Cannot read");
 });
 
-test("the messages the app planned reach the browser unchanged", async ({
-	page,
-}) => {
+test("the messages the app planned reach the browser unchanged", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const call = await renameCall(page);
 
 	expect((await call({ name: "  " })).text).toContain(
@@ -78,7 +78,9 @@ test("the messages the app planned reach the browser unchanged", async ({
 	expect((await call({})).text).toContain("Unauthorized");
 });
 
-test("a call from another site is refused", async ({ page }) => {
+test("a call from another site is refused", { tag: "@desktop-only" }, async ({
+	page,
+}) => {
 	const call = await renameCall(page);
 
 	expect((await call({})).status).toBe(200);

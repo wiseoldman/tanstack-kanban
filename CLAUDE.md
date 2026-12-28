@@ -37,7 +37,7 @@ Unit tests sit next to the code as `*.test.ts(x)`.
 
 - `pnpm check` passes.
 - New behaviour has a test (unit test next to the code; use `/tdd`).
-- UI flows have a Playwright spec in `e2e/`, and `pnpm test:e2e` passes.
+- UI flows have a Playwright spec in `e2e/`, and `pnpm test:e2e` passes. Tests run on desktop and phone; tag one `@desktop-only` when a phone can't change its result (see `playwright.config.ts`).
 - `/verify` passes.
 - The PR stays inside the issue's Scope, and its body is written with `/pr`.
 

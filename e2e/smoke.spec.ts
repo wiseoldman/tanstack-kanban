@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 	await signIn(page);
 });
 
-test("home page loads", async ({ page }) => {
+test("home page loads", { tag: "@desktop-only" }, async ({ page }) => {
 	await page.goto("/");
 
 	await expect(page).toHaveTitle("TanStack Kanban");
@@ -18,9 +18,9 @@ test("home page loads", async ({ page }) => {
 	).toBeVisible();
 });
 
-test("home page logs no console errors or failed requests", async ({
-	page,
-}) => {
+test("home page logs no console errors or failed requests", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const failures: string[] = [];
 	page.on("response", (response) => {
 		if (response.status() >= 400) {
@@ -42,7 +42,10 @@ test("home page logs no console errors or failed requests", async ({
 
 // Headless Chromium never requests /favicon.ico on its own, so the test above
 // cannot see a missing icon. This one checks the icon is linked and served.
-test("favicon is linked and served", async ({ page, request }) => {
+test("favicon is linked and served", { tag: "@desktop-only" }, async ({
+	page,
+	request,
+}) => {
 	await page.goto("/");
 
 	await expect(page.locator('link[rel="icon"]')).toHaveAttribute(

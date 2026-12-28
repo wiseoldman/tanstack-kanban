@@ -47,9 +47,9 @@ async function addCard(page: Page, columnName: string, title: string) {
 	await expect(card(page, columnName, title)).toBeVisible();
 }
 
-test("a new Board's Cards show its key and their numbers, on the face and in the dialog", async ({
-	page,
-}) => {
+test("a new Board's Cards show its key and their numbers, on the face and in the dialog", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	const newBoard = page.getByRole("dialog", { name: "New board" });
 	await clickUntil(page.getByRole("button", { name: "New" }), newBoard);

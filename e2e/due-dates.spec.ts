@@ -178,7 +178,9 @@ test("a passed due date is overdue, in words and in red", async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
-test("works with the keyboard alone", async ({ page }) => {
+test("works with the keyboard alone", { tag: "@desktop-only" }, async ({
+	page,
+}) => {
 	await newBoard(page);
 	const newCard = await openNewCard(page, "Water beds");
 	const add = newCard.getByRole("button", { name: "Add due date" });
