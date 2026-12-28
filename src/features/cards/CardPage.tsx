@@ -2,20 +2,11 @@ import { Link, useBlocker } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
 import { SIGN_IN_PATH } from "#/features/auth/guard";
 import type { LabelView } from "#/features/labels/LabelChip";
 import type { LabelPickerActions } from "#/features/labels/LabelPicker";
 
+import { AskToLeave, focusEditedComment } from "./AskToLeave";
 import {
 	CardPanel,
 	CardText,
@@ -25,6 +16,7 @@ import {
 	useCardDraft,
 } from "./CardDetails";
 import { CardMenu } from "./CardMenu";
+import { isDescriptionTooLong } from "./DescriptionBox";
 
 /** The Board to go back to. */
 interface BoardRef {
@@ -42,9 +34,10 @@ const PAGE = "mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8";
  * comments and what happened to it.
  *
  * Leaving the page saves what is still in the boxes. A description that is
- * too long to save asks first, and so does the browser when the tab closes or
- * reloads over a title or description that isn't saved, or a comment that
- * isn't posted. Leaving the page otherwise keeps that comment.
+ * too long to save asks first, as does a posted comment that was changed and
+ * isn't saved. So does the browser when the tab closes or reloads over any of
+ * those, a title that isn't saved, or a comment that isn't posted. Leaving the
+ * page otherwise keeps that last one.
  */
 export function CardPage({
 	board,
@@ -55,6 +48,7 @@ export function CardPage({
 	labelActions,
 	activity,
 	hasUnposted,
+	hasChangedComment,
 }: {
 	board: BoardRef;
 	card: OpenCard & { identifier: string };
@@ -68,20 +62,27 @@ export function CardPage({
 	activity: ReactNode;
 	/** Whether a comment on it would be lost by closing the tab now. */
 	hasUnposted: () => boolean;
+	/** Whether a posted one was changed, and leaving the page loses that. */
+	hasChangedComment: () => boolean;
 }) {
 	const draft = useCardDraft(card, actions.update);
-	const text = useRef<HTMLDivElement>(null);
+	const page = useRef<HTMLDivElement>(null);
+	const isTooLong = isDescriptionTooLong(draft.description.draft);
 	const leaving = useBlocker({
 		// Signing out has already ended the session by now, so staying couldn't
 		// save anything, and would keep the User's data on screen.
-		shouldBlockFn: ({ next }) =>
-			next.pathname !== SIGN_IN_PATH && !draft.saveAll(),
-		enableBeforeUnload: () => draft.hasUnsaved() || hasUnposted(),
+		shouldBlockFn: ({ next }) => {
+			if (next.pathname === SIGN_IN_PATH) return false;
+			const saved = draft.saveAll();
+			return !saved || hasChangedComment();
+		},
+		enableBeforeUnload: () =>
+			draft.hasUnsaved() || hasUnposted() || hasChangedComment(),
 		withResolver: true,
 	});
 
 	return (
-		<div className={PAGE}>
+		<div ref={page} className={PAGE}>
 			<header className="flex items-center gap-3">
 				<BoardLink board={board} />
 				<p className="shrink-0 font-mono text-muted-foreground text-sm tabular-nums">
@@ -98,7 +99,7 @@ export function CardPage({
 			{/* The title on screen is a text box, which is no heading. */}
 			<h1 className="sr-only">{card.title}</h1>
 			<div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-[auto_1fr]">
-				<div ref={text} className="flex min-w-0 flex-col gap-3">
+				<div className="flex min-w-0 flex-col gap-3">
 					<CardText
 						draft={draft}
 						// No cap on its height: the page scrolls.
@@ -119,37 +120,21 @@ export function CardPage({
 				</div>
 				<div className="min-w-0 border-t pt-4">{activity}</div>
 			</div>
-			<AlertDialog
+			<AskToLeave
 				open={leaving.status === "blocked"}
-				onOpenChange={(open) => open || leaving.reset?.()}
-			>
-				<AlertDialogContent
-					onCloseAutoFocus={(event) => {
-						// Back to what needs shortening; a button didn't open this.
-						event.preventDefault();
-						text.current
-							?.querySelector<HTMLElement>('[aria-label="Description"]')
-							?.focus();
-					}}
-				>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-						<AlertDialogDescription>
-							The description is too long to save. If you leave now, your
-							changes to it are lost.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Stay</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => leaving.proceed?.()}
-						>
-							Leave
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				description={isTooLong}
+				comment={hasChangedComment()}
+				onStay={() => leaving.reset?.()}
+				onLeave={() => leaving.proceed?.()}
+				onCloseAutoFocus={(event) => {
+					if (!isTooLong) return focusEditedComment(event, page.current);
+					// Back to what needs shortening; a button didn't open this.
+					event.preventDefault();
+					page.current
+						?.querySelector<HTMLElement>('[aria-label="Description"]')
+						?.focus();
+				}}
+			/>
 		</div>
 	);
 }

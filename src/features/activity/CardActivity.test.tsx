@@ -33,6 +33,7 @@ const line = (values: Partial<ActivityLine>): ActivityLine => ({
 	from: null,
 	to: null,
 	at: new Date(),
+	edited: false,
 	...values,
 });
 /** Lines of titles, from "Title <from>" down. */

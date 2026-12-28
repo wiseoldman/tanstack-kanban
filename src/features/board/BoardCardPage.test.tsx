@@ -36,6 +36,7 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("#/features/activity/activity.functions");
 vi.mock("./boards.functions");
 vi.mock("#/features/cards/cards.functions");
+vi.mock("#/features/comments/comments.functions");
 vi.mock("#/features/labels/labels.functions");
 vi.mock("#/features/templates/templates.functions");
 
@@ -294,6 +295,45 @@ describe("deleting the Card on its page", () => {
 });
 
 describe("leaving the Card's page", () => {
+	it("asks while a changed comment isn't saved, and stays in its box", async () => {
+		vi.mocked(getActivity).mockResolvedValue({
+			lines: [
+				{
+					id: "1",
+					kind: "comment",
+					userName: "Ada",
+					from: null,
+					to: "One",
+					at: new Date(),
+					edited: false,
+				},
+			],
+			older: null,
+		});
+		const { user, path } = await open("GAR-1");
+		await user.click(
+			await screen.findByRole("button", { name: "Comment actions" }),
+		);
+		await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+		const box = await screen.findByRole("textbox", { name: "Edit comment" });
+		await waitFor(() => expect(box).toHaveFocus());
+		await user.keyboard(" more");
+
+		await user.click(boardLink());
+		expect(await question()).toHaveAccessibleDescription(
+			"A comment you changed isn't saved. If you leave now, your changes are lost.",
+		);
+		await user.click(screen.getByRole("button", { name: "Stay" }));
+		await waitFor(() => expect(box).toHaveFocus());
+		expect(box).toHaveTextContent("One more");
+		expect(path()).toBe("/boards/b1/cards/GAR-1");
+
+		await user.click(boardLink());
+		await question();
+		await user.click(screen.getByRole("button", { name: "Leave" }));
+		await waitFor(() => expect(path()).toBe("/boards/b1"));
+	});
+
 	const tooLong = "x".repeat(CARD_DESCRIPTION_MAX_LENGTH + 1);
 	const question = () =>
 		screen.findByRole("alertdialog", { name: "Leave without saving?" });

@@ -42,6 +42,14 @@ export interface DescriptionEditorProps {
 	plainPlaceholder: string;
 	/** Markdown. */
 	value: string;
+	/**
+	 * What counts as unchanged, `value` at first unless given: changed back to
+	 * it, the text is exactly this again, also where the editor would write it
+	 * differently. When given, spaces at its end don't count as a change.
+	 */
+	saved?: string;
+	/** Starts with the focus, at the end of the text. */
+	autoFocus?: boolean;
 	/** Called with the new Markdown when the User changes the text. */
 	onChange: (value: string) => void;
 	onBlur?: () => void;
@@ -91,7 +99,7 @@ export function DescriptionBox({
 	...props
 }: Pick<
 	DescriptionEditorProps,
-	"label" | "value" | "onChange" | "onBlur" | "onSubmit"
+	"label" | "value" | "saved" | "autoFocus" | "onChange" | "onBlur" | "onSubmit"
 > & {
 	/** For its height. */
 	className?: string;
@@ -194,14 +202,23 @@ function PlainEditor({
 	describedBy,
 	plainPlaceholder,
 	value,
+	autoFocus,
 	onChange,
 	onBlur,
 	onSubmit,
 	className,
 	height,
 }: DescriptionEditorProps) {
+	const box = useRef<HTMLTextAreaElement>(null);
+	const [focusFirst] = useState(autoFocus);
+	useLayoutEffect(() => {
+		if (!focusFirst || !box.current) return;
+		box.current.focus();
+		box.current.setSelectionRange(-1, -1);
+	}, [focusFirst]);
 	return (
 		<Textarea
+			ref={box}
 			aria-label={label}
 			aria-describedby={describedBy}
 			aria-invalid={describedBy !== undefined}

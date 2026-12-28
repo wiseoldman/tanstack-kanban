@@ -6,6 +6,7 @@ import { CardNotFound, CardPage } from "#/features/cards/CardPage";
 import { findCardByIdentifier } from "#/features/cards/card-identifier";
 import { deleteCardFn } from "#/features/cards/cards.functions";
 import { hasUnpostedComment } from "#/features/comments/comment-draft";
+import { hasChangedComment } from "#/features/comments/comment-edits";
 
 import { BoardNotFound } from "./BoardPage";
 import { boardQuery } from "./board-queries";
@@ -79,6 +80,7 @@ export function BoardCardPage({
 			labelActions={open.labelActions}
 			activity={<CardActivity boardId={boardId} cardId={cardId} />}
 			hasUnposted={() => hasUnpostedComment(queryClient, cardId)}
+			hasChangedComment={() => hasChangedComment(queryClient, cardId)}
 		/>
 	);
 }

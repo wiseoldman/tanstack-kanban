@@ -17,7 +17,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { type CardActions, CardDialog } from "./CardDialog";
+import { type CardActions, CardDialog, type CommentEdits } from "./CardDialog";
 import { descriptionBox, typeDescription } from "./description-testing";
 import { toDay } from "./due-date";
 
@@ -64,6 +64,7 @@ function boardRouter() {
 /** The dialog of a Card on a Board, which has an identifier and a page. */
 function renderOnBoard(
 	changes: Partial<ComponentProps<typeof CardDialog>["card"]> = {},
+	commentEdits?: CommentEdits,
 ) {
 	const given = actions();
 	const router = boardRouter();
@@ -74,6 +75,7 @@ function renderOnBoard(
 				boardId="b1"
 				columns={columns}
 				actions={given}
+				commentEdits={commentEdits}
 			/>
 		</RouterContextProvider>,
 	);
@@ -888,5 +890,64 @@ describe("CardDialog due date", () => {
 			dueOn: "2030-12-28",
 		});
 		expect(dueButton()).toHaveTextContent("28 Dec 2030");
+	});
+});
+
+describe("CardDialog with a changed comment that isn't saved", () => {
+	function open() {
+		let changed = true;
+		return renderOnBoard(
+			{},
+			{
+				hasChanged: () => changed,
+				drop: () => {
+					changed = false;
+				},
+			},
+		);
+	}
+	const question = () =>
+		screen.findByRole("alertdialog", { name: "Leave without saving?" });
+	const answer = async (
+		user: ReturnType<typeof userEvent.setup>,
+		name: string,
+	) => user.click(within(await question()).getByRole("button", { name }));
+
+	it.each([
+		[
+			"the X",
+			(user: ReturnType<typeof userEvent.setup>) =>
+				user.click(screen.getByRole("button", { name: "Close" })),
+		],
+		[
+			"Escape",
+			(user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}"),
+		],
+	])("asks before %s closes it", async (_, close) => {
+		const { actions, user } = open();
+		await close(user);
+		expect(await question()).toHaveAccessibleDescription(
+			"A comment you changed isn't saved. If you leave now, your changes are lost.",
+		);
+		await answer(user, "Stay");
+		expect(actions.close).not.toHaveBeenCalled();
+
+		await close(user);
+		await answer(user, "Leave");
+		expect(actions.close).toHaveBeenCalledOnce();
+	});
+
+	it("asks before a link opens the Card's page", async () => {
+		const { user, history } = open();
+		await pick(user, "Open full page");
+		await answer(user, "Stay");
+		expect(history.location.pathname).toBe("/boards/b1");
+
+		await user.click(screen.getByRole("link", { name: "GAR-7" }));
+		await answer(user, "Leave");
+		await vi.waitFor(() =>
+			expect(history.location.pathname).toBe("/boards/b1/cards/GAR-7"),
+		);
+		expect(history).toHaveLength(2);
 	});
 });

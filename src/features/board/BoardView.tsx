@@ -1,8 +1,13 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useEffect, useRef } from "react";
 
 import { CardActivity } from "#/features/activity/CardActivity";
 import { parseMonth } from "#/features/calendar/month";
 import { cardRef, findCard } from "#/features/cards/card-identifier";
+import {
+	dropEdits,
+	hasChangedComment,
+} from "#/features/comments/comment-edits";
 import {
 	parseLabelFilter,
 	serializeLabelFilter,
@@ -118,6 +123,7 @@ export function BoardView({
 	/** Saves a new key: the Board, or why it wasn't saved. */
 	changeKey?: (key: string) => Promise<BoardKeyChange>;
 }) {
+	const queryClient = useQueryClient();
 	const {
 		actions: shared,
 		answerOf,
@@ -235,6 +241,10 @@ export function BoardView({
 						)
 					: undefined
 			}
+			commentEditsOf={(cardId) => ({
+				hasChanged: () => hasChangedComment(queryClient, cardId),
+				drop: () => dropEdits(queryClient, cardId),
+			})}
 			labelFilter={parseLabelFilter(search.labels)}
 			onLabelFilterChange={filterByLabels}
 			// The router keeps params that validateBoardSearch left out, so what

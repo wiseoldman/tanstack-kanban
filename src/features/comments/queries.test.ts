@@ -21,7 +21,7 @@ import {
 	makeTemplate,
 } from "#/features/templates/queries";
 
-import { addComment } from "./queries";
+import { addComment, deleteComment, editComment } from "./queries";
 import { cardComment } from "./schema";
 
 describe("Comments on a Card", () => {
@@ -82,6 +82,7 @@ describe("Comments on a Card", () => {
 				from: null,
 				to: "Use the **fork**.\n\n- Not the spade",
 				at: expect.any(Date),
+				edited: false,
 			},
 		]);
 		expect(lines[0]?.at.getTime()).toBeGreaterThan(before - 1000);
@@ -207,6 +208,86 @@ describe("Comments on a Card", () => {
 		await remove();
 
 		expect(await rows()).toBe(0);
+	});
+
+	describe("editing and deleting", () => {
+		const lines = async () =>
+			(await must(listActivity(db, ada, dig, "comments"))).lines;
+
+		it("changes the text, says it is edited, and keeps its place and time", async () => {
+			const { id } = await comment("One");
+			await comment("Two");
+			const before = (await lines())[1];
+
+			expect(await editComment(db, ada, `${id}`, "\n**Uno**\n")).toBe(true);
+
+			const after = await lines();
+			expect(after.map(({ to, edited }) => [to, edited])).toEqual([
+				["Two", false],
+				["**Uno**", true],
+			]);
+			expect(after[1]).toEqual({ ...before, to: "**Uno**", edited: true });
+		});
+
+		it("isn't edited by saving the same text", async () => {
+			const { id } = await comment("One");
+
+			expect(await editComment(db, ada, `${id}`, "One\n\n")).toBe(true);
+			expect((await lines())[0]?.edited).toBe(false);
+
+			await editComment(db, ada, `${id}`, "Two");
+			const [edited] = await db.select().from(cardComment);
+			await editComment(db, ada, `${id}`, "Two");
+			expect(await db.select().from(cardComment)).toEqual([edited]);
+		});
+
+		it.each([
+			["- ", "A comment can't be blank"],
+			["x".repeat(10_001), "A comment can have at most 10,000 characters"],
+			["One\0", "A comment can't contain a null character"],
+		])("refuses what can't be posted either: %.10j", async (text, message) => {
+			const { id } = await comment("One");
+
+			const failure = editComment(db, ada, `${id}`, text);
+
+			await expect(failure).rejects.toThrow(PlannedError);
+			await expect(failure).rejects.toThrow(message);
+			expect(await pages("comments")).toEqual([["One"]]);
+		});
+
+		it("deletes one for good", async () => {
+			const { id } = await comment("One");
+			await comment("Two");
+
+			expect(await deleteComment(db, ada, `${id}`)).toBe(true);
+
+			expect(await pages("comments")).toEqual([["Two"]]);
+			expect(await deleteComment(db, ada, `${id}`)).toBe(false);
+		});
+
+		it("adds nothing to the activity", async () => {
+			const { id } = await comment("One");
+			await editComment(db, ada, `${id}`, "Two");
+			await deleteComment(db, ada, `${id}`);
+
+			expect(await db.select().from(cardActivity)).toEqual([]);
+		});
+
+		it("answers for another User's comment as for a missing one", async () => {
+			const { id } = await comment("Mine");
+			for (const [owner, commentId] of [
+				[bob, `${id}`],
+				[ada, `${id + 1}`],
+				[ada, "not-an-id"],
+				[ada, ""],
+				[ada, "1e400"],
+				[ada, "99999999999999999999"],
+			] as const) {
+				expect(await editComment(db, owner, commentId, "Hi")).toBe(false);
+				expect(await deleteComment(db, owner, commentId)).toBe(false);
+			}
+			expect(await pages("comments")).toEqual([["Mine"]]);
+		});
 	});
 
 	describe("many", () => {
