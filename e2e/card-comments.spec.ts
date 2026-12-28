@@ -5,9 +5,11 @@ import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
 import { complaints } from "./helpers/complaints";
 import { waitForHydration } from "./helpers/hydration";
+import { serverFnCalls } from "./helpers/server-calls";
 
 // Comments on a Card (#321, #322), in its dialog and on its page: posting one,
-// the three tabs, a comment that isn't posted yet, and editing and deleting.
+// the three tabs, a comment that isn't posted yet, and editing and deleting;
+// and that a Card opens on the tab picked last (#329).
 // Runs at both viewports; each test signs in as its own new User.
 
 /** Signs in and makes a Board (key GAR) with "Dig beds" and "Sow peas". */
@@ -52,6 +54,18 @@ async function write(page: Page, text: string) {
 	await box(page).click();
 	await page.keyboard.type(text);
 }
+
+const historyLength = (page: Page) => page.evaluate(() => history.length);
+/** The names of the selected tabs in a page's HTML, before any script runs. */
+const selectedIn = (page: Page, html: string) =>
+	page.evaluate((markup) => {
+		const sent = new DOMParser().parseFromString(markup, "text/html");
+		return [
+			...sent.querySelectorAll(
+				'[aria-label="Comments and activity"] [role="tab"][aria-selected="true"]',
+			),
+		].map((each) => each.textContent);
+	}, html);
 
 async function useComments(page: Page) {
 	await expect(tab(page, "All")).toHaveAttribute("aria-selected", "true");
@@ -111,10 +125,99 @@ test("posts comments on the Card's page, and keeps them after a reload", async (
 
 	await page.reload();
 	await waitForHydration(page);
-	await expect(lines(page)).toHaveCount(3);
-	await tab(page, "Comments").click();
+	// Still on Comments, picked before.
 	await expect(lines(page)).toHaveCount(2);
+	await tab(page, "All").click();
+	await expect(lines(page)).toHaveCount(3);
 	expect(seen).toEqual([]);
+});
+
+const expectSelected = (page: Page, name: string) =>
+	expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+
+test("opens every Card on the tab picked last, also after a reload", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	const seen = complaints(page);
+	await openCard(page);
+	const before = { url: page.url(), steps: await historyLength(page) };
+	await tab(page, "Comments").click();
+	await expectSelected(page, "Comments");
+	expect({ url: page.url(), steps: await historyLength(page) }).toEqual(before);
+
+	// Another Card, in the dialog and on its page.
+	await closeButton(page).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await openCard(page, "Sow peas");
+	await expectSelected(page, "Comments");
+	await cardDialog(page).getByRole("link", { name: "GAR-2" }).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expectSelected(page, "Comments");
+
+	const calls = serverFnCalls(page);
+	for (const name of ["Comments", "Activity", "All"]) {
+		await tab(page, name).click();
+		await expectSelected(page, name);
+		// The server's HTML has it selected, so nothing jumps on load.
+		const html = await (await page.request.get(`${board}/cards/GAR-1`)).text();
+		expect(await selectedIn(page, html)).toEqual([name]);
+
+		// Only its own list is loaded.
+		const from = calls.length;
+		await page.goto(`${board}/cards/GAR-1`);
+		await waitForHydration(page);
+		await expectSelected(page, name);
+		await expect(
+			section(page).getByText(
+				name === "Comments" ? "No comments yet" : "created the card",
+			),
+		).toBeVisible();
+		const lists = calls
+			.slice(from)
+			.map((url) => decodeURIComponent(url))
+			.filter((url) => url.includes("cardId"));
+		expect(lists).toHaveLength(1);
+		expect(lists[0]).toContain(`"${name.toLowerCase()}"`);
+	}
+	expect(seen).toEqual([]);
+
+	// Kept for a year, not only until the browser closes.
+	const cookie = (await page.context().cookies()).find(
+		({ name }) => name === "activity_tab",
+	);
+	const days = ((cookie?.expires ?? 0) - Date.now() / 1000) / 60 / 60 / 24;
+	expect(days).toBeGreaterThan(360);
+});
+
+test("opens on All when the saved tab is unknown", async ({ page }) => {
+	const board = await makeBoard(page);
+	await page
+		.context()
+		.addCookies([{ name: "activity_tab", value: "history", url: board }]);
+	await page.goto(`${board}/cards/GAR-1`);
+	await waitForHydration(page);
+	await expectSelected(page, "All");
+	await expect(lines(page)).toHaveCount(1);
+});
+
+test("has an unposted comment on All and Comments when the Card opens on Activity", async ({
+	page,
+}) => {
+	await makeBoard(page);
+	await openCard(page);
+	await write(page, "On digging");
+	await tab(page, "Activity").click();
+	await closeButton(page).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+
+	await openCard(page);
+	await expectSelected(page, "Activity");
+	await expect(box(page)).toBeHidden();
+	for (const name of ["Comments", "All"]) {
+		await tab(page, name).click();
+		await expect(box(page)).toHaveText("On digging");
+	}
 });
 
 test("says so when there are no comments", async ({ page }) => {
@@ -368,6 +471,7 @@ for (const place of ["dialog", "page"]) {
 
 		await tab(page, "Activity").click();
 		await expect(lines(page)).toHaveCount(1);
+		await tab(page, "All").click();
 		await page.goto(`${board}/cards/GAR-1`);
 		await waitForHydration(page);
 		await expect(lines(page)).toHaveCount(2);

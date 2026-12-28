@@ -1,6 +1,7 @@
 import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { refreshView } from "#/features/board/board-queries";
@@ -8,6 +9,7 @@ import { createQueryClient } from "#/query-client";
 
 import "#/features/cards/description-testing";
 
+import { ActivityTabProvider } from "./ActivityTabProvider";
 import { getActivity } from "./activity.functions";
 import type { ActivityLine, ActivityPage, ActivityShow } from "./activity-line";
 import { CardActivity } from "./CardActivity";
@@ -333,6 +335,64 @@ describe("CardActivity", () => {
 			await nth(calls, 2).answer({ lines: [comment("One")], older: null });
 			expect(items()).toEqual([expect.stringContaining("Ada Lovelace")]);
 			expect(box()).toBeInTheDocument();
+		});
+
+		describe("once one was picked", () => {
+			afterEach(() => {
+				// biome-ignore lint/suspicious/noDocumentCookie: as the app writes it.
+				document.cookie = "activity_tab=; path=/; max-age=0";
+			});
+			/** Two Cards, of which one is open, on a page that started on `initial`. */
+			const cards = (initial: ActivityShow) => {
+				const client = createQueryClient();
+				const card = (id: string) => (
+					<QueryClientProvider client={client}>
+						<ActivityTabProvider initial={initial}>
+							<CardActivity key={id} boardId="b1" cardId={id} />
+						</ActivityTabProvider>
+					</QueryClientProvider>
+				);
+				const { rerender } = render(card("c1"));
+				return { open: (id: string) => rerender(card(id)) };
+			};
+
+			it("opens on the saved tab, and asks for that list alone", () => {
+				const calls = serve();
+				cards("activity");
+
+				expect(tab("Activity")).toHaveAttribute("aria-selected", "true");
+				expect(calls.map((call) => call.show)).toEqual(["activity"]);
+				expect(box()).toBeNull();
+			});
+
+			it("saves a pick at once, and opens the next Card on it", async () => {
+				const calls = serve();
+				const { open } = cards("all");
+				const user = userEvent.setup();
+
+				await user.click(tab("Comments"));
+				expect(document.cookie).toContain("activity_tab=comments");
+				await waitFor(() => expect(calls).toHaveLength(2));
+
+				open("c2");
+				expect(tab("Comments")).toHaveAttribute("aria-selected", "true");
+				await waitFor(() => expect(calls).toHaveLength(3));
+				expect(nth(calls, 2).show).toBe("comments");
+			});
+
+			it("is in the server's HTML", () => {
+				const html = renderToString(
+					<QueryClientProvider client={createQueryClient()}>
+						<ActivityTabProvider initial="comments">
+							<CardActivity boardId="b1" cardId="c1" />
+						</ActivityTabProvider>
+					</QueryClientProvider>,
+				);
+				const page = new DOMParser().parseFromString(html, "text/html");
+				expect(
+					page.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+				).toBe("Comments");
+			});
 		});
 
 		it("switches with the arrow keys", async () => {

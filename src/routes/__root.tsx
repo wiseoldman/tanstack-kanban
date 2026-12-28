@@ -10,6 +10,8 @@ import {
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { type ReactNode, useEffect } from "react";
 
+import { ActivityTabProvider } from "#/features/activity/ActivityTabProvider";
+import { readActivityTab } from "#/features/activity/read-activity-tab";
 import { getCurrentUser } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
 import { guard } from "#/features/auth/guard";
@@ -33,12 +35,18 @@ export const Route = createRootRouteWithContext<{
 }>()({
 	// Every page is guarded: signed out, it redirects to /sign-in. The User
 	// goes on the router context for the pages under it.
-	// The sidebar's stored state and the Theme ride along, so the server
-	// renders the sidebar as it was left and the page in the right colours.
+	// The sidebar's stored state, the Theme and the tab picked last on a Card
+	// ride along, so the server renders the sidebar and a Card's tabs as they
+	// were left and the page in the right colours.
 	beforeLoad: async ({ context, location }) => {
 		const { user } = await guard(location, () => getCurrentUser());
 		if (user) keepCacheFor(context.queryClient, user.id);
-		return { user, sidebarOpen: readSidebarOpen(), theme: readTheme() };
+		return {
+			user,
+			sidebarOpen: readSidebarOpen(),
+			theme: readTheme(),
+			activityTab: readActivityTab(),
+		};
 	},
 	head: () => ({
 		meta: [
@@ -78,6 +86,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 		select: (context) => context.sidebarOpen,
 	});
 	const theme = Route.useRouteContext({ select: (context) => context.theme });
+	const activityTab = Route.useRouteContext({
+		select: (context) => context.activityTab,
+	});
 	const router = useRouter();
 	const { queryClient } = router.options.context;
 
@@ -99,7 +110,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 							sidebarOpen={sidebarOpen}
 							userMenu={<UserMenu user={user} onSignOut={signOut} />}
 						>
-							{children}
+							<ActivityTabProvider initial={activityTab}>
+								{children}
+							</ActivityTabProvider>
 						</AppShell>
 					) : (
 						children

@@ -29,6 +29,7 @@ import {
 } from "#/features/comments/comment-edits";
 import { EditComment } from "#/features/comments/EditComment";
 
+import { useActivityTab } from "./ActivityTabProvider";
 import { activityQuery } from "./activity.query";
 import {
 	ACTIVITY_SHOWS,
@@ -53,10 +54,11 @@ const TABS: Record<
 
 /**
  * The comments on a Card on a Board and what happened to it, newest first, in
- * three tabs: both, or either alone. A box to write a comment is above the
- * lists with comments, and a comment can be edited and deleted where it is
- * listed. Each list loads by itself, only in the browser, so the
- * Card never waits for it, and a failure stays in this part, with Try again.
+ * three tabs: both, or either alone. It opens on the tab picked last on any
+ * Card. A box to write a comment is above the lists with comments, and a
+ * comment can be edited and deleted where it is listed. Each list loads by
+ * itself, only in the browser, so the Card never waits for it, and a failure
+ * stays in this part, with Try again.
  */
 export function CardActivity({
 	boardId,
@@ -65,7 +67,7 @@ export function CardActivity({
 	boardId: string;
 	cardId: string;
 }) {
-	const [show, setShow] = useState<ActivityShow>("all");
+	const [show, setShow] = useActivityTab();
 	// The old list stays until the new one is ready, instead of the page waiting
 	// for it (see `Lines`).
 	const listed = useDeferredValue(show);

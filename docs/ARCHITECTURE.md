@@ -36,7 +36,7 @@ A feature folder owns its components, server functions, database queries and tes
 
 ## Data flow
 
-React Query owns the User's server data, and the router keeps the signed-in User, the Theme and the sidebar state (ADR 0005). Loaders only start the fetching, so pages are server-rendered.
+React Query owns the User's server data, and the router keeps the signed-in User, the Theme, the sidebar state and the tab picked last on a Card (ADR 0005). Loaders only start the fetching, so pages are server-rendered.
 
 ```mermaid
 sequenceDiagram
@@ -68,7 +68,7 @@ A Board, or an own Template, is one cache entry with its Columns, Cards and Labe
 
 A Board has two views of that one entry, picked by `?view=`: its Columns (`ColumnList`), and a calendar of its Cards' due dates (`src/features/calendar`, with its month in `?month=`). `BoardPage` draws the header, the Label filter and the Card dialog around either, so switching view fetches nothing new and a change made in one shows in the other. What day it is comes from the browser, never the server. A Template has only its Columns.
 
-An open Card's comments and activity are cache entries of their own, `activityQuery` (`src/features/activity`), one for each of the tabs All, Activity and Comments, loaded a page of 50 lines at a time and only while the Card is open, so the Board's load doesn't grow with it. No loader waits for it: the Card shows first. Their keys start with the Board's `viewKey`, and React Query matches keys by their start, so `refreshView` after any change, moves and Label ticks included, refreshes the one on screen as well, without making the change wait for it. Posting a comment refreshes only these (`activityKey`). A change to the Board's entry itself (`setQueryData`) matches the whole key and leaves them alone. A comment that isn't posted yet is in the same cache (`src/features/comments/comment-draft.ts`), though it never came from the server, so that it outlives the open Card and goes when signing out clears the cache.
+An open Card's comments and activity are cache entries of their own, `activityQuery` (`src/features/activity`), one for each of the tabs All, Activity and Comments (a Card opens on the one picked last, which a cookie keeps), loaded a page of 50 lines at a time and only while the Card is open, so the Board's load doesn't grow with it. No loader waits for it: the Card shows first. Their keys start with the Board's `viewKey`, and React Query matches keys by their start, so `refreshView` after any change, moves and Label ticks included, refreshes the one on screen as well, without making the change wait for it. Posting a comment refreshes only these (`activityKey`). A change to the Board's entry itself (`setQueryData`) matches the whole key and leaves them alone. A comment that isn't posted yet is in the same cache (`src/features/comments/comment-draft.ts`), though it never came from the server, so that it outlives the open Card and goes when signing out clears the cache.
 
 Most changes are plain mutations (`BoardView`): save, refresh the entry and the list, then show. Card moves, Column moves and Label ticks are instant (`src/features/board/instant-changes.ts`):
 
