@@ -17,6 +17,7 @@ import {
 	type ComponentProps,
 	type ReactNode,
 	type RefObject,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
@@ -37,6 +38,9 @@ import {
 	type CalendarHandle,
 } from "#/features/calendar/BoardCalendar";
 import { CardDialog, type CommentEdits } from "#/features/cards/CardDialog";
+import { loadEditor } from "#/features/cards/DescriptionBox";
+import { loadFormats } from "#/features/cards/DescriptionText";
+import { whenIdle } from "#/features/cards/load-once";
 import { NewCardDialog } from "#/features/cards/NewCardDialog";
 import type { Card, CardChanges, NewCard } from "#/features/cards/schema";
 import {
@@ -257,6 +261,16 @@ export function BoardPage({
 	/** Gives the Board a new key; offered when given. */
 	onEditKey?: (key: string) => Promise<KeyOutcome>;
 }) {
+	// So that the first Card to be opened shows its text at once. The Board
+	// itself never waits for it.
+	useEffect(
+		() =>
+			whenIdle(() => {
+				void loadFormats();
+				void loadEditor();
+			}),
+		[],
+	);
 	const words = WORDING[kind];
 	const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
 	/** The actions menu button. */

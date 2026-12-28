@@ -3,13 +3,18 @@ import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 import { BoardCardPage, cardPageTitle } from "#/features/board/BoardCardPage";
 import { boardQuery, loadQuery } from "#/features/board/board-queries";
 import { findCardByIdentifier } from "#/features/cards/card-identifier";
+import { loadFormats } from "#/features/cards/DescriptionText";
 
 // The trailing underscore in the file's name keeps this page out of the
 // Board's route, which would render the Board around it.
 export const Route = createFileRoute("/boards/$boardId_/cards/$card")({
 	loader: {
 		handler: async ({ context: { queryClient }, params }) => {
-			const view = await loadQuery(queryClient, boardQuery(params.boardId));
+			const [view] = await Promise.all([
+				loadQuery(queryClient, boardQuery(params.boardId)),
+				// So that the server's page has the description formatted.
+				loadFormats(),
+			]);
 			const card = view && findCardByIdentifier(view.cards, params.card);
 			// A 404, whatever is missing. The page tells the User which, from
 			// what they may see: another User's Board looks like a missing one.

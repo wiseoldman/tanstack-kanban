@@ -1,17 +1,11 @@
 import { cn } from "cn";
-import {
-	lazy,
-	Suspense,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Textarea } from "#/components/ui/textarea";
 
 import { CARD_DESCRIPTION_MAX_LENGTH } from "./card-text";
+import { DescriptionText } from "./DescriptionText";
+import { loadOnce, useHydrated, useLoaded } from "./load-once";
 
 /** What the box says about the text it is for. */
 interface Words {
@@ -56,16 +50,14 @@ export interface DescriptionEditorProps {
 	/** On Ctrl or Cmd with Enter, which is a new line without it. */
 	onSubmit?: () => void;
 	className: string;
-	/**
-	 * In pixels, of what it takes the place of, if anything. It stays that high
-	 * until the text or the window changes, so that the dialog doesn't jump.
-	 */
-	height: number | undefined;
 }
 
-const DescriptionEditor = lazy(() =>
-	import("./DescriptionEditor").catch(() => ({ default: PlainEditor })),
+const editor = loadOnce<DescriptionEditorProps>(
+	() => import("./DescriptionEditor"),
 );
+
+/** Loads the editor ahead of the first box that needs it; only in a browser. */
+export const loadEditor = editor.load;
 
 /** Whether a description is too long to be saved. */
 export const isDescriptionTooLong = (markdown: string) =>
@@ -87,8 +79,8 @@ export const isSubmitKey = (event: {
 /**
  * A Card's description, or with other `words` another text by the same rules,
  * like a comment: Markdown, shown formatted and edited in place. The
- * editor loads when the box is first shown; until then the Markdown itself is
- * there to read. Text over the limit isn't cut off: the box says so, and what
+ * editor loads when the box is first shown, unless `loadEditor` came before;
+ * until then the formatted text is there to read. Text over the limit isn't cut off: the box says so, and what
  * it is in mustn't save it (`isDescriptionTooLong`).
  */
 export function DescriptionBox({
@@ -109,36 +101,35 @@ export function DescriptionBox({
 	words?: Words;
 }) {
 	const errorId = useId();
-	const [height, setHeight] = useState<number>();
 	const box = cn(BOX, className);
 	const over = value.length - CARD_DESCRIPTION_MAX_LENGTH;
-	const inBrowser = useInBrowser();
-	const loading = (
-		<Loading
-			value={value}
-			placeholder={words.placeholder}
-			className={box}
-			onHeight={setHeight}
-		/>
-	);
+	// The editor needs a browser.
+	const hydrated = useHydrated();
+	const loaded = useLoaded(editor);
+	const Editor = loaded === "failed" ? PlainEditor : loaded;
 
 	return (
 		// The column's 0: a long word would otherwise widen the box, not wrap.
 		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-			{inBrowser ? (
-				<Suspense fallback={loading}>
-					<DescriptionEditor
-						{...props}
-						value={value}
-						placeholder={words.placeholder}
-						plainPlaceholder={words.plainPlaceholder}
-						describedBy={over > 0 ? errorId : undefined}
-						className={box}
-						height={height}
-					/>
-				</Suspense>
+			{hydrated && Editor ? (
+				<Editor
+					{...props}
+					value={value}
+					placeholder={words.placeholder}
+					plainPlaceholder={words.plainPlaceholder}
+					describedBy={over > 0 ? errorId : undefined}
+					className={box}
+				/>
 			) : (
-				loading
+				<div aria-busy="true">
+					{value ? (
+						<DescriptionText markdown={value} className={box} />
+					) : (
+						<div className={box}>
+							<p className="text-muted-foreground">{words.placeholder}</p>
+						</div>
+					)}
+				</div>
 			)}
 			{over > 0 && (
 				<p
@@ -158,44 +149,6 @@ export function DescriptionBox({
 	);
 }
 
-/**
- * False on the server and while hydrating a page from it: the editor needs a
- * browser. A dialog only ever opens in one.
- */
-function useInBrowser(): boolean {
-	return useSyncExternalStore(
-		() => () => {},
-		() => true,
-		() => false,
-	);
-}
-
-function Loading({
-	value,
-	placeholder,
-	className,
-	onHeight,
-}: {
-	value: string;
-	placeholder: string;
-	className: string;
-	onHeight: (pixels: number) => void;
-}) {
-	const box = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		onHeight(box.current?.offsetHeight ?? 0);
-	}, [onHeight]);
-	return (
-		<div ref={box} aria-busy="true" className={className}>
-			{value ? (
-				<p className="whitespace-pre-wrap">{value}</p>
-			) : (
-				<p className="text-muted-foreground">{placeholder}</p>
-			)}
-		</div>
-	);
-}
-
 /** When the editor can't be loaded, like offline: the Markdown as it is. */
 function PlainEditor({
 	label,
@@ -207,7 +160,6 @@ function PlainEditor({
 	onBlur,
 	onSubmit,
 	className,
-	height,
 }: DescriptionEditorProps) {
 	const box = useRef<HTMLTextAreaElement>(null);
 	const [focusFirst] = useState(autoFocus);
@@ -235,7 +187,6 @@ function PlainEditor({
 				className,
 				"rounded-none border-0 p-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
 			)}
-			style={{ minHeight: height }}
 		/>
 	);
 }

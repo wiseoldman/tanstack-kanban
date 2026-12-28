@@ -101,14 +101,10 @@ describe("DescriptionText", () => {
 		expect(screen.queryByRole("link")).toBeNull();
 	});
 
-	it("shows the Markdown while the formats load, and starts no editor", async () => {
-		const { container } = render(<DescriptionText markdown="**Fork**" />);
-		expect(container).toHaveTextContent("Fork");
+	it("starts no editor", async () => {
+		const shown = await posted("**Fork**");
 
-		await waitFor(() =>
-			expect(screen.getByText("Fork").tagName).toBe("STRONG"),
-		);
-		expect(container.querySelector("[contenteditable]")).toBeNull();
+		expect(shown.parentElement?.querySelector("[contenteditable]")).toBeNull();
 	});
 
 	it("shows text nested beyond reason as typed", async () => {

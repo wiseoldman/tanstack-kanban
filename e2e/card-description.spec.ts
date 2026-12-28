@@ -231,7 +231,7 @@ test("Ctrl+B and Cmd+B in a description or a comment leave the sidebar alone, an
 /** The editor's own chunk. */
 const EDITOR = /\/DescriptionEditor[^/]*\.js/;
 
-test("the editor loads with the first dialog, not with the Board, and the dialog keeps its place", async ({
+test("neither the Board nor its first dialog waits for the editor, and the dialog keeps its place", async ({
 	page,
 }) => {
 	const context = page.context();
@@ -254,29 +254,21 @@ test("the editor loads with the first dialog, not with the Board, and the dialog
 		await release;
 		await route.continue();
 	});
-	const loaded: string[] = [];
-	page.on("request", (request) => {
-		if (EDITOR.test(request.url())) loaded.push(request.url());
-	});
 	await page.reload();
 	await waitForHydration(page);
-	await page.waitForLoadState("networkidle");
-	expect(loaded).toEqual([]);
 
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
 	await clickUntil(page.getByRole("button", { name: "Dig beds" }), dialog);
-	// Readable while the editor is on its way.
-	await expect(dialog.getByText("# Bed 5")).toBeVisible();
+	// Formatted already while the editor is on its way.
+	await expect(dialog.getByRole("heading", { name: "Bed 5" })).toBeVisible();
 	await expect(description(dialog)).toHaveCount(0);
 	await dialog.evaluate((element) =>
 		Promise.all(element.getAnimations().map((animation) => animation.finished)),
 	);
 	const before = await dialog.boundingBox();
 	letGo();
-	// Formatted, this text is taller.
 	await expect(description(dialog).getByRole("heading")).toHaveCount(6);
 	expect(await dialog.boundingBox()).toEqual(before);
-	expect(loaded).not.toEqual([]);
 });
 
 test("a description that is too long stays in the open dialog until it is shorter", {

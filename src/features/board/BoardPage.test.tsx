@@ -1855,3 +1855,52 @@ describe("BoardPage's focus after a dialog closes", () => {
 		expect(cardTitles("Done")).toEqual(["Buy seeds", "Weed"]);
 	});
 });
+
+describe("BoardPage's formats and editor", () => {
+	it("load once the Board is there and the browser is idle, so the first Card shows its text at once", async () => {
+		// As on a new page: no Card was opened yet.
+		vi.resetModules();
+		const fresh = await import("./BoardPage");
+		const load = vi.fn();
+		vi.doMock("#/features/cards/DescriptionEditor", async (original) => {
+			load();
+			return original();
+		});
+		onTestFinished(() => vi.doUnmock("#/features/cards/DescriptionEditor"));
+		let becomeIdle = () => {};
+		vi.stubGlobal("requestIdleCallback", (task: () => void) => {
+			becomeIdle = task;
+			return 1;
+		});
+		vi.stubGlobal("cancelIdleCallback", () => {});
+		const page = (openCardId?: string) => (
+			<fresh.BoardPage
+				board={{ name: "Garden" }}
+				kind="template"
+				columns={columns}
+				cards={cards.map((card) => ({
+					...card,
+					description: "Use the **fork**",
+				}))}
+				actions={actions()}
+				openCardId={openCardId}
+				onOpenCard={() => {}}
+			/>
+		);
+
+		const { rerender, unmount } = render(page());
+		expect(screen.getByRole("button", { name: "Dig beds" })).toBeVisible();
+		await new Promise((done) => setTimeout(done, 50));
+		expect(load).not.toHaveBeenCalled();
+		becomeIdle();
+		await vi.waitFor(() => expect(load).toHaveBeenCalled());
+		// All of what it imports, too.
+		await vi.dynamicImportSettled();
+		rerender(page("dig"));
+
+		expect(screen.getByText("fork").tagName).toBe("STRONG");
+		expect(screen.getByRole("textbox", { name: "Description" })).toBeVisible();
+		// While there still is a `cancelIdleCallback`.
+		unmount();
+	});
+});

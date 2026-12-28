@@ -17,7 +17,7 @@ import { Skeleton } from "#/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { ConfirmDelete } from "#/features/board/ConfirmDelete";
 import { CHECK_EVERY_MS, onClockCheck } from "#/features/cards/clock-check";
-import { DescriptionText } from "#/features/cards/DescriptionText";
+import { DescriptionText, loadFormats } from "#/features/cards/DescriptionText";
 import { fromDay } from "#/features/cards/due-date";
 import { CommentBox } from "#/features/comments/CommentBox";
 import { CommentMenu } from "#/features/comments/CommentMenu";
@@ -75,6 +75,8 @@ export function CardActivity({
 	// Whoever closes the Card asks before a changed comment is lost
 	// (`hasChangedComment`); it isn't there again when the Card next opens.
 	useEffect(() => () => dropEdits(client, cardId), [client, cardId]);
+	// Along with the comments, not after them.
+	useEffect(() => void loadFormats(), []);
 	return (
 		<section aria-label="Comments and activity">
 			<Tabs
