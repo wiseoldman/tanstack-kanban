@@ -2,14 +2,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Fragment, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import {
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { type DescriptionEditorProps, isSubmitKey } from "./DescriptionBox";
 import { DescriptionMenu, optionId } from "./DescriptionMenu";
@@ -37,7 +30,6 @@ export default function DescriptionEditor({
 	onBlur,
 	onSubmit,
 	className,
-	height,
 }: DescriptionEditorProps) {
 	// As the editor was given it, and as the editor writes the same text: that
 	// can differ, and isn't a change by the User.
@@ -64,7 +56,6 @@ export default function DescriptionEditor({
 		],
 		[placeholder],
 	);
-	const [size, setSize] = useState("height");
 	const [content] = useState(() => parseDescription(value));
 	const editorProps = useMemo(
 		() => ({
@@ -84,7 +75,6 @@ export default function DescriptionEditor({
 				// Tells whoever hears Escape first that it is for the menu.
 				...(isMenuOpen && { "data-menu-open": "" }),
 				class: className,
-				...(height && { style: `${size}: ${height}px` }),
 			},
 			handleDOMEvents: {
 				// Before Tiptap's own, which makes it a new line. Not
@@ -105,17 +95,7 @@ export default function DescriptionEditor({
 				return sliceOf(doc.content);
 			},
 		}),
-		[
-			label,
-			describedBy,
-			placeholder,
-			options,
-			selected,
-			isMenuOpen,
-			className,
-			height,
-			size,
-		],
+		[label, describedBy, placeholder, options, selected, isMenuOpen, className],
 	);
 	const editor = useEditor({
 		extensions,
@@ -131,7 +111,6 @@ export default function DescriptionEditor({
 			);
 		},
 		onUpdate: ({ editor }) => {
-			setSize("min-height");
 			const written = serializeDescription(editor.getJSON());
 			const isSame =
 				saved === undefined
@@ -148,7 +127,6 @@ export default function DescriptionEditor({
 	useLayoutEffect(() => {
 		if (value === latest.current) return;
 		latest.current = value;
-		setSize("min-height");
 		editor
 			.chain()
 			.setMeta("addToHistory", false)
@@ -159,14 +137,6 @@ export default function DescriptionEditor({
 			written: serializeDescription(editor.getJSON()),
 		};
 	}, [editor, value]);
-
-	// Wrapped differently, the text no longer fits the height it had, as when a
-	// phone is turned.
-	useEffect(() => {
-		const release = () => setSize("min-height");
-		window.addEventListener("resize", release);
-		return () => window.removeEventListener("resize", release);
-	}, []);
 
 	return (
 		<>

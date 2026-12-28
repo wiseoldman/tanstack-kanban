@@ -74,15 +74,6 @@ function paste(box: HTMLElement, copied: Record<string, string>) {
 }
 
 describe("DescriptionBox", () => {
-	it("has the text to read while the editor loads", async () => {
-		renderBox("Front and back.\nUse the fork.");
-
-		expect(screen.getByText(/Front and back/)).toBeInTheDocument();
-		expect(await descriptionBox()).toHaveTextContent(
-			"Front and back.Use the fork.",
-		);
-	});
-
 	it("is a multi-line text box that says what it is for", async () => {
 		renderBox();
 

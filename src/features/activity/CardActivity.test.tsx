@@ -2,7 +2,7 @@ import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { refreshView } from "#/features/board/board-queries";
 import { createQueryClient } from "#/query-client";
@@ -449,4 +449,27 @@ describe("CardActivity", () => {
 			expect(screen.getByText("No comments yet")).toBeInTheDocument();
 		});
 	});
+});
+
+it("has comments to read as Markdown when their formats can't load", async () => {
+	// As on a new page, offline.
+	vi.resetModules();
+	vi.doMock("#/features/cards/FormattedText", () => {
+		throw new Error("offline");
+	});
+	onTestFinished(() => vi.doUnmock("#/features/cards/FormattedText"));
+	const fresh = await import("./CardActivity");
+	const server = await import("./activity.functions");
+	vi.mocked(server.getActivity).mockResolvedValue({
+		lines: [line({ kind: "comment", to: "Use the **fork**" })],
+		older: null,
+	} as never);
+	const query = await import("@tanstack/react-query");
+	render(
+		<query.QueryClientProvider client={createQueryClient()}>
+			<fresh.CardActivity boardId="b1" cardId="c1" />
+		</query.QueryClientProvider>,
+	);
+
+	expect(await screen.findByText("Use the **fork**")).toBeVisible();
 });
