@@ -835,6 +835,130 @@ for (const kind of ["Board", "Template"] as const) {
 	});
 }
 
+/**
+ * Notes, on every frame from now on, what is still visible inside the slot a
+ * picked-up Column leaves (the Column whose outline is dashed). Stops at the
+ * slot's end and gives the number of frames it showed and what was seen. The
+ * frames are read in the page: a retrying `toBeHidden` would wait out
+ * anything that lingers for a moment.
+ */
+async function watchSlot(page: Page) {
+	await page.evaluate(() => {
+		const watched = { frames: 0, leftovers: [] as string[] };
+		const watch = () => {
+			const slot = [
+				...document.querySelectorAll('[aria-label="Columns"] > li'),
+			].find((li) => getComputedStyle(li).borderTopStyle === "dashed");
+			if (slot) {
+				watched.frames++;
+				for (const el of slot.querySelectorAll("*")) {
+					if (getComputedStyle(el).visibility === "hidden") continue;
+					const name =
+						el.getAttribute("aria-label") || el.textContent || el.tagName;
+					watched.leftovers.push(`frame ${watched.frames}: ${name}`);
+				}
+			} else if (watched.frames > 0) return;
+			requestAnimationFrame(watch);
+		};
+		watch();
+		(window as unknown as { slot: typeof watched }).slot = watched;
+	});
+	return () =>
+		page.evaluate(
+			() =>
+				(window as unknown as { slot: { frames: number; leftovers: string[] } })
+					.slot,
+		);
+}
+
+for (const kind of ["Board", "Template"] as const) {
+	test(`on a ${kind}, a picked-up Column leaves an empty slot from the first frame, and its buttons work after`, async ({
+		page,
+		isMobile,
+	}) => {
+		if (kind === "Board") await openNewBoard(page, "Garden");
+		else await openNewTemplate(page, "Garden");
+		await addColumns(page, ["To do", "Doing"]);
+		const column = columnNamed(page, "To do");
+		const addCard = column.getByRole("button", { name: "Add card" });
+		const remove = column.getByRole("button", { name: "Delete column To do" });
+		const newCard = page.getByRole("dialog", { name: "New card" });
+		await clickUntil(addCard, newCard);
+		await newCard.getByRole("textbox", { name: "Title" }).fill("Buy seeds");
+		await newCard.getByRole("textbox", { name: "Title" }).press("Enter");
+		await expect(column.getByText("Buy seeds")).toBeVisible();
+		await expect(newCard).toHaveCount(0);
+		if (isMobile) {
+			await page
+				.getByRole("tablist", { name: "Jump to column" })
+				.getByRole("tab", { name: "To do" })
+				.click();
+			await expect
+				.poll(() => columnList(page).evaluate((el) => el.scrollLeft))
+				.toBe(0);
+		}
+		const { width, height } = await boxOf(column);
+		const easing = (button: Locator) =>
+			button.evaluate((el) => getComputedStyle(el).transition);
+		const easingBefore = await easing(remove);
+
+		for (const by of isMobile
+			? (["touch"] as const)
+			: (["mouse", "keyboard"] as const)) {
+			const slotSeen = await watchSlot(page);
+			const from = await nameSpot(page, "To do");
+			const touch = by === "touch" ? await finger(page) : null;
+			if (touch) {
+				await touch.down(from);
+			} else if (by === "mouse") {
+				await page.mouse.move(from.x, from.y);
+				await page.mouse.down();
+				await page.mouse.move(from.x + 10, from.y, { steps: 5 });
+			} else {
+				await page.getByRole("button", { name: "Move column To do" }).focus();
+				await pickUpWithKeyboard(page, "Column To do is over position 1 of 2.");
+			}
+
+			// The copy still shows both buttons; the slot keeps its size.
+			await expect(lifted(page)).toBeVisible();
+			await expect(lifted(page).getByText("Add card")).toBeVisible();
+			await expect(lifted(page).locator(".lucide-trash-2")).toBeVisible();
+			const slot = await boxOf(column);
+			expect(slot.width, by).toBeCloseTo(width, 0);
+			expect(slot.height, by).toBeCloseTo(height, 0);
+			// Long enough for anything that lingers to be seen going.
+			await page.waitForTimeout(300);
+
+			// A finger lets go where it was; the others cancel the drag.
+			if (touch) {
+				await touch.up();
+				await touch.done();
+			} else {
+				await page.keyboard.press("Escape");
+				if (by === "mouse") await page.mouse.up();
+			}
+			await expect(lifted(page)).toHaveCount(0);
+			const { frames, leftovers } = await slotSeen();
+			expect(frames, by).toBeGreaterThan(0);
+			expect(leftovers, by).toEqual([]);
+
+			// Back in place, both buttons show, work and ease as before.
+			for (const button of [addCard, remove]) {
+				await expect(button).toBeVisible();
+				expect(await easing(button), by).toBe(easingBefore);
+			}
+			await addCard.click();
+			await expect(newCard).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(newCard).toHaveCount(0);
+			await remove.click();
+			const confirm = page.getByRole("alertdialog");
+			await confirm.getByRole("button", { name: "Cancel" }).click();
+			await expect(confirm).toHaveCount(0);
+		}
+	});
+}
+
 test("dragging in the rename box selects text, and in the Delete column dialog moves nothing", async ({
 	page,
 	isMobile,
