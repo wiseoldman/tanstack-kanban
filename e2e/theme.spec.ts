@@ -102,7 +102,9 @@ const borderTop = (element: Locator) =>
 	element.evaluate((el) => getComputedStyle(el).borderTopColor);
 
 for (const scheme of ["light", "dark"] as const) {
-	test(`bare borders are the theme's grey in ${scheme}`, async ({ page }) => {
+	test(`bare borders are the theme's grey in ${scheme}`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await signIn(page, { path: "/settings" });
 
@@ -115,7 +117,9 @@ for (const scheme of ["light", "dark"] as const) {
 	});
 }
 
-test("an explicitly coloured border keeps its colour", async ({ page }) => {
+test("an explicitly coloured border keeps its colour", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.goto("/sign-in");
 	// The focused Email field sets `focus-visible:border-ring`, the blue ring
@@ -126,9 +130,9 @@ test("an explicitly coloured border keeps its colour", async ({ page }) => {
 });
 
 for (const scheme of ["light", "dark"] as const) {
-	test(`primary buttons are the theme's blue in ${scheme}`, async ({
-		page,
-	}) => {
+	test(`primary buttons are the theme's blue in ${scheme}`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await signIn(page);
 		// The Board list's New button is the default (primary) Button.
@@ -294,9 +298,9 @@ async function openDeleteConfirm(page: Page) {
 		.getByRole("button", { name: "Delete", exact: true });
 }
 
-test("a destructive Button's text is white at 70% in dark, and readable", async ({
-	page,
-}) => {
+test("a destructive Button's text is white at 70% in dark, and readable", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await signIn(page);
 	await openNewBoard(page);
@@ -309,7 +313,9 @@ test("a destructive Button's text is white at 70% in dark, and readable", async 
 	expect(await textContrast(deleteButton)).toBeGreaterThanOrEqual(4.5);
 });
 
-test("other destructive text keeps its red in dark", async ({ page }) => {
+test("other destructive text keeps its red in dark", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	await signIn(page);
 	await openNewBoard(page);
@@ -337,7 +343,9 @@ test("other destructive text keeps its red in dark", async ({ page }) => {
 		.toBe(RED);
 });
 
-test("a destructive Button keeps its red text in light", async ({ page }) => {
+test("a destructive Button keeps its red text in light", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "light" });
 	await signIn(page);
 	await openNewBoard(page);
@@ -345,9 +353,9 @@ test("a destructive Button keeps its red text in light", async ({ page }) => {
 });
 
 for (const scheme of ["light", "dark"] as const) {
-	test(`a primary Button's white text is readable in ${scheme}`, async ({
-		page,
-	}) => {
+	test(`a primary Button's white text is readable in ${scheme}`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await signIn(page);
 		const button = page.getByRole("button", { name: "New" });
@@ -417,9 +425,9 @@ async function expectCodeStandsOut(dialog: Locator, scheme: "light" | "dark") {
 }
 
 for (const scheme of ["light", "dark"] as const) {
-	test(`code in a description stands out from the Card dialogs in ${scheme}`, async ({
-		page,
-	}) => {
+	test(`code in a description stands out from the Card dialogs in ${scheme}`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await signIn(page);
 		await openNewBoard(page);

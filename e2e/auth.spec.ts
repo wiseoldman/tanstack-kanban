@@ -15,9 +15,9 @@ async function openUserMenu(page: Page, isMobile: boolean, name: string) {
 	await page.getByRole("button", { name: `User menu for ${name}` }).click();
 }
 
-test("a signed-out visitor is sent to sign in, and comes back to the page they asked for", async ({
-	page,
-}) => {
+test("a signed-out visitor is sent to sign in, and comes back to the page they asked for", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.goto("/settings");
 
 	await expect(page).toHaveURL("/sign-in?redirect=%2Fsettings");
@@ -52,10 +52,9 @@ test("the first sign-in creates the User, named after the email, and a later one
 	await expect(page.getByRole("menu")).toContainText(email);
 });
 
-test("a signed-in User who opens a sign-in link to another site sees their Boards", async ({
-	page,
-	baseURL,
-}) => {
+test("a signed-in User who opens a sign-in link to another site sees their Boards", {
+	tag: "@desktop-only",
+}, async ({ page, baseURL }) => {
 	await signIn(page, { path: "/settings" });
 
 	for (const target of [
@@ -80,7 +79,9 @@ test("a signed-in User who opens a sign-in link to another site sees their Board
 	}
 });
 
-test("a used link says so and offers a new one", async ({ page }) => {
+test("a used link says so and offers a new one", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const email = await signIn(page, { path: "/templates" });
 	const used = await linkFor(page.request, email);
 	await page.context().clearCookies();
@@ -160,7 +161,9 @@ test("signing in as someone else in another tab leaves nothing of the first User
 	await expect(page.getByText(email)).toHaveCount(0);
 });
 
-test("the outbox only knows links it sent", async ({ request }) => {
+test("the outbox only knows links it sent", { tag: "@desktop-only" }, async ({
+	request,
+}) => {
 	const response = await request.get(
 		`/api/dev/outbox?email=${encodeURIComponent(newEmail("nobody"))}`,
 	);
@@ -168,9 +171,9 @@ test("the outbox only knows links it sent", async ({ request }) => {
 });
 
 // e2e has no VERCEL_ENV, like every deploy but a preview (#158).
-test("outside a preview there is no preview tester sign-in", async ({
-	page,
-}) => {
+test("outside a preview there is no preview tester sign-in", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.goto("/sign-in");
 	await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 	await expect(

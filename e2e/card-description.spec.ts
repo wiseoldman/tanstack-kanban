@@ -118,9 +118,9 @@ async function expectFormats(box: Locator) {
 	);
 }
 
-test("formats typed in the New card dialog are there after a reload", async ({
-	page,
-}) => {
+test("formats typed in the New card dialog are there after a reload", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page);
 	await openNewCard(page, "Dig beds");
 	const box = description(newCard(page));
@@ -132,10 +132,9 @@ test("formats typed in the New card dialog are there after a reload", async ({
 	await expectFormats(description(await openCard(page, "Dig beds")));
 });
 
-test("formats typed in the Card dialog are there after a reload, and a link opens in a new tab", async ({
-	page,
-	context,
-}) => {
+test("formats typed in the Card dialog are there after a reload, and a link opens in a new tab", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await context.route("https://example.com/**", (route) =>
 		route.fulfill({ contentType: "text/html", body: "The plan" }),
 	);
@@ -160,9 +159,9 @@ test("formats typed in the Card dialog are there after a reload, and a link open
 	await expect(dialog).toBeVisible();
 });
 
-test("opening and closing a Card saves nothing, and the keyboard alone gets in and out", async ({
-	page,
-}) => {
+test("opening and closing a Card saves nothing, and the keyboard alone gets in and out", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page);
 	await openNewCard(page, "Dig beds");
 	await description(newCard(page)).click();
@@ -280,9 +279,9 @@ test("the editor loads with the first dialog, not with the Board, and the dialog
 	expect(loaded).not.toEqual([]);
 });
 
-test("a description that is too long stays in the open dialog until it is shorter", async ({
-	page,
-}) => {
+test("a description that is too long stays in the open dialog until it is shorter", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page);
 	await openNewCard(page, "Dig beds");
 	await description(newCard(page)).fill("a".repeat(10_000));
@@ -309,7 +308,9 @@ test("a description that is too long stays in the open dialog until it is shorte
 	await save;
 });
 
-test("Make template and Use template keep the Markdown", async ({ page }) => {
+test("Make template and Use template keep the Markdown", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openBoard(page);
 	await openNewCard(page, "Dig beds");
 	// Pasted, so that all of it is read as Markdown at once.

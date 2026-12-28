@@ -194,9 +194,9 @@ test("a long Column scrolls its Cards by itself, under a fixed header", async ({
 	}
 });
 
-test("the keyboard moves a Card to the bottom of a long Column, scrolling it", async ({
-	page,
-}) => {
+test("the keyboard moves a Card to the bottom of a long Column, scrolling it", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await openNewBoard(page, ["To do"]);
 	await fillColumn(page, "To do", 9);
 	const scroller = cardScroller(page, "To do");

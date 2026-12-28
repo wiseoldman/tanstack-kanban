@@ -55,9 +55,9 @@ async function openBoard(page: Page): Promise<string> {
 	return page.url();
 }
 
-test("a link with a Card identifier opens that Card, in any case, and keeps its address", async ({
-	page,
-}) => {
+test("a link with a Card identifier opens that Card, in any case, and keeps its address", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await openBoard(page);
 
 	await page.goto(`${board}?card=MAL-2`);
@@ -81,7 +81,9 @@ test("a link with a Card identifier opens that Card, in any case, and keeps its 
 	await expect(page).toHaveURL(board);
 });
 
-test("a link with a Card's id still opens it", async ({ page }) => {
+test("a link with a Card's id still opens it", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await openBoard(page);
 
 	// The id never shows on the page: read it from the save of a new title.
@@ -113,9 +115,9 @@ test("a link with a Card's id still opens it", async ({ page }) => {
 	).toBeVisible();
 });
 
-test("a link to no Card on the Board opens nothing and leaves the Board usable", async ({
-	page,
-}) => {
+test("a link to no Card on the Board opens nothing and leaves the Board usable", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await openBoard(page);
 
 	for (const ref of ["MAL-3", "OPS-1", "not-a-card"]) {
@@ -167,9 +169,9 @@ test("Copy link copies the address of the Card's page and confirms it", async ({
 	).toBeVisible();
 });
 
-test("a Card on a Template keeps its id in the address, also through a refresh", async ({
-	page,
-}) => {
+test("a Card on a Template keeps its id in the address, also through a refresh", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page, { path: "/templates" });
 	const newTemplate = page.getByRole("dialog", { name: "New template" });
 	await clickUntil(page.getByRole("button", { name: "New" }), newTemplate);

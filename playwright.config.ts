@@ -37,7 +37,10 @@ export default defineConfig({
 			: undefined,
 		trace: "on-first-retry",
 	},
-	// Every spec runs at a desktop and a phone viewport, both in Chromium.
+	// Every spec runs at a desktop and a phone viewport, both in Chromium,
+	// except tests tagged `@desktop-only`: what they check can't differ on a
+	// phone (the server's HTML, errors, refreshes, the keyboard, colours). Leave
+	// the tag off anything about layout, touch, dragging or scrolling.
 	// Set PLAYWRIGHT_CHROMIUM_PATH where a preinstalled Chromium must be used
 	// instead of the one `playwright install` downloads.
 	projects: [
@@ -47,6 +50,7 @@ export default defineConfig({
 		},
 		{
 			name: "phone",
+			grepInvert: /@desktop-only/,
 			use: { ...devices["Pixel 7"], launchOptions },
 		},
 	],

@@ -321,9 +321,9 @@ test("deletes a Template after confirming, leaving Boards made from it", async (
 	await expect(columnNames(page)).toHaveText(["Only"]);
 });
 
-test("the Templates are in the server's HTML, and aren't fetched again on load", async ({
-	page,
-}) => {
+test("the Templates are in the server's HTML, and aren't fetched again on load", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
 	const html = await (await page.request.get("/templates")).text();
@@ -338,9 +338,9 @@ test("the Templates are in the server's HTML, and aren't fetched again on load",
 	expect(calls).toEqual([]);
 });
 
-test("the list and the New dialog follow a Template made, changed and deleted moments ago", async ({
-	page,
-}) => {
+test("the list and the New dialog follow a Template made, changed and deleted moments ago", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const newBoard = page.getByRole("dialog", { name: "New board" });
 	/** The Templates the New dialog offers, after the two built-in ones. */
 	async function offered() {
@@ -395,9 +395,9 @@ test("the list and the New dialog follow a Template made, changed and deleted mo
 	expect(await offered()).toEqual([]);
 });
 
-test("the list is still there after a long stay on a Template", async ({
-	page,
-}) => {
+test("the list is still there after a long stay on a Template", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.clock.install();
 	await signIn(page, { path: "/templates" });
 	await newTemplate(page, "Sprint");
@@ -410,9 +410,9 @@ test("the list is still there after a long stay on a Template", async ({
 	expect(await ownTemplates(page).getByRole("link").count()).toBe(1);
 });
 
-test("Make template and Use template show in the lists already opened", async ({
-	page,
-}) => {
+test("Make template and Use template show in the lists already opened", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const boards = page.getByRole("main").getByRole("link");
 	const newBoard = page.getByRole("dialog", { name: "New board" });
 	await signIn(page);
@@ -453,9 +453,9 @@ test("Make template and Use template show in the lists already opened", async ({
 	]);
 });
 
-test("a Board made from a built-in Template shows on going straight to the Boards page", async ({
-	page,
-}) => {
+test("a Board made from a built-in Template shows on going straight to the Boards page", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	await goTo(page, "Templates");
 	await page.getByRole("link", { name: /^Basic/ }).click();
@@ -475,10 +475,9 @@ test("a Board made from a built-in Template shows on going straight to the Board
 	).toEqual(["Chores 0 cards"]);
 });
 
-test("offline, creating a Template keeps the dialog open with an error", async ({
-	page,
-	context,
-}) => {
+test("offline, creating a Template keeps the dialog open with an error", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await signIn(page, { path: "/templates" });
 	const dialog = page.getByRole("dialog", { name: "New template" });
 	await clickUntil(
@@ -535,7 +534,9 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 	await fits("Board", ["Filter by label", "Board actions"]);
 });
 
-test("an unknown Template is not found", async ({ page }) => {
+test("an unknown Template is not found", { tag: "@desktop-only" }, async ({
+	page,
+}) => {
 	await signIn(page, {
 		path: "/templates/00000000-0000-4000-8000-000000000000",
 	});

@@ -75,9 +75,9 @@ test("a new display name shows in the User menu, and stays after a reload", asyn
 	);
 });
 
-test("the settings are in the server's HTML, and aren't fetched again on load", async ({
-	page,
-}) => {
+test("the settings are in the server's HTML, and aren't fetched again on load", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const email = await signIn(page);
 	const html = await (await page.request.get("/settings")).text();
 	expect(html).toMatch(new RegExp(`<dd[^>]*>${email}</dd>`));
@@ -91,10 +91,9 @@ test("the settings are in the server's HTML, and aren't fetched again on load", 
 	expect(calls).toEqual([]);
 });
 
-test("a name changed in another tab shows on coming back, once 30 seconds have passed", async ({
-	page,
-	context,
-}) => {
+test("a name changed in another tab shows on coming back, once 30 seconds have passed", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	await page.clock.install();
 	const email = await signIn(page, { path: "/settings" });
 	const field = page.getByLabel("Display name");

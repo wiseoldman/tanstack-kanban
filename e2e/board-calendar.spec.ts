@@ -374,7 +374,9 @@ test("a day with more Cards than fit lists them all", async ({
 	).toBeVisible();
 });
 
-test("the views switch with the keyboard", async ({ page }) => {
+test("the views switch with the keyboard", { tag: "@desktop-only" }, async ({
+	page,
+}) => {
 	await newBoard(page);
 	await viewTab(page, "Board").focus();
 	await page.keyboard.press("ArrowRight");

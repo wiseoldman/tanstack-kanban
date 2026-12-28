@@ -193,9 +193,9 @@ test("Back saves the title still being typed, and closing the tab asks first", a
 	await expect(cardIn(page, "To do")).toHaveText(/Offline sync/);
 });
 
-test("asks before leaving a description that is too long to save", async ({
-	page,
-}) => {
+test("asks before leaving a description that is too long to save", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await openPage(page, `${board}/cards/MAL-1`);
 	await pasteTooLong(page);
@@ -217,9 +217,9 @@ test("asks before leaving a description that is too long to save", async ({
 	await expect(page).toHaveURL(board);
 });
 
-test("deletes the Card from the keyboard, after asking, and goes to the Board", async ({
-	page,
-}) => {
+test("deletes the Card from the keyboard, after asking, and goes to the Board", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await openPage(page, `${board}/cards/MAL-1`);
 	const menuButton = page.getByRole("button", { name: "Card actions" });
@@ -265,10 +265,9 @@ test("Copy link copies the page's address", async ({ page, context }) => {
 	);
 });
 
-test("an unknown Card, a missing Board and another User's are 404s", async ({
-	page,
-	browser,
-}) => {
+test("an unknown Card, a missing Board and another User's are 404s", {
+	tag: "@desktop-only",
+}, async ({ page, browser }) => {
 	const board = await makeBoard(page);
 
 	const noCard = await openPage(page, `${board}/cards/MAL-9`);
@@ -289,10 +288,9 @@ test("an unknown Card, a missing Board and another User's are 404s", async ({
 	await other.close();
 });
 
-test("signed out, the address goes to sign-in and back to the Card", async ({
-	page,
-	browser,
-}) => {
+test("signed out, the address goes to sign-in and back to the Card", {
+	tag: "@desktop-only",
+}, async ({ page, browser }) => {
 	const email = newEmail();
 	const address = `${await makeBoard(page, email)}/cards/MAL-1`;
 
@@ -309,9 +307,9 @@ test("signed out, the address goes to sign-in and back to the Card", async ({
 const dialog = (page: Page) =>
 	page.getByRole("dialog", { name: "Offline mode" });
 
-test("an open Card shows its page's address, through Back and Forward", async ({
-	page,
-}) => {
+test("an open Card shows its page's address, through Back and Forward", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	const address = `${board}/cards/MAL-1`;
 
@@ -340,10 +338,9 @@ test("an open Card shows its page's address, through Back and Forward", async ({
 	await expect(page).toHaveURL("/");
 });
 
-test("a refresh with the dialog open shows the Card's page, and Back the Board", async ({
-	page,
-	context,
-}) => {
+test("a refresh with the dialog open shows the Card's page, and Back the Board", {
+	tag: "@desktop-only",
+}, async ({ page, context }) => {
 	const errors = complaints(page);
 	const board = await makeBoard(page);
 	const address = `${board}/cards/MAL-1`;
@@ -370,7 +367,9 @@ test("a refresh with the dialog open shows the Card's page, and Back the Board",
 	expect(errors).toEqual([]);
 });
 
-test("changing the Card in the dialog keeps the address", async ({ page }) => {
+test("changing the Card in the dialog keeps the address", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	const address = `${board}/cards/MAL-1`;
 	await cardIn(page, "To do").click();
@@ -508,9 +507,9 @@ for (const { name, show } of pageLinks) {
 		expect(errors).toEqual([]);
 	});
 
-	test(`${name} saves the title and description still being typed`, async ({
-		page,
-	}) => {
+	test(`${name} saves the title and description still being typed`, {
+		tag: "@desktop-only",
+	}, async ({ page }) => {
 		const errors = complaints(page);
 		const board = await makeBoard(page);
 		await cardIn(page, "To do").click();
@@ -534,10 +533,9 @@ for (const { name, show } of pageLinks) {
 		expect(errors).toEqual([]);
 	});
 
-	test(`${name} keeps the dialog on a description that is too long, but opens a new tab`, async ({
-		page,
-		context,
-	}) => {
+	test(`${name} keeps the dialog on a description that is too long, but opens a new tab`, {
+		tag: "@desktop-only",
+	}, async ({ page, context }) => {
 		const errors = complaints(page);
 		const board = await makeBoard(page);
 		const address = `${board}/cards/MAL-1`;
@@ -623,7 +621,9 @@ test("both links to the page work from the keyboard, and are easy to tap", async
 	expect(errors).toEqual([]);
 });
 
-test("the page itself has no link to the page", async ({ page }) => {
+test("the page itself has no link to the page", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await openPage(page, `${board}/cards/MAL-1`);
 

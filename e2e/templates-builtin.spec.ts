@@ -127,7 +127,9 @@ test("a built-in Template's preview offers no editing", async ({ page }) => {
 	).toBeVisible();
 });
 
-test("an unknown built-in Template is not found", async ({ page }) => {
+test("an unknown built-in Template is not found", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page, { path: "/templates/builtin/nope" });
 	await expect(
 		page.getByRole("heading", { name: "Template not found" }),

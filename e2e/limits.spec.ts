@@ -96,7 +96,9 @@ async function openNewBoard(page: Page) {
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Garden");
 }
 
-test("Boards stop at the limit, blank or from a Template", async ({ page }) => {
+test("Boards stop at the limit, blank or from a Template", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	await fillUp(page, LIMITS.boards, async () => {
 		await expect(

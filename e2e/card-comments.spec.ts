@@ -201,9 +201,9 @@ test("opens on All when the saved tab is unknown", async ({ page }) => {
 	await expect(lines(page)).toHaveCount(1);
 });
 
-test("has an unposted comment on All and Comments when the Card opens on Activity", async ({
-	page,
-}) => {
+test("has an unposted comment on All and Comments when the Card opens on Activity", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await makeBoard(page);
 	await openCard(page);
 	await write(page, "On digging");
@@ -227,9 +227,9 @@ test("says so when there are no comments", async ({ page }) => {
 	await expect(section(page).getByText("No comments yet")).toBeVisible();
 });
 
-test("has an unposted comment again however the Card was closed, for each Card", async ({
-	page,
-}) => {
+test("has an unposted comment again however the Card was closed, for each Card", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await openCard(page);
 	await write(page, "On digging");
@@ -281,7 +281,9 @@ test("signing out forgets an unposted comment", async ({ page, isMobile }) => {
 	await expect(box(page)).toHaveText("");
 });
 
-test("closing the tab on the Card's page asks first", async ({ page }) => {
+test("closing the tab on the Card's page asks first", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await page.goto(`${board}/cards/GAR-1`);
 	await waitForHydration(page);
@@ -479,9 +481,9 @@ for (const place of ["dialog", "page"]) {
 	});
 }
 
-test("edits and deletes with the keyboard alone, where Escape closes one thing at a time", async ({
-	page,
-}) => {
+test("edits and deletes with the keyboard alone, where Escape closes one thing at a time", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await makeBoard(page);
 	await openCard(page);
 	await post(page, "One");
@@ -551,9 +553,9 @@ test("keeps the comment and the text when a change or delete fails", async ({
 	await expect(lines(page).first()).toContainText("One");
 });
 
-test("asks before a changed comment is lost, in the dialog and on the page", async ({
-	page,
-}) => {
+test("asks before a changed comment is lost, in the dialog and on the page", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const board = await makeBoard(page);
 	await openCard(page);
 	await post(page, "One");

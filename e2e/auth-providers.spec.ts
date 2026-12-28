@@ -6,9 +6,9 @@ import { expect, test } from "@playwright/test";
 // calling Google or GitHub (src/features/auth/providers.test.ts and
 // SignInPage.test.tsx).
 
-test("with no providers configured, sign-in offers only the email link and nothing errors", async ({
-	page,
-}) => {
+test("with no providers configured, sign-in offers only the email link and nothing errors", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	const errors: string[] = [];
 	page.on("pageerror", (error) => errors.push(error.message));
 	page.on("console", (message) => {
@@ -31,9 +31,9 @@ test("with no providers configured, sign-in offers only the email link and nothi
 	expect(errors).toEqual([]);
 });
 
-test("a provider sign-in that came back with an error says which provider", async ({
-	page,
-}) => {
+test("a provider sign-in that came back with an error says which provider", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await page.goto(
 		"/sign-in?redirect=%2Fsettings&provider=github&error=access_denied",
 	);

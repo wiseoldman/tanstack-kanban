@@ -13,21 +13,27 @@ const SECURITY_HEADERS = {
 	"content-security-policy": "frame-ancestors 'none'",
 };
 
-test("a page carries the security headers", async ({ request }) => {
+test("a page carries the security headers", { tag: "@desktop-only" }, async ({
+	request,
+}) => {
 	const response = await request.get("/sign-in");
 
 	expect(response.status()).toBe(200);
 	expect(response.headers()).toMatchObject(SECURITY_HEADERS);
 });
 
-test("an auth endpoint carries the security headers", async ({ request }) => {
+test("an auth endpoint carries the security headers", {
+	tag: "@desktop-only",
+}, async ({ request }) => {
 	const response = await request.get("/api/auth/get-session");
 
 	expect(response.status()).toBe(200);
 	expect(response.headers()).toMatchObject(SECURITY_HEADERS);
 });
 
-test("a server function carries the security headers", async ({ page }) => {
+test("a server function carries the security headers", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
 	await signIn(page);
 	const serverFn = page.waitForResponse((response) =>
 		response.url().includes("/_serverFn/"),
@@ -39,7 +45,9 @@ test("a server function carries the security headers", async ({ page }) => {
 	expect(response.headers()).toMatchObject(SECURITY_HEADERS);
 });
 
-test("the script policy only reports", async ({ request }) => {
+test("the script policy only reports", { tag: "@desktop-only" }, async ({
+	request,
+}) => {
 	const headers = (await request.get("/sign-in")).headers();
 
 	expect(headers["content-security-policy-report-only"]).toContain(
