@@ -9,6 +9,10 @@ A Card's description is saved as Markdown, in the text column that held plain te
 - **The editor loads when a dialog first needs it**, since it is about 160 KB gzipped. The Board doesn't pay for it. If it can't load, the User gets a plain text box with the Markdown.
 - **All `@tiptap/*` packages stay on exactly the same version**, and an upgrade must keep the round-trip tests in `description-markdown.test.ts` passing.
 
+## Comments
+
+Comments on a Card follow all of this too: the same formats, the same editor (`DescriptionBox`) and the same Markdown in the database. A posted comment is only read, and 50 or more can be on screen, so it gets no editor: `DescriptionText` reads its Markdown with the same `description-markdown.ts` and makes plain elements of it, never HTML. Tests hold the two to the same result for each format.
+
 ## Considered Options
 
 - **Saving HTML**, as kan.bn does: rejected because it needs a migration and sanitizing wherever it is shown, and is unreadable anywhere else.

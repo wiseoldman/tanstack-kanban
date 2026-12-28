@@ -59,7 +59,7 @@ describe("Card activity", () => {
 
 	/** The Card's newest lines, newest first. */
 	const shown = async (cardId = dig) =>
-		(await must(listActivity(db, ada, cardId))).lines.map(text);
+		(await must(listActivity(db, ada, cardId, "activity"))).lines.map(text);
 	/** The same without the last one, "created". */
 	const changes = async () => (await shown()).slice(0, -1);
 	const rows = async () => (await db.select().from(cardActivity)).length;
@@ -88,7 +88,7 @@ describe("Card activity", () => {
 			}),
 		);
 
-		const activity = await must(listActivity(db, ada, card.id));
+		const activity = await must(listActivity(db, ada, card.id, "activity"));
 
 		expect(activity.lines.map(text)).toEqual(["ada | created"]);
 		expect(activity.lines[0]?.at).toEqual(card.createdAt);
@@ -110,7 +110,7 @@ describe("Card activity", () => {
 		await updateCard(db, ada, dig, { dueOn: null });
 
 		expect(
-			(await must(listActivity(db, ada, dig))).lines
+			(await must(listActivity(db, ada, dig, "activity"))).lines
 				.slice(0, 3)
 				.map(({ kind, from, to }) => [kind, from, to]),
 		).toEqual([
@@ -233,9 +233,13 @@ describe("Card activity", () => {
 		await removeCardLabel(db, bob, dig, weeds);
 
 		expect(await rows()).toBe(0);
-		expect(await listActivity(db, bob, dig)).toBeUndefined();
-		expect(await listActivity(db, ada, crypto.randomUUID())).toBeUndefined();
-		expect(await listActivity(db, ada, "not-an-id")).toBeUndefined();
+		expect(await listActivity(db, bob, dig, "activity")).toBeUndefined();
+		expect(
+			await listActivity(db, ada, crypto.randomUUID(), "activity"),
+		).toBeUndefined();
+		expect(
+			await listActivity(db, ada, "not-an-id", "activity"),
+		).toBeUndefined();
 	});
 
 	it("has none for a Template's Cards, or on a Template made from the Board", async () => {
@@ -253,7 +257,7 @@ describe("Card activity", () => {
 		await removeCardLabel(db, ada, card.id, tag.id);
 
 		expect(await rows()).toBe(0);
-		expect(await listActivity(db, ada, card.id)).toBeUndefined();
+		expect(await listActivity(db, ada, card.id, "activity")).toBeUndefined();
 
 		await updateCard(db, ada, dig, { title: "Dig" });
 		await makeTemplate(db, ada, garden, { name: "Garden" });
@@ -283,7 +287,7 @@ describe("Card activity", () => {
 			await updateCard(db, ada, dig, { description: "4" });
 			const saves = await db.select().from(cardActivity);
 
-			const { lines } = await must(listActivity(db, ada, dig));
+			const { lines } = await must(listActivity(db, ada, dig, "activity"));
 
 			expect(lines.map(text)).toEqual([
 				"ada | description",
@@ -315,7 +319,7 @@ describe("Card activity", () => {
 			const all: string[][] = [];
 			let before: number | undefined;
 			do {
-				const page = await must(listActivity(db, ada, dig, before));
+				const page = await must(listActivity(db, ada, dig, "activity", before));
 				all.push(page.lines.map((line) => line.to ?? line.kind));
 				before = page.older ?? undefined;
 			} while (before !== undefined);
@@ -362,19 +366,21 @@ describe("Card activity", () => {
 
 		it("keeps its place when a line is added between two pages", async () => {
 			await rename(60);
-			const first = await must(listActivity(db, ada, dig));
+			const first = await must(listActivity(db, ada, dig, "activity"));
 			await updateCard(db, ada, dig, { title: "New" });
 
 			const second = await must(
-				listActivity(db, ada, dig, first.older ?? undefined),
+				listActivity(db, ada, dig, "activity", first.older ?? undefined),
 			);
 
 			expect(second.lines[0]?.to).toBe("10");
 		});
 
 		it("answers a place that isn't one as a missing Card", async () => {
-			expect(await listActivity(db, ada, dig, Number.NaN)).toBeUndefined();
-			expect(await listActivity(db, ada, dig, 1.5)).toBeUndefined();
+			expect(
+				await listActivity(db, ada, dig, "activity", Number.NaN),
+			).toBeUndefined();
+			expect(await listActivity(db, ada, dig, "activity", 1.5)).toBeUndefined();
 		});
 	});
 });

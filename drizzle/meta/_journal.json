@@ -99,6 +99,13 @@
 			"when": 1798409649150,
 			"tag": "0013_card_activity",
 			"breakpoints": true
+		},
+		{
+			"idx": 14,
+			"version": "7",
+			"when": 1798413012733,
+			"tag": "0014_card_comments",
+			"breakpoints": true
 		}
 	]
 }

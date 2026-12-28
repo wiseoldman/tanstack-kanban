@@ -42,7 +42,7 @@ async function makeBoard(page: Page): Promise<string> {
 const face = (page: Page) =>
 	page.getByRole("button", { name: /^(GAR-1 )?Dig/ }).first();
 const activity = (page: Page) =>
-	page.getByRole("region", { name: "Activity", exact: true });
+	page.getByRole("region", { name: "Comments and activity" });
 const lines = (page: Page) => activity(page).getByRole("listitem");
 const titleBox = (page: Page) => page.getByRole("textbox", { name: "Title" });
 
@@ -272,7 +272,7 @@ test("a Card opens and saves while its activity can't load, which tries again", 
 	});
 	await face(page).click();
 	await expect(activity(page).getByRole("alert")).toHaveText(
-		"Couldn't load the activity.",
+		"Couldn't load the comments and activity.",
 	);
 
 	await titleBox(page).fill("Dig the beds");

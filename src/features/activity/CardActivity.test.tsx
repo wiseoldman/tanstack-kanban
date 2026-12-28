@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,15 +6,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { refreshView } from "#/features/board/board-queries";
 import { createQueryClient } from "#/query-client";
 
+import "#/features/cards/description-testing";
+
 import { getActivity } from "./activity.functions";
-import type { ActivityLine, ActivityPage } from "./activity-line";
+import type { ActivityLine, ActivityPage, ActivityShow } from "./activity-line";
 import { CardActivity } from "./CardActivity";
 
 // The list with a real cache, and only the server stood in for.
 vi.mock("./activity.functions");
 vi.mock("#/features/board/boards.functions");
+vi.mock("#/features/comments/comments.functions");
+
+// Not on a timer, as by default: on a busy computer that can come after the
+// wait in `serve`, and the list would not be there yet.
+notifyManager.setScheduler(queueMicrotask);
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.resetAllMocks();
 });
 
@@ -41,12 +49,13 @@ const titles = (from: number, count: number) =>
 /** Holds the server's answers until they are given. */
 function serve() {
 	const calls: Array<{
+		show: ActivityShow;
 		before: number | undefined;
 		answer: (page: ActivityPage) => Promise<void>;
 		fail: () => Promise<void>;
 	}> = [];
 	vi.mocked(getActivity).mockImplementation(
-		(({ data }: { data: { before?: number } }) =>
+		(({ data }: { data: { show: ActivityShow; before?: number } }) =>
 			new Promise((resolve, reject) => {
 				const settle = (how: () => void) =>
 					act(async () => {
@@ -54,6 +63,7 @@ function serve() {
 						await new Promise((done) => setTimeout(done, 5));
 					});
 				calls.push({
+					show: data.show,
 					before: data.before,
 					answer: (page) => settle(() => resolve(page)),
 					fail: () => settle(() => reject(new Error("down"))),
@@ -69,20 +79,22 @@ const nth = (calls: Call[], index: number): Call => {
 	return call;
 };
 
-function show() {
-	const client = createQueryClient();
-	render(
+function show(client = createQueryClient()) {
+	const { unmount } = render(
 		<QueryClientProvider client={client}>
 			<CardActivity boardId="b1" cardId="c1" />
 		</QueryClientProvider>,
 	);
 	return {
+		client,
+		close: unmount,
 		user: userEvent.setup(),
 		refresh: () => refreshView(client, { boardId: "b1" }),
 	};
 }
 
-const region = () => screen.getByRole("region", { name: "Activity" });
+const region = () =>
+	screen.getByRole("region", { name: "Comments and activity" });
 const items = () =>
 	within(region())
 		.getAllByRole("listitem")
@@ -118,16 +130,17 @@ describe("CardActivity", () => {
 			await nth(calls, 0).answer({ lines: [line(values)], older: null });
 
 			expect(items()[0]).toMatch(`Ada Lovelace ${text} just now`);
-			expect(screen.queryByRole("button")).toBeNull();
+			expect(screen.queryByRole("button", { name: /older|again/ })).toBeNull();
 		},
 	);
 
 	it("says how long ago, with the exact time on hover and for screen readers", async () => {
+		// Only the date: a day is a full one 24 hours later, so what it says
+		// would otherwise depend on when this runs.
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 28, 9) });
 		const calls = serve();
 		show();
-		const at = new Date();
-		at.setDate(at.getDate() - 18);
-		at.setHours(0, 5);
+		const at = new Date(2026, 11, 10, 0, 5);
 
 		await nth(calls, 0).answer({ lines: [line({ at })], older: null });
 
@@ -186,7 +199,7 @@ describe("CardActivity", () => {
 		expect(items().map((text) => text.match(/Title \d/)?.[0])).toEqual(
 			[6, 5, 4, 3, 2, 1].map((n) => `Title ${n}`),
 		);
-		expect(screen.queryByRole("button")).toBeNull();
+		expect(screen.queryByRole("button", { name: /older|again/ })).toBeNull();
 		expect(screen.getAllByRole("listitem")[4]).toHaveFocus();
 	});
 
@@ -224,7 +237,7 @@ describe("CardActivity", () => {
 		const { user } = show();
 		await nth(calls, 0).fail();
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Couldn't load the activity.",
+			"Couldn't load the comments and activity.",
 		);
 
 		await user.click(button("Try again"));
@@ -235,6 +248,30 @@ describe("CardActivity", () => {
 		expect(screen.getByRole("listitem")).toHaveFocus();
 	});
 
+	it("doesn't bring up an old failure when the Card opens again", async () => {
+		const calls = serve();
+		const { client, close, user } = show();
+		await nth(calls, 0).fail();
+		await user.click(button("Try again"));
+		await nth(calls, 1).answer({ lines: titles(1, 1), older: null });
+		close();
+		// It would only show until the lines are ready, so look at what went away.
+		const gone: string[] = [];
+		const watch = new MutationObserver((changes) => {
+			for (const { removedNodes } of changes) {
+				for (const node of removedNodes) gone.push(node.textContent ?? "");
+			}
+		});
+		watch.observe(document.body, { childList: true, subtree: true });
+
+		show(client);
+		await waitFor(() => expect(items()).toHaveLength(1));
+
+		watch.disconnect();
+		expect(gone.join()).toContain("Loading");
+		expect(gone.join()).not.toContain("Couldn't load");
+	});
+
 	it("keeps the newest lines when older ones can't load, and tries again", async () => {
 		const calls = serve();
 		const { user } = show();
@@ -243,7 +280,7 @@ describe("CardActivity", () => {
 		await user.click(button("Show older"));
 		await nth(calls, 1).fail();
 		expect(screen.getByRole("alert")).toHaveTextContent(
-			"Couldn't load older activity.",
+			"Couldn't load older comments and activity.",
 		);
 		expect(items()).toHaveLength(2);
 
@@ -263,5 +300,92 @@ describe("CardActivity", () => {
 
 		expect(items()).toHaveLength(4);
 		expect(document.body).toHaveFocus();
+	});
+
+	describe("tabs", () => {
+		const tab = (name: string) => screen.getByRole("tab", { name });
+		const box = () => screen.queryByRole("button", { name: "Comment" });
+		const comment = (body: string) =>
+			line({ id: "9", kind: "comment", to: body });
+
+		it("starts on All, and each tab asks for what it shows", async () => {
+			const calls = serve();
+			const { user } = show();
+			expect(
+				within(screen.getByRole("tablist", { name: "Show" }))
+					.getAllByRole("tab")
+					.map((each) => each.textContent),
+			).toEqual(["All", "Activity", "Comments"]);
+			expect(tab("All")).toHaveAttribute("aria-selected", "true");
+			expect(nth(calls, 0).show).toBe("all");
+			expect(box()).toBeInTheDocument();
+
+			await user.click(tab("Activity"));
+			expect(nth(calls, 1).show).toBe("activity");
+			await nth(calls, 1).answer({ lines: titles(1, 1), older: null });
+			expect(items()).toHaveLength(1);
+			expect(box()).toBeNull();
+
+			await user.click(tab("Comments"));
+			expect(calls).toHaveLength(3);
+			expect(nth(calls, 2).show).toBe("comments");
+			await nth(calls, 2).answer({ lines: [comment("One")], older: null });
+			expect(items()).toEqual([expect.stringContaining("Ada Lovelace")]);
+			expect(box()).toBeInTheDocument();
+		});
+
+		it("switches with the arrow keys", async () => {
+			const calls = serve();
+			const { user } = show();
+
+			act(() => tab("All").focus());
+			await user.keyboard("{ArrowRight}");
+
+			expect(tab("Activity")).toHaveFocus();
+			expect(tab("Activity")).toHaveAttribute("aria-selected", "true");
+			await waitFor(() => expect(nth(calls, 1).show).toBe("activity"));
+		});
+
+		it("shows a comment formatted, with who wrote it and when", async () => {
+			const calls = serve();
+			show();
+
+			await nth(calls, 0).answer({
+				lines: [comment("Use the **fork**."), line({})],
+				older: null,
+			});
+
+			expect((await screen.findByText("fork")).tagName).toBe("STRONG");
+			expect(items()[0]).toMatch("Ada Lovelace just now");
+			expect(items()[1]).toMatch("Ada Lovelace created the card just now");
+		});
+
+		it("shows 50 comments without starting an editor for any", async () => {
+			const calls = serve();
+			show();
+
+			await nth(calls, 0).answer({
+				lines: Array.from({ length: 50 }, (_, i) =>
+					line({ id: `${i}`, kind: "comment", to: "**x** ".repeat(50) }),
+				),
+				older: null,
+			});
+			await waitFor(() =>
+				expect(region().querySelectorAll("li strong")).toHaveLength(2500),
+			);
+
+			expect(region().querySelector("li [contenteditable]")).toBeNull();
+		});
+
+		it("says when there are no comments", async () => {
+			const calls = serve();
+			const { user } = show();
+			await user.click(tab("Comments"));
+			expect(screen.queryByText("No comments yet")).toBeNull();
+
+			await nth(calls, 1).answer({ lines: [], older: null });
+
+			expect(screen.getByText("No comments yet")).toBeInTheDocument();
+		});
 	});
 });

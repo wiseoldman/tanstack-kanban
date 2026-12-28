@@ -135,10 +135,14 @@ test("creates a Card with a description, Labels and a due date in another Column
 	);
 });
 
-/** Waits until a dialog has opened: Radix hears Escape a moment after it shows. */
+/**
+ * Waits until a dialog has opened: Radix hears Escape a moment after it shows.
+ * A loading placeholder that goes away cancels its animation, which is as good
+ * as finished.
+ */
 const settled = (dialog: Locator) =>
 	dialog.evaluate((element) =>
-		Promise.all(
+		Promise.allSettled(
 			element.getAnimations({ subtree: true }).map(({ finished }) => finished),
 		),
 	);
@@ -748,6 +752,16 @@ test("the Card dialog works with the keyboard alone, Escape closing one thing at
 		button("Add due date"),
 		page.getByRole("dialog", { name: "Due date" }),
 	);
+
+	// The comments and activity: one stop for the tabs, then the comment box.
+	await page.keyboard.press("Tab");
+	await expect(dialog.getByRole("tab", { name: "All" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(
+		dialog.getByRole("textbox", { name: "Write a comment" }),
+	).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(button("Comment")).toBeFocused();
 
 	await page.keyboard.press("Tab");
 	const actions = button("Card actions");

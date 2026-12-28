@@ -1,0 +1,300 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+import { newEmail, signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
+import { complaints } from "./helpers/complaints";
+import { waitForHydration } from "./helpers/hydration";
+
+// Comments on a Card (#321), in its dialog and on its page: posting one, the
+// three tabs, and a comment that isn't posted yet. Runs at both viewports;
+// each test signs in as its own new User.
+
+/** Signs in and makes a Board (key GAR) with "Dig beds" and "Sow peas". */
+async function makeBoard(page: Page, email = newEmail()): Promise<string> {
+	await signIn(page, { email });
+	const newBoard = page.getByRole("dialog", { name: "New board" });
+	await clickUntil(page.getByRole("button", { name: "New" }), newBoard);
+	await newBoard.getByLabel("Name").fill("Garden");
+	await newBoard.getByRole("button", { name: "Create" }).click();
+	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
+	await addColumn(page, "To do");
+	const newCard = page.getByRole("dialog", { name: "New card" });
+	for (const title of ["Dig beds", "Sow peas"]) {
+		await clickUntil(page.getByRole("button", { name: "Add card" }), newCard);
+		await newCard.getByRole("textbox", { name: "Title" }).fill(title);
+		await newCard.getByRole("button", { name: "Create card" }).click();
+		await expect(newCard).toBeHidden();
+	}
+	return page.url();
+}
+
+const cardDialog = (page: Page) => page.getByRole("dialog").first();
+async function openCard(page: Page, title = "Dig beds") {
+	await clickUntil(
+		page.getByRole("button", { name: title }),
+		page.getByRole("dialog", { name: title }),
+	);
+}
+const section = (page: Page) =>
+	page.getByRole("region", { name: "Comments and activity" });
+const lines = (page: Page) => section(page).locator("ol > li[tabindex]");
+const tab = (page: Page, name: string) =>
+	section(page).getByRole("tab", { name, exact: true });
+const box = (page: Page) =>
+	section(page).getByRole("textbox", { name: "Write a comment" });
+const button = (page: Page) =>
+	section(page).getByRole("button", { name: "Comment" });
+const closeButton = (page: Page) => page.getByRole("button", { name: "Close" });
+
+/** Types in the box, once its editor is there. */
+async function write(page: Page, text: string) {
+	await box(page).click();
+	await page.keyboard.type(text);
+}
+
+async function useComments(page: Page) {
+	await expect(tab(page, "All")).toHaveAttribute("aria-selected", "true");
+	await expect(lines(page)).toHaveCount(1);
+	await expect(button(page)).toHaveAttribute("aria-disabled", "true");
+
+	await write(page, "Use the **fork**, see https://example.com/fork ");
+	await button(page).click();
+	await expect(lines(page)).toHaveCount(2);
+	const newest = lines(page).first();
+	await expect(newest).toContainText(/just now/);
+	await expect(newest).toContainText("Use the fork, see");
+	await expect(newest.getByText("fork", { exact: true })).toHaveJSProperty(
+		"tagName",
+		"STRONG",
+	);
+	await expect(newest.getByRole("link")).toHaveAttribute("target", "_blank");
+	await expect(box(page)).toHaveText("");
+
+	await write(page, "Second");
+	await page.keyboard.press("ControlOrMeta+Enter");
+	await expect(lines(page)).toHaveCount(3);
+	await expect(lines(page).first()).toContainText("Second");
+	await expect(box(page)).toBeFocused();
+
+	// Switching keeps what is in the box.
+	await write(page, "Third");
+	await tab(page, "Activity").click();
+	await expect(lines(page)).toHaveCount(1);
+	await expect(lines(page)).toContainText("created the card");
+	await expect(button(page)).toBeHidden();
+	await page.keyboard.press("ArrowRight");
+	await expect(tab(page, "Comments")).toBeFocused();
+	await expect(lines(page)).toHaveCount(2);
+	await expect(lines(page).last()).toContainText("Use the fork");
+	await expect(box(page)).toHaveText("Third");
+	expect(await section(page).locator("ol [contenteditable]").count()).toBe(0);
+}
+
+test("posts comments in the Card dialog, and shows them by tab", async ({
+	page,
+}) => {
+	await makeBoard(page);
+	await openCard(page);
+	await useComments(page);
+});
+
+test("posts comments on the Card's page, and keeps them after a reload", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	const seen = complaints(page);
+	await page.goto(`${board}/cards/GAR-1`);
+	await waitForHydration(page);
+	await useComments(page);
+	await box(page).fill("");
+
+	await page.reload();
+	await waitForHydration(page);
+	await expect(lines(page)).toHaveCount(3);
+	await tab(page, "Comments").click();
+	await expect(lines(page)).toHaveCount(2);
+	expect(seen).toEqual([]);
+});
+
+test("says so when there are no comments", async ({ page }) => {
+	await makeBoard(page);
+	await openCard(page);
+	await tab(page, "Comments").click();
+	await expect(section(page).getByText("No comments yet")).toBeVisible();
+});
+
+test("has an unposted comment again however the Card was closed, for each Card", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	await openCard(page);
+	await write(page, "On digging");
+	const closings: Array<() => Promise<unknown>> = [
+		() => closeButton(page).click(),
+		() => page.keyboard.press("Escape"),
+		() => page.goBack(),
+	];
+	for (const close of closings) {
+		await expect(box(page)).toHaveText("On digging");
+		await box(page).click();
+		await close();
+		await expect(page.getByRole("dialog")).toBeHidden();
+		await openCard(page, "Sow peas");
+		await expect(box(page)).toHaveText("");
+		await closeButton(page).click();
+		await expect(page.getByRole("dialog")).toBeHidden();
+		await openCard(page);
+	}
+
+	// By the link to the Card's page, and from there back to the Board.
+	await cardDialog(page).getByRole("link", { name: "GAR-1" }).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(box(page)).toHaveText("On digging");
+	await page.getByRole("main").getByRole("link", { name: "Garden" }).click();
+	await expect(page).toHaveURL(board);
+	await openCard(page);
+	await expect(box(page)).toHaveText("On digging");
+});
+
+test("signing out forgets an unposted comment", async ({ page, isMobile }) => {
+	const email = newEmail();
+	const board = await makeBoard(page, email);
+	await openCard(page);
+	await write(page, "On digging");
+	await closeButton(page).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+	// On a phone the User menu is in the sidebar, which starts closed.
+	if (isMobile) await page.getByRole("button", { name: "Open menu" }).click();
+	const menu = page.getByRole("button", { name: /^User menu for/ });
+	await menu.click();
+	await page.getByRole("menuitem", { name: "Sign out" }).click();
+	await expect(page).toHaveURL(/sign-in/);
+
+	await signIn(page, { email });
+	await page.goto(board);
+	await waitForHydration(page);
+	await openCard(page);
+	await expect(box(page)).toHaveText("");
+});
+
+test("closing the tab on the Card's page asks first", async ({ page }) => {
+	const board = await makeBoard(page);
+	await page.goto(`${board}/cards/GAR-1`);
+	await waitForHydration(page);
+	await write(page, "On digging");
+	// Also when the box isn't on screen.
+	await tab(page, "Activity").click();
+
+	const asked = page.waitForEvent("dialog");
+	// Refused below, so it never finishes: not awaited.
+	void page.reload().catch(() => null);
+	const question = await asked;
+	expect(question.type()).toBe("beforeunload");
+	await question.dismiss();
+
+	await tab(page, "All").click();
+	await expect(box(page)).toHaveText("On digging");
+	await button(page).click();
+	await expect(lines(page)).toHaveCount(2);
+	// Posted, so nothing is lost now.
+	await page.reload();
+	await waitForHydration(page);
+	await expect(lines(page)).toHaveCount(2);
+});
+
+test("keeps the text when it can't be posted", async ({ page }) => {
+	await makeBoard(page);
+	await openCard(page);
+	await write(page, "On digging");
+	await page.route("**/_serverFn/**", (route) =>
+		route.request().method() === "POST" ? route.abort() : route.continue(),
+	);
+	await button(page).click();
+
+	await expect(
+		page.getByText("Couldn't post the comment. Try again."),
+	).toBeVisible();
+	await expect(box(page)).toHaveText("On digging");
+	await page.unroute("**/_serverFn/**");
+	await button(page).click();
+	await expect(lines(page)).toHaveCount(2);
+});
+
+/** Fails unless all of it is on the screen, and nothing covers it. */
+async function expectOnScreen(page: Page, place: Locator) {
+	await expect(place).toBeInViewport({ ratio: 1 });
+	const at = await place.boundingBox();
+	const screen = page.viewportSize();
+	if (!at || !screen) throw new Error("nothing to compare");
+	expect(at.x).toBeGreaterThanOrEqual(0);
+	expect(at.x + at.width).toBeLessThanOrEqual(screen.width);
+}
+
+for (const place of ["dialog", "page"]) {
+	test(`the / menu fits on the screen on a Card's ${place}, and Escape closes only it`, async ({
+		page,
+	}) => {
+		const board = await makeBoard(page);
+		if (place === "page") await page.goto(`${board}/cards/GAR-1`);
+		await waitForHydration(page);
+		if (place === "dialog") await openCard(page);
+		const width = page.viewportSize()?.width ?? 412;
+		const menu = section(page).getByRole("listbox", { name: "Formats" });
+		await page.setViewportSize({ width, height: 720 });
+		await box(page).click();
+		for (const height of [720, 420]) {
+			// The low one is as high as a phone's keyboard leaves it, which opens
+			// with the box in use: it and its button scroll above it.
+			await page.setViewportSize({ width, height });
+			await expectOnScreen(page, box(page));
+			await expectOnScreen(page, button(page));
+			await page.keyboard.type("/");
+			await expectOnScreen(page, menu.locator(".."));
+
+			await page.keyboard.press("Escape");
+			await expect(menu).toBeHidden();
+			await expect(box(page)).toHaveText("/");
+			await expect(box(page)).toBeFocused();
+			await page.keyboard.press("Backspace");
+		}
+		// Low as it is, the button can still be reached.
+		await write(page, "One");
+		for (let line = 0; line < 12; line++) await page.keyboard.press("Enter");
+		await page.keyboard.type("Two");
+		await button(page).scrollIntoViewIfNeeded();
+		await expectOnScreen(page, button(page));
+		await button(page).click();
+		await expect(lines(page)).toHaveCount(2);
+	});
+}
+
+test("doesn't scroll sideways at 320 px, with long words and code", async ({
+	page,
+}) => {
+	const board = await makeBoard(page);
+	const long = "x".repeat(300);
+	await page.setViewportSize({ width: 320, height: 700 });
+	const sideways = (place: Locator) =>
+		place.evaluate((root) =>
+			Math.max(
+				...[root, ...root.querySelectorAll("*")]
+					.filter(
+						(el) =>
+							/auto|scroll/.test(getComputedStyle(el).overflowY) || el === root,
+					)
+					.map((el) => el.scrollWidth - el.clientWidth),
+			),
+		);
+	await openCard(page);
+	await write(page, `${long} \`${long}\` https://example.com/${long} `);
+	expect(await sideways(cardDialog(page))).toBe(0);
+	await button(page).click();
+	await expect(lines(page)).toHaveCount(2);
+	expect(await sideways(cardDialog(page))).toBe(0);
+
+	await page.goto(`${board}/cards/GAR-1`);
+	await waitForHydration(page);
+	await expect(lines(page)).toHaveCount(2);
+	expect(await sideways(page.locator("html"))).toBe(0);
+});

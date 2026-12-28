@@ -40,6 +40,10 @@ _Avoid_: Deadline, end date, reminder
 What happened to a **Card** on a **Board**, newest first: who created it, and each later change to its title, description, **Column**, **Labels** or **Due date**. A line keeps names as they were when it happened. A new place in the same **Column** isn't part of it, and **Cards** on a **Template** have none.
 _Avoid_: Log, history, audit trail, events
 
+**Comment**:
+What a **User** wrote on a **Card** on a **Board**, formatted like its description. Comments are listed newest first, by themselves or together with the **Activity**, which they aren't part of. **Cards** on a **Template** have none.
+_Avoid_: Note, message, reply
+
 **Label**:
 A named, coloured tag that belongs to one **Board** or **Template** and marks **Cards** on it. Its colour comes from a fixed set.
 _Avoid_: Tag, category

@@ -253,7 +253,7 @@ describe("BoardView", () => {
 		expect(getActivity).not.toHaveBeenCalled();
 		await user.click(screen.getByRole("button", { name: /Dig beds/ }));
 		expect(getActivity).toHaveBeenLastCalledWith({
-			data: { cardId: "dig", before: undefined },
+			data: { cardId: "dig", show: "all", before: undefined },
 		});
 		const loadedAgain = () =>
 			vi.waitFor(() => {
@@ -286,7 +286,9 @@ describe("BoardView", () => {
 		await show({ card: "dig" }, garden, "template");
 
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
-		expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+		expect(
+			screen.queryByRole("region", { name: "Comments and activity" }),
+		).toBeNull();
 		expect(getActivity).not.toHaveBeenCalled();
 	});
 

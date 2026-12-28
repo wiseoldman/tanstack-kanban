@@ -22,8 +22,9 @@ Every Board belongs to one User (`owner_id`), and every Column to one Board (`bo
 | Columns | 30 per Board or Template |
 | Labels | 50 per Board or Template |
 | Cards | 5,000 per User, across Boards and Templates |
+| Comments | 5,000 per User, across Cards |
 
-Every query that creates one of these, in any feature, first asks `limit-checks.ts` whether there is room, and so do the copies (Make template, and a Board from a Template), which save nothing when any part would pass a limit. A refusal throws `limitError`, and the dialog shows its message through `failureText`. Only creating is checked, so a User already over a limit keeps everything and can still edit, move and delete. The count and the write aren't one transaction, so simultaneous requests can end a few over.
+Every query that creates one of these, in any feature, first asks `limit-checks.ts` whether there is room, and so do the copies (Make template, and a Board from a Template), which save nothing when any part would pass a limit. A refusal throws `limitError`, and the dialog, or for a comment the toast, shows its message through `failureText`. Only creating is checked, so a User already over a limit keeps everything and can still edit, move and delete. The count and the write aren't one transaction, so simultaneous requests can end a few over.
 
 ## Column order
 

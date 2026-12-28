@@ -38,11 +38,13 @@ const PAGE = "mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8";
 /**
  * One Card on a page of its own, `/boards/<id>/cards/MAL-12`: a link back to
  * its Board, the Card identifier and the ⋯ menu, over the same text and side
- * panel as the Card dialog, which save the same way, and its `activity`.
+ * panel as the Card dialog, which save the same way, and its `activity`: its
+ * comments and what happened to it.
  *
  * Leaving the page saves what is still in the boxes. A description that is
  * too long to save asks first, and so does the browser when the tab closes or
- * reloads over a title or description that isn't saved.
+ * reloads over a title or description that isn't saved, or a comment that
+ * isn't posted. Leaving the page otherwise keeps that comment.
  */
 export function CardPage({
 	board,
@@ -52,6 +54,7 @@ export function CardPage({
 	actions,
 	labelActions,
 	activity,
+	hasUnposted,
 }: {
 	board: BoardRef;
 	card: OpenCard & { identifier: string };
@@ -61,8 +64,10 @@ export function CardPage({
 	/** `delete` also leaves the page, past the question about unsaved text. */
 	actions: OpenCardActions;
 	labelActions: LabelPickerActions;
-	/** The Card's activity. */
+	/** The Card's comments and activity. */
 	activity: ReactNode;
+	/** Whether a comment on it would be lost by closing the tab now. */
+	hasUnposted: () => boolean;
 }) {
 	const draft = useCardDraft(card, actions.update);
 	const text = useRef<HTMLDivElement>(null);
@@ -71,7 +76,7 @@ export function CardPage({
 		// save anything, and would keep the User's data on screen.
 		shouldBlockFn: ({ next }) =>
 			next.pathname !== SIGN_IN_PATH && !draft.saveAll(),
-		enableBeforeUnload: draft.hasUnsaved,
+		enableBeforeUnload: () => draft.hasUnsaved() || hasUnposted(),
 		withResolver: true,
 	});
 
