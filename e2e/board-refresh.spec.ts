@@ -297,6 +297,8 @@ test("offline, a move goes back with a message, and isn't sent later", {
 	await openBoard(page, ["Dig beds"]);
 	await cards(page, "To do").first().click();
 	const dialog = page.getByRole("dialog", { name: "Dig beds" });
+	// Opening the Card needs the network, so the dialog must be up before it goes.
+	await expect(dialog.getByRole("button", { name: /^Column: / })).toBeVisible();
 
 	await context.setOffline(true);
 	await dialog.getByRole("button", { name: /^Column: / }).click();
