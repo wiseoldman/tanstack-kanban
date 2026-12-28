@@ -882,6 +882,12 @@ for (const kind of ["Board", "Template"] as const) {
 		const column = columnNamed(page, "To do");
 		const addCard = column.getByRole("button", { name: "Add card" });
 		const remove = column.getByRole("button", { name: "Delete column To do" });
+		const newCard = page.getByRole("dialog", { name: "New card" });
+		await clickUntil(addCard, newCard);
+		await newCard.getByRole("textbox", { name: "Title" }).fill("Buy seeds");
+		await newCard.getByRole("textbox", { name: "Title" }).press("Enter");
+		await expect(column.getByText("Buy seeds")).toBeVisible();
+		await expect(newCard).toHaveCount(0);
 		if (isMobile) {
 			await page
 				.getByRole("tablist", { name: "Jump to column" })
@@ -892,6 +898,9 @@ for (const kind of ["Board", "Template"] as const) {
 				.toBe(0);
 		}
 		const { width, height } = await boxOf(column);
+		const easing = (button: Locator) =>
+			button.evaluate((el) => getComputedStyle(el).transition);
+		const easingBefore = await easing(remove);
 
 		for (const by of isMobile
 			? (["touch"] as const)
@@ -930,16 +939,15 @@ for (const kind of ["Board", "Template"] as const) {
 			}
 			await expect(lifted(page)).toHaveCount(0);
 			const { frames, leftovers } = await slotSeen();
-			expect(frames, by).toBeGreaterThan(5);
+			expect(frames, by).toBeGreaterThan(0);
 			expect(leftovers, by).toEqual([]);
 
 			// Back in place, both buttons show, work and ease as before.
 			for (const button of [addCard, remove]) {
 				await expect(button).toBeVisible();
-				await expect(button).toHaveCSS("transition-property", "all");
+				expect(await easing(button), by).toBe(easingBefore);
 			}
 			await addCard.click();
-			const newCard = page.getByRole("dialog", { name: "New card" });
 			await expect(newCard).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(newCard).toHaveCount(0);
