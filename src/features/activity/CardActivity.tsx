@@ -54,10 +54,11 @@ const TABS: Record<
 
 /**
  * The comments on a Card on a Board and what happened to it, newest first, in
- * three tabs: both, or either alone, at first the one picked last. A box to write a comment is above the
- * lists with comments, and a comment can be edited and deleted where it is
- * listed. Each list loads by itself, only in the browser, so the
- * Card never waits for it, and a failure stays in this part, with Try again.
+ * three tabs: both, or either alone. It opens on the tab picked last on any
+ * Card. A box to write a comment is above the lists with comments, and a
+ * comment can be edited and deleted where it is listed. Each list loads by
+ * itself, only in the browser, so the Card never waits for it, and a failure
+ * stays in this part, with Try again.
  */
 export function CardActivity({
 	boardId,

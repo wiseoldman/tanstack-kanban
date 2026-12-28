@@ -3,8 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
 
-import type { ActivityShow } from "./activity-line";
-import { parseActivityTab } from "./activity-tab";
+import { ACTIVITY_SHOWS, type ActivityShow } from "./activity-line";
 import { listActivity } from "./queries";
 
 /**
@@ -18,7 +17,7 @@ export const getActivity = createServerFn({ method: "GET" })
 	.validator(
 		(input: { cardId: string; show: ActivityShow; before?: number }) => ({
 			cardId: String(input.cardId),
-			show: parseActivityTab(input.show),
+			show: ACTIVITY_SHOWS.find((show) => show === input.show) ?? "all",
 			before: input.before === undefined ? undefined : Number(input.before),
 		}),
 	)

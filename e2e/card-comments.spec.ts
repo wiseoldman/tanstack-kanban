@@ -155,6 +155,7 @@ test("opens every Card on the tab picked last, also after a reload", async ({
 	await expect(page.getByRole("dialog")).toBeHidden();
 	await expectSelected(page, "Comments");
 
+	const calls = serverFnCalls(page);
 	for (const name of ["Comments", "Activity", "All"]) {
 		await tab(page, name).click();
 		await expectSelected(page, name);
@@ -163,7 +164,7 @@ test("opens every Card on the tab picked last, also after a reload", async ({
 		expect(await selectedIn(page, html)).toEqual([name]);
 
 		// Only its own list is loaded.
-		const calls = serverFnCalls(page);
+		const from = calls.length;
 		await page.goto(`${board}/cards/GAR-1`);
 		await waitForHydration(page);
 		await expectSelected(page, name);
@@ -173,11 +174,11 @@ test("opens every Card on the tab picked last, also after a reload", async ({
 			),
 		).toBeVisible();
 		const lists = calls
+			.slice(from)
 			.map((url) => decodeURIComponent(url))
 			.filter((url) => url.includes("cardId"));
 		expect(lists).toHaveLength(1);
 		expect(lists[0]).toContain(`"${name.toLowerCase()}"`);
-		page.removeAllListeners("request");
 	}
 	expect(seen).toEqual([]);
 
