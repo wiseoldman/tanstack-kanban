@@ -190,6 +190,45 @@ test("opening and closing a Card saves nothing, and the keyboard alone gets in a
 	expect(posts).toEqual([]);
 });
 
+test("Ctrl+B and Cmd+B in a description or a comment leave the sidebar alone, and make text bold (#330)", async ({
+	page,
+	isMobile,
+}) => {
+	await openBoard(page);
+	await openNewCard(page, "Dig beds");
+	await create(page);
+	const dialog = await openCard(page, "Dig beds");
+	const sidebar = page.locator('[data-slot="sidebar"]');
+	/** Expanded still, or on a phone, where it is the menu, closed. */
+	const expectSidebarStill = async () => {
+		if (isMobile) await expect(sidebar).toHaveCount(0);
+		else await expect(sidebar).toHaveAttribute("data-state", "expanded");
+	};
+
+	for (const box of [
+		description(dialog),
+		dialog.getByRole("textbox", { name: "Write a comment" }),
+	]) {
+		await box.click();
+		await page.keyboard.type("Dig ");
+		// The platform's own key for bold: Cmd on a Mac, Ctrl elsewhere.
+		await page.keyboard.press("ControlOrMeta+b");
+		await expectSidebarStill();
+		await page.keyboard.type("deep");
+		await page.keyboard.press("ControlOrMeta+b");
+		await expectSidebarStill();
+		await page.keyboard.type(" today");
+		await expect(box.locator("strong")).toHaveText("deep");
+		await expect(box).toHaveText("Dig deep today");
+
+		// Whichever of the two isn't bold here.
+		for (const key of ["Control+b", "Meta+b"]) {
+			await page.keyboard.press(key);
+			await expectSidebarStill();
+		}
+	}
+});
+
 /** The editor's own chunk. */
 const EDITOR = /\/DescriptionEditor[^/]*\.js/;
 

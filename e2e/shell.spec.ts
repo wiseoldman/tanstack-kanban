@@ -105,6 +105,27 @@ async function inSidebar(
 	await expect(page.getByRole("dialog")).toBeHidden();
 }
 
+/**
+ * Presses Ctrl+B and Cmd+B. Runs `check` after each one, since two toggles
+ * would cancel out, and expects the app to leave the keys to the browser.
+ */
+async function pressCtrlAndCmdB(page: Page, check: () => Promise<void>) {
+	for (const modifier of ["Control", "Meta"] as const) {
+		const pressed = await page.evaluateHandle(() => {
+			const seen: { event?: KeyboardEvent } = {};
+			window.addEventListener("keydown", (event) => {
+				if (event.key === "b") seen.event = event;
+			});
+			return seen;
+		});
+		await page.keyboard.press(`${modifier}+b`);
+		await check();
+		expect(await pressed.evaluate(({ event }) => event?.defaultPrevented)).toBe(
+			false,
+		);
+	}
+}
+
 test("Boards is the one current item on a Board, archived or not, and on both Boards tabs (#238)", async ({
 	page,
 	isMobile,
@@ -265,18 +286,31 @@ test.describe("desktop sidebar collapse", () => {
 		expect(await motion(container)).toEqual(still);
 	});
 
-	test("Ctrl/Cmd+B toggles the sidebar", async ({ page }) => {
+	test("the collapse and expand buttons work with the keyboard", async ({
+		page,
+	}) => {
 		await page.goto("/");
-		await expect(collapseButton(page)).toBeVisible();
+		await waitForHydration(page);
 
-		await expect(async () => {
-			await page.keyboard.press("ControlOrMeta+b");
-			await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed", {
-				timeout: 1_000,
-			});
-		}).toPass();
-		await page.keyboard.press("ControlOrMeta+b");
+		await collapseButton(page).press("Enter");
+		await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
+		await expandButton(page).press("Enter");
 		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
+	});
+
+	test("Ctrl+B and Cmd+B leave the sidebar as it is, expanded or collapsed (#330)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await waitForHydration(page);
+		await pressCtrlAndCmdB(page, () =>
+			expect(sidebar(page)).toHaveAttribute("data-state", "expanded"),
+		);
+
+		await collapse(page);
+		await pressCtrlAndCmdB(page, () =>
+			expect(sidebar(page)).toHaveAttribute("data-state", "collapsed"),
+		);
 	});
 
 	test("the collapsed state survives a reload and a new tab, and the server renders it", async ({
@@ -357,6 +391,14 @@ test.describe("phone", () => {
 		});
 		expect(animation.name).not.toBe("none");
 		expect(animation.duration).toBeGreaterThan(0);
+	});
+
+	test("Ctrl+B and Cmd+B don't open the menu (#330)", async ({ page }) => {
+		await page.goto("/");
+		await waitForHydration(page);
+		await pressCtrlAndCmdB(page, () =>
+			expect(page.getByRole("dialog")).toHaveCount(0),
+		);
 	});
 
 	test("the sheet's menu items have a small, even gap between them (#208)", async ({
