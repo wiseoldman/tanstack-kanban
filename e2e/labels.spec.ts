@@ -102,7 +102,7 @@ async function closePickerThenDialog(page: Page, cardDialog: Locator) {
 const boardLabels = (sheet: Locator) =>
 	sheet.getByRole("list", { name: "Board labels" }).getByRole("listitem");
 
-test("manages Labels in the Labels panel", async ({ page }) => {
+test("manages Labels in the Labels panel", async ({ page, isMobile }) => {
 	await openNewBoard(page, ["Dig beds"]);
 	const sheet = await openLabelsPanel(page);
 	await expect(sheet.getByText("No labels yet.")).toBeVisible();
@@ -122,7 +122,15 @@ test("manages Labels in the Labels panel", async ({ page }) => {
 
 	// Rename by clicking the name.
 	const later = sheet.getByRole("listitem", { name: "Later", exact: true });
-	await later.getByRole("button", { name: "Later", exact: true }).click();
+	const laterName = later.getByRole("button", { name: "Later", exact: true });
+	const size = await laterName.evaluate((el) => getComputedStyle(el).fontSize);
+	await laterName.click();
+	// The same size while renaming, but at least 16px on a phone, so that iOS
+	// doesn't zoom the page.
+	await expect(sheet.getByRole("textbox", { name: "Label name" })).toHaveCSS(
+		"font-size",
+		isMobile ? "16px" : size,
+	);
 	await sheet.getByRole("textbox", { name: "Label name" }).fill("Someday");
 	await sheet.getByRole("textbox", { name: "Label name" }).press("Enter");
 	await expect(boardLabels(sheet)).toHaveText(["Bugs", "Someday", "Weeds"]);

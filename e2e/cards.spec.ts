@@ -496,7 +496,7 @@ test("Add card sits at the bottom of a short Column, and right below the Cards o
 	expect(await gapBelowAddCard()).toBeLessThanOrEqual(10);
 });
 
-test("a Card opens on its heading-style title, unselected, with a border only on hover and focus", async ({
+test("a Card opens on its heading-style title, unselected, which looks like text while it is edited too", async ({
 	page,
 	isMobile,
 }) => {
@@ -512,20 +512,25 @@ test("a Card opens on its heading-style title, unselected, with a border only on
 	await page.keyboard.press("x");
 	await expect(title).toHaveValue("Dig beds");
 
-	// No border at rest; one on hover (not on phones) and on focus.
-	const TRANSPARENT = "rgba(0, 0, 0, 0)";
+	// No visible border or ring, at rest, on hover (not on phones) or focused.
+	const expectNoInputLook = async () => {
+		await expect(title).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+		await expect(title).not.toHaveCSS("box-shadow", /[1-9]\d*px/);
+		await expect(title).toHaveCSS("outline-style", "none");
+	};
 	// The click on the Card left the mouse where the title may be now.
 	await page.mouse.move(0, 0);
-	const border = () =>
-		title.evaluate((box) => getComputedStyle(box).borderTopColor);
-	await expect.poll(border).toBe(TRANSPARENT);
+	await expectNoInputLook();
 	if (!isMobile) {
 		await title.hover();
-		await expect.poll(border).not.toBe(TRANSPARENT);
-		await dialog.getByText("Due date", { exact: true }).hover();
+		await expectNoInputLook();
+		// The hover fill says it can be edited, as on other names.
+		await expect(title).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 	}
-	await title.focus();
-	await expect.poll(border).not.toBe(TRANSPARENT);
+	await title.click();
+	await expect(title).toBeFocused();
+	await expectNoInputLook();
+	await expect(title).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 	await expect(title).toHaveCSS("font-weight", "600");
 });
 
