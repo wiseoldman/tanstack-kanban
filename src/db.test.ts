@@ -5,7 +5,17 @@ import { join } from "node:path";
 import { type SQL, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { closeDb, getDb, MIGRATIONS_FOLDER, migrateDb } from "#/db";
+import {
+	closeDb,
+	type Db,
+	getDb,
+	MIGRATIONS_FOLDER,
+	migrateDb,
+	openMemoryDb,
+} from "#/db";
+import { user } from "#/features/auth/schema";
+import { createBoard, listBoards } from "#/features/board/queries";
+import { board } from "#/features/board/schema";
 
 // Runs against PGlite always, and against Neon when NEON_TEST_DATABASE_URL
 // holds the direct (unpooled) URL of a throwaway Neon branch, such as a
@@ -177,5 +187,31 @@ describe("getDb without DATABASE_URL", () => {
 		expect(rows).toEqual([{ one: 1 }]);
 		// A cold PGlite boot takes about 3s alone, but past the 5s default
 		// while a full `pnpm test` loads every worker (#148).
+	}, 60_000);
+});
+
+describe("openMemoryDb", () => {
+	/** Adds a User with one Board, and returns the Board's place in the order. */
+	async function addBoard(db: Db) {
+		await db
+			.insert(user)
+			.values({ id: "ada", name: "Ada", email: "ada@example.test" });
+		await createBoard(db, "ada", { name: "Garden" });
+		return db.select({ createdSeq: board.createdSeq }).from(board);
+	}
+
+	it("is migrated, and empty again each time it is opened", async () => {
+		const first = await addBoard(await openMemoryDb());
+
+		const db = await openMemoryDb();
+
+		expect(await listBoards(db, "ada")).toEqual([]);
+		expect(await db.select().from(user)).toEqual([]);
+		// The same User fits again, and its Board counts from the start.
+		expect(await addBoard(db)).toEqual(first);
+	}, 60_000);
+
+	it("starts only one database for a whole test file", async () => {
+		expect(await openMemoryDb()).toBe(await openMemoryDb());
 	}, 60_000);
 });

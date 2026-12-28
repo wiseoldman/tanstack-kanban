@@ -8,20 +8,19 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same PR cancels its run in progress. Runs on main are
-# never cancelled, so every commit on main gets a finished result.
+# A newer push to the same PR cancels its run in progress. On main every commit
+# is its own group, so runs neither wait for nor cancel each other and each
+# commit gets a finished result.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    # This job's name is the status check the main ruleset requires.
-    # It runs what `pnpm check` runs, plus the /verify script's tests,
-    # the build and e2e tests.
-    name: check
+  # What `pnpm check` runs, plus the /verify script's tests.
+  quality:
+    name: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -42,13 +41,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Lint, Typecheck and Unit tests mirror `pnpm check`; keep them in step.
       - name: Lint
         run: pnpm lint
 
       - name: Typecheck
         run: pnpm typecheck
 
-      # Lint, Typecheck and Unit tests mirror `pnpm check`; keep them in step.
       - name: Unit tests
         run: pnpm test
 
@@ -60,18 +59,65 @@ jobs:
       - name: Tooling tests
         run: pnpm test:tooling
 
+  # The e2e tests, split over machines because they are the slowest part. Each
+  # machine builds, seeds and serves its own app.
+  e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # One failure doesn't hide what the other shards would find.
+      fail-fast: false
+      matrix:
+        # To add or remove a machine, change only this list.
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Reads the pnpm version from package.json's packageManager field.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
       # Playwright's webServer runs `pnpm build` first, so this step is also
       # the build check.
       - name: Build and e2e tests
         id: e2e
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload Playwright report
         if: failure() && steps.e2e.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
+
+  # This job's name is the status check the main ruleset requires. It stands
+  # for every job above: add new ones to `needs`.
+  check:
+    name: check
+    needs: [quality, e2e]
+    # Always runs, because GitHub counts a skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

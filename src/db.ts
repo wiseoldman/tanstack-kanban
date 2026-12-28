@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import { loadWorktreeEnv } from "../scripts/worktree-env.ts";
@@ -55,14 +56,32 @@ export async function closeDb(): Promise<void> {
 	await current?.close();
 }
 
-/** A fresh, migrated, in-memory PGlite for unit tests. */
-export async function openMemoryDb(
-	migrationsFolder = MIGRATIONS_FOLDER,
-): Promise<Db> {
+let memoryDb: Promise<Db> | undefined;
+
+/**
+ * An empty, migrated, in-memory PGlite for unit tests. Starting one takes a
+ * second or more, so a test file starts one and each call empties it: use one
+ * at a time, because a call also empties what an earlier call returned. It
+ * would empty rows that a migration inserts, too; none does.
+ */
+export async function openMemoryDb(): Promise<Db> {
+	memoryDb ??= startMemoryDb();
+	const db = await memoryDb;
+	await db.execute(EMPTY_EVERY_TABLE);
+	return db;
+}
+
+async function startMemoryDb(): Promise<Db> {
 	const memory = openPglite(undefined);
-	await memory.migrate(migrationsFolder);
+	await memory.migrate(MIGRATIONS_FOLDER);
 	return memory.db;
 }
+
+/** Also restarts the ids and sequences, so each test counts from the start. */
+const EMPTY_EVERY_TABLE = sql`DO $$ BEGIN EXECUTE (
+	SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ') || ' RESTART IDENTITY'
+	FROM pg_tables WHERE schemaname = 'public'
+); END $$`;
 
 function connection(): Connection {
 	const url = process.env.DATABASE_URL;
