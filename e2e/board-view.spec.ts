@@ -188,6 +188,76 @@ test("renames the Board by clicking its name, and deletes it after confirming", 
 	expect(response?.status()).toBe(404);
 });
 
+/** How `element`'s text is set, and where the element is. */
+async function lookOf(element: Locator) {
+	const font = await element.evaluate((el) => {
+		const style = getComputedStyle(el);
+		return { size: style.fontSize, weight: style.fontWeight };
+	});
+	return { ...font, box: await boxOf(element) };
+}
+
+/** What would make a text box look like one: a border, fill or ring. */
+const boxStyles = (element: Locator) =>
+	element.evaluate((el) => {
+		const style = getComputedStyle(el);
+		return {
+			border: style.borderTopWidth,
+			fill: style.backgroundColor,
+			outline: style.outlineStyle,
+			ring: style.boxShadow,
+		};
+	});
+
+test("a name keeps its look while it is renamed", async ({
+	page,
+	isMobile,
+}) => {
+	await openNewBoard(page, "Garden");
+	await addColumns(page, ["To do"]);
+
+	for (const { button, label, container } of [
+		{
+			button: "Garden",
+			label: "Board name",
+			container: page.getByRole("heading", { level: 1 }),
+		},
+		{
+			button: "To do",
+			label: "Column name",
+			container: columnNamed(page, "To do").getByRole("heading"),
+		},
+	]) {
+		const name = page.getByRole("button", { name: button, exact: true });
+		const before = await lookOf(name);
+		const height = (await boxOf(container)).height;
+
+		await name.click();
+		const input = page.getByRole("textbox", { name: label });
+		await expect(input).toBeFocused();
+		const during = await lookOf(input);
+
+		expect(await boxStyles(input)).toEqual({
+			border: "0px",
+			fill: "rgba(0, 0, 0, 0)",
+			outline: "none",
+			ring: "none",
+		});
+		expect(during.weight).toBe(before.weight);
+		expect(during.box.x).toBeCloseTo(before.box.x, 0);
+		// iOS zooms the page on a focused box with text under 16px.
+		if (isMobile && Number.parseFloat(before.size) < 16) {
+			expect(during.size).toBe("16px");
+		} else {
+			expect(during.size).toBe(before.size);
+			expect(during.box.y).toBeCloseTo(before.box.y, 0);
+			expect((await boxOf(container)).height).toBeCloseTo(height, 0);
+		}
+		await input.press("Escape");
+		await expect(name).toBeVisible();
+	}
+});
+
 test("adds, renames and deletes Columns, and they stay after a reload", async ({
 	page,
 }) => {
@@ -638,40 +708,6 @@ test("on a desktop, only the Columns scroll sideways, right of the sidebar", asy
 	if (!nav || !listBox) throw new Error("sidebar or list not laid out");
 	expect(listBox.x).toBeGreaterThanOrEqual(nav.x + nav.width);
 	expect(listBox.x + listBox.width).toBeLessThanOrEqual(width);
-});
-
-test("renaming a Column, its name box's focus ring isn't clipped by the Columns list", async ({
-	page,
-}) => {
-	await openNewBoard(page, "Garden");
-	await addColumns(page, ["To do"]);
-
-	await page.getByRole("button", { name: "To do", exact: true }).click();
-	const nameBox = page.getByRole("textbox", { name: "Column name" });
-	await expect(nameBox).toBeFocused();
-
-	// The ring is a box-shadow's spread (its 4th length) around the box. All
-	// of it must lie inside the list's visible area, which its sideways
-	// scrolling clips to.
-	const ring = await nameBox.evaluate((el) =>
-		Math.max(
-			0,
-			...getComputedStyle(el)
-				.boxShadow.split(/,(?![^(]*\))/)
-				.map((shadow) =>
-					Number.parseFloat(shadow.match(/-?[\d.]+px/g)?.[3] ?? "0"),
-				),
-		),
-	);
-	expect(ring).toBeGreaterThan(0);
-	const visible = await columnList(page).evaluate((el) => {
-		const top = el.getBoundingClientRect().top + el.clientTop;
-		return { top, bottom: top + el.clientHeight };
-	});
-	const box = await nameBox.boundingBox();
-	if (!box) throw new Error("Column name box not laid out");
-	expect(box.y - ring).toBeGreaterThanOrEqual(visible.top);
-	expect(box.y + box.height + ring).toBeLessThanOrEqual(visible.bottom);
 });
 
 test("a Column shows no drag handle at rest, on hover or on touch, only on keyboard focus", async ({

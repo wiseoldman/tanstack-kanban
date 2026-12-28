@@ -286,6 +286,9 @@ test.describe("on a phone", () => {
 			const nameBoxInput = header(page).getByRole("textbox", {
 				name: `${kind} name`,
 			});
+			// A wrapped name stays wrapped while it is renamed.
+			await expect(nameBoxInput).toBeFocused();
+			expect((await box(nameBoxInput)).height).toBeCloseTo(nameBox.height, 0);
 			await nameBoxInput.fill("Launch");
 			await nameBoxInput.press("Enter");
 			await expect(page.getByRole("heading", { level: 1 })).toHaveText(

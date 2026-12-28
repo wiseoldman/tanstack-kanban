@@ -1,11 +1,26 @@
 import { cn } from "cn";
-import { type KeyboardEvent, useRef, useState } from "react";
+import {
+	type ChangeEvent,
+	type FocusEvent,
+	type KeyboardEvent,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 
-import { Input } from "#/components/ui/input";
+// On a phone a wrapping name has lines of even length, rather than ending in
+// "…", both at rest and while it is renamed.
+const WRAPS_ON_PHONE =
+	"max-md:wrap-break-word max-md:text-balance max-md:whitespace-pre-wrap";
+
+// What the box and its unseen copy share. Text under 16px grows to it on a
+// phone, so that iOS doesn't zoom the page on focus.
+const TEXT_CLASSES =
+	"col-start-1 row-start-1 px-1 max-md:text-[length:max(1em,16px)]";
 
 /**
- * A name that turns into a text box when clicked. Enter or leaving the box
+ * A name that turns into a text box when clicked, one that looks like the
+ * name did: just the text, with a caret. Enter or leaving the box
  * saves it through `onRename`, trimmed; Escape, a blank name or an unchanged
  * one puts the old name back. A failed save keeps the box open and says so.
  */
@@ -14,6 +29,7 @@ export function InlineName({
 	label,
 	maxLength,
 	onRename,
+	wrapsOnPhone = false,
 	className,
 }: {
 	name: string;
@@ -21,6 +37,8 @@ export function InlineName({
 	label: string;
 	maxLength: number;
 	onRename: (name: string) => Promise<void>;
+	/** On a phone the whole name shows, over several lines if it needs them. */
+	wrapsOnPhone?: boolean;
 	className?: string;
 }) {
 	const [editing, setEditing] = useState(false);
@@ -55,7 +73,7 @@ export function InlineName({
 		}
 	}
 
-	function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+	function onKeyDown(event: KeyboardEvent) {
 		if (event.key === "Enter") {
 			event.preventDefault();
 			void commit();
@@ -74,6 +92,7 @@ export function InlineName({
 				onClick={start}
 				className={cn(
 					"max-w-full cursor-text truncate rounded-md px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+					wrapsOnPhone && WRAPS_ON_PHONE,
 					className,
 				)}
 			>
@@ -82,19 +101,53 @@ export function InlineName({
 		);
 	}
 
+	// A name that wraps needs a textarea; an input holds one line.
+	const Box = wrapsOnPhone ? "textarea" : "input";
+
+	// The box lies over an unseen copy of the draft, which gives it the width
+	// the text takes, and the height when it wraps.
 	return (
-		<Input
-			aria-label={label}
-			value={draft}
-			maxLength={maxLength}
-			readOnly={saving}
-			autoComplete="off"
-			autoFocus
-			onFocus={(event) => event.currentTarget.select()}
-			onChange={(event) => setDraft(event.target.value)}
-			onKeyDown={onKeyDown}
-			onBlur={() => void commit()}
-			className={cn("h-auto px-1 py-0", className)}
-		/>
+		<span
+			className={cn(
+				"inline-grid max-w-full grid-cols-[minmax(0,max-content)] text-left",
+				className,
+			)}
+		>
+			<span
+				aria-hidden="true"
+				className={cn(
+					TEXT_CLASSES,
+					"invisible overflow-hidden whitespace-pre",
+					wrapsOnPhone && WRAPS_ON_PHONE,
+				)}
+			>
+				{draft || " "}
+			</span>
+			<Box
+				aria-label={label}
+				value={draft}
+				maxLength={maxLength}
+				readOnly={saving}
+				autoComplete="off"
+				autoFocus
+				{...(wrapsOnPhone ? { rows: 1, cols: 1 } : { size: 1 })}
+				onFocus={(event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+					event.currentTarget.select()
+				}
+				onChange={(
+					event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+				) =>
+					// A pasted line break would otherwise be saved in the name.
+					setDraft(event.target.value.replace(/[\r\n]+/g, " "))
+				}
+				onKeyDown={onKeyDown}
+				onBlur={() => void commit()}
+				className={cn(
+					TEXT_CLASSES,
+					"w-full min-w-0 resize-none overflow-hidden whitespace-pre bg-transparent outline-none",
+					wrapsOnPhone && WRAPS_ON_PHONE,
+				)}
+			/>
+		</span>
 	);
 }

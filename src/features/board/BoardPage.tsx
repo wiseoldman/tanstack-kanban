@@ -377,9 +377,8 @@ export function BoardPage({
 				label={words.name}
 				maxLength={BOARD_NAME_MAX_LENGTH}
 				onRename={actions.renameBoard}
-				// On a phone the name has its own row, so it wraps, in lines of
-				// even length, rather than ending in "…".
-				className="max-md:wrap-break-word max-md:text-balance max-md:whitespace-normal"
+				// On a phone the name has its own row, so it can wrap.
+				wrapsOnPhone
 			/>
 		</h1>
 	);
