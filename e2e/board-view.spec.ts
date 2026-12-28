@@ -258,6 +258,19 @@ test("a name keeps its look while it is renamed", async ({
 	}
 });
 
+test("a name too long to show whole still shows its start while renamed", async ({
+	page,
+}) => {
+	await openNewBoard(page, "Garden");
+	const name = "Waiting for someone else to answer me ok";
+	await addColumns(page, [name]);
+
+	await page.getByRole("button", { name, exact: true }).click();
+	const input = page.getByRole("textbox", { name: "Column name" });
+	await expect(input).toBeFocused();
+	expect(await input.evaluate((el) => el.scrollLeft)).toBe(0);
+});
+
 test("adds, renames and deletes Columns, and they stay after a reload", async ({
 	page,
 }) => {

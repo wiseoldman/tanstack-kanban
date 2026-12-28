@@ -8,6 +8,8 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+type BoxElement = HTMLInputElement | HTMLTextAreaElement;
+
 // On a phone a wrapping name has lines of even length, rather than ending in
 // "…", both at rest and while it is renamed.
 const WRAPS_ON_PHONE =
@@ -15,7 +17,7 @@ const WRAPS_ON_PHONE =
 
 // What the box and its unseen copy share. Text under 16px grows to it on a
 // phone, so that iOS doesn't zoom the page on focus.
-const TEXT_CLASSES =
+const STACKED_TEXT_CLASSES =
 	"col-start-1 row-start-1 px-1 max-md:text-[length:max(1em,16px)]";
 
 /**
@@ -84,6 +86,8 @@ export function InlineName({
 		}
 	}
 
+	const wrapClasses = wrapsOnPhone && WRAPS_ON_PHONE;
+
 	if (!editing) {
 		return (
 			<button
@@ -92,7 +96,7 @@ export function InlineName({
 				onClick={start}
 				className={cn(
 					"max-w-full cursor-text truncate rounded-md px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
-					wrapsOnPhone && WRAPS_ON_PHONE,
+					wrapClasses,
 					className,
 				)}
 			>
@@ -116,9 +120,9 @@ export function InlineName({
 			<span
 				aria-hidden="true"
 				className={cn(
-					TEXT_CLASSES,
+					STACKED_TEXT_CLASSES,
 					"invisible overflow-hidden whitespace-pre",
-					wrapsOnPhone && WRAPS_ON_PHONE,
+					wrapClasses,
 				)}
 			>
 				{draft || " "}
@@ -131,21 +135,23 @@ export function InlineName({
 				autoComplete="off"
 				autoFocus
 				{...(wrapsOnPhone ? { rows: 1, cols: 1 } : { size: 1 })}
-				onFocus={(event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-					event.currentTarget.select()
-				}
-				onChange={(
-					event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-				) =>
+				onFocus={(event: FocusEvent<BoxElement>) => {
+					// Backward, so that a name too long for its box shows its
+					// start, as it did before the click.
+					const box = event.currentTarget;
+					box.setSelectionRange(0, box.value.length, "backward");
+					box.scrollLeft = 0;
+				}}
+				onChange={(event: ChangeEvent<BoxElement>) =>
 					// A pasted line break would otherwise be saved in the name.
 					setDraft(event.target.value.replace(/[\r\n]+/g, " "))
 				}
 				onKeyDown={onKeyDown}
 				onBlur={() => void commit()}
 				className={cn(
-					TEXT_CLASSES,
+					STACKED_TEXT_CLASSES,
 					"w-full min-w-0 resize-none overflow-hidden whitespace-pre bg-transparent outline-none",
-					wrapsOnPhone && WRAPS_ON_PHONE,
+					wrapClasses,
 				)}
 			/>
 		</span>
