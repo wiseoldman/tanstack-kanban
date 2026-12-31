@@ -273,6 +273,53 @@ test("a Card dragged to the bottom edge of a long Column scrolls it and drops la
 	expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test("dragging a Card on past another Column shows no scrollbar there", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
+	await openNewBoard(page, ["To do", "Doing", "Done"]);
+	await addCard(page, "To do", "Moving");
+	await addCard(page, "Doing", "Resident");
+	const resident = await boxOf(cardsIn(page, "Doing").first());
+	const moving = await boxOf(cardsIn(page, "To do").first());
+
+	// Every frame: a scrollbar shows for as long as a Column's Cards overflow.
+	await page.evaluate(() => {
+		const overflowed = new Set<string>();
+		Object.assign(window, { overflowed });
+		const look = () => {
+			for (const el of document.querySelectorAll(
+				'[data-slot="column-cards"]',
+			)) {
+				if (el.scrollHeight > el.clientHeight) {
+					overflowed.add(el.closest("li")?.getAttribute("aria-label") ?? "?");
+				}
+			}
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+
+	await page.mouse.move(moving.x + 20, moving.y + 10);
+	await page.mouse.down();
+	// Onto the top half of the other Card, so that one moves down.
+	await page.mouse.move(resident.x + 20, resident.y + 8, { steps: 10 });
+	await expect(cardsIn(page, "Doing")).toHaveCount(2);
+	// Let it get all the way down before leaving.
+	await page.waitForTimeout(400);
+	const done = await boxOf(column(page, "Done"));
+	await page.mouse.move(done.x + done.width / 2, done.y + 60, { steps: 10 });
+	await expect(cardsIn(page, "Doing")).toHaveCount(1);
+	// And back up it glides.
+	await page.waitForTimeout(400);
+	await page.mouse.up();
+
+	expect(
+		await page.evaluate(() => [
+			...(window as unknown as { overflowed: Set<string> }).overflowed,
+		]),
+	).toEqual([]);
+});
+
 test("on a phone, a swipe over the Cards scrolls a long Column, moving nothing", async ({
 	page,
 	isMobile,
