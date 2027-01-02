@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 import { waitForHydration } from "./helpers/hydration";
 import { returnToTab } from "./helpers/navigation";
 import { serverFnCalls } from "./helpers/server-calls";
@@ -227,4 +228,87 @@ test("deleting the account signs out, and signing in again starts a fresh, empty
 	);
 	await page.goto("/templates");
 	await expect(page.getByText(/^None yet\./)).toBeVisible();
+});
+
+/** The sidebar's current Workspace; on phones it lives in the menu sheet. */
+async function currentWorkspace(page: Page) {
+	if (await page.getByRole("button", { name: "Open menu" }).isVisible()) {
+		await page.getByRole("button", { name: "Open menu" }).click();
+	}
+	return page.locator('[data-slot="current-workspace"]');
+}
+
+test("renaming the Workspace shows in the sidebar at once, and stays after a reload", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/settings" });
+	await waitForHydration(page);
+	await page.getByRole("tab", { name: "Workspace" }).click();
+	await expect(page).toHaveURL(/\/settings\?tab=workspace$/);
+	const field = page.getByLabel("Workspace name");
+	await expect(field).toHaveValue("Personal");
+
+	await field.fill("  Analytical Engine  ");
+	await page.getByRole("button", { name: "Save" }).click();
+	await expect(page.getByRole("status")).toHaveText("Saved.");
+
+	await expect(await currentWorkspace(page)).toHaveAttribute(
+		"title",
+		"Analytical Engine",
+	);
+	await page.reload();
+	await expect(field).toHaveValue("Analytical Engine");
+	await expect(
+		page.getByRole("tab", { name: "Workspace", selected: true }),
+	).toBeVisible();
+});
+
+test("Back returns to the tab that was showing", async ({ page }) => {
+	await signIn(page, { path: "/settings" });
+	await waitForHydration(page);
+	const account = page.getByRole("tab", { name: "Account", selected: true });
+	const workspace = page.getByRole("tab", {
+		name: "Workspace",
+		selected: true,
+	});
+	await expect(account).toBeVisible();
+
+	await page.getByRole("tab", { name: "Workspace" }).click();
+	await expect(workspace).toBeVisible();
+	await page.goBack();
+
+	await expect(account).toBeVisible();
+	await expect(page).toHaveURL(/\/settings$/);
+	await page.goForward();
+	await expect(workspace).toBeVisible();
+});
+
+test("the Workspace tab renames the Workspace the switcher shows", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/settings?tab=workspace" });
+	await waitForHydration(page);
+	const field = page.getByLabel("Workspace name");
+	const switcher = await currentWorkspace(page);
+
+	await clickUntil(switcher, page.getByRole("menu"));
+	await page.getByRole("menuitem", { name: "Create workspace" }).click();
+	const dialog = page.getByRole("dialog", { name: "Create workspace" });
+	await dialog.getByLabel("Name").fill("Side project");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(field).toHaveValue("Side project");
+	// The switch closes the phone's sheet too; typing before that is lost.
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	await field.fill("Day job");
+	await page.getByRole("button", { name: "Save" }).click();
+
+	await expect(page.getByRole("status")).toHaveText("Saved.");
+	await expect(await currentWorkspace(page)).toHaveAttribute(
+		"title",
+		"Day job",
+	);
+	await clickUntil(switcher, page.getByRole("menu"));
+	await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+	await expect(field).toHaveValue("Personal");
 });
