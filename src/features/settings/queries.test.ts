@@ -13,6 +13,7 @@ import { createLabel } from "#/features/labels/queries";
 import { cardLabel, label } from "#/features/labels/schema";
 import { createTemplate } from "#/features/templates/queries";
 import { template } from "#/features/templates/schema";
+import { workspace } from "#/features/workspaces/schema";
 
 import {
 	deleteUser,
@@ -173,6 +174,7 @@ describe("Deleting a User", () => {
 			verification,
 			board,
 			template,
+			workspace,
 			boardColumn,
 			card,
 			label,
@@ -202,6 +204,7 @@ describe("Deleting a User", () => {
 			verification: 1,
 			board: 1,
 			template: 1,
+			workspace: 1,
 			boardColumn: 2,
 			card: 2,
 			label: 2,

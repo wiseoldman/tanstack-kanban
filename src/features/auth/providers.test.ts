@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
+import { workspace } from "#/features/workspaces/schema";
 
 import { type Auth, createAuth, getSessionUser } from "./auth";
 import { latestLinkFor, type OutboxEntry } from "./outbox";
@@ -199,6 +200,20 @@ describe("auth (Google and GitHub)", () => {
 			name: "Ada Lovelace",
 		});
 	});
+
+	it.each(["google", "github"] as const)(
+		"gives a new User from %s a Personal Workspace",
+		async (provider) => {
+			const { cookie } = await signInWith(provider, {
+				email: "ada@example.com",
+				login: "ada",
+			});
+
+			expect(await db.select().from(workspace)).toMatchObject([
+				{ name: "Personal", ownerId: (await userFor(cookie))?.id },
+			]);
+		},
+	);
 
 	it("names a GitHub User after their login when the profile has no name", async () => {
 		const { cookie } = await signInWith("github", {

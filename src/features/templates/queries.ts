@@ -15,11 +15,17 @@ import { BOARD_NAME_MAX_LENGTH } from "../board/board-name.ts";
 import { type Holder, isUuid, ownsHolder } from "../board/holder.ts";
 import { checkRoomForCopy, checkUserHasRoom } from "../board/limit-checks.ts";
 import { keyBetween } from "../board/position.ts";
-import { boardName, cleanName, withNewBoardKey } from "../board/queries.ts";
+import {
+	boardName,
+	cleanName,
+	findBoard,
+	withNewBoardKey,
+} from "../board/queries.ts";
 import { type Board, board, boardColumn } from "../board/schema.ts";
 import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
 import { cardLabel, label } from "../labels/schema.ts";
+import { defaultWorkspace } from "../workspaces/queries.ts";
 import { findBuiltinTemplate, type TemplateContents } from "./builtin.ts";
 import { type Template, template } from "./schema.ts";
 
@@ -66,9 +72,10 @@ export async function createTemplate(
 ): Promise<Template> {
 	const name = templateName(values.name);
 	await checkUserHasRoom(db, ownerId, "templates");
+	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const [created] = await db
 		.insert(template)
-		.values({ name, ownerId })
+		.values({ name, ownerId, workspaceId })
 		.returning();
 	if (!created) throw new Error("Inserting a Template returned no row");
 	return created;
@@ -171,10 +178,17 @@ export async function makeTemplate(
 	const contents = await readContents(db, ownerId, { boardId });
 	if (!contents) return undefined;
 	await checkRoomForCopy(db, ownerId, "templates", contents);
+	// The Board's own Workspace; one without is in the User's oldest.
+	const source = await findBoard(db, ownerId, boardId);
+	const workspaceId =
+		source?.workspaceId ?? (await defaultWorkspace(db, ownerId)).id;
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,
-		db.insert(template).values({ id: templateId, name, ownerId }).getSQL(),
+		db
+			.insert(template)
+			.values({ id: templateId, name, ownerId, workspaceId })
+			.getSQL(),
 		{ templateId },
 		contents,
 	);
@@ -226,6 +240,7 @@ export async function copyContents(
 ): Promise<Board> {
 	const name = boardName(values.name);
 	await checkRoomForCopy(db, ownerId, "boards", contents);
+	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const boardId = crypto.randomUUID();
 	const lastCardNumber = contents.columns.reduce(
 		(sum, column) => sum + column.cards.length,
@@ -236,7 +251,14 @@ export async function copyContents(
 			db,
 			db
 				.insert(board)
-				.values({ id: boardId, name, ownerId, key, lastCardNumber })
+				.values({
+					id: boardId,
+					name,
+					ownerId,
+					workspaceId,
+					key,
+					lastCardNumber,
+				})
 				.getSQL(),
 			{ boardId },
 			contents,

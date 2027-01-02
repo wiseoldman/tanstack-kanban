@@ -1,7 +1,17 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
+import { workspace } from "#/features/workspaces/schema";
 
 import { type Auth, createAuth, getSessionUser } from "./auth";
 import { latestLinkFor, type OutboxEntry } from "./outbox";
@@ -72,6 +82,33 @@ describe("auth (magic link)", () => {
 			email: "ada.lovelace@example.com",
 			name: "ada.lovelace",
 		});
+	});
+
+	it("gives a new User a Personal Workspace, and no second one later", async () => {
+		const first = await openLink(await requestLink("ada@example.com"));
+		await openLink(await requestLink("ada@example.com"));
+
+		expect(await db.select().from(workspace)).toMatchObject([
+			{ name: "Personal", ownerId: (await userFor(first.cookie))?.id },
+		]);
+	});
+
+	it("signs the User in even when their Workspace can't be made", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		// The database is reused, so the constraint is dropped again.
+		await db.execute(
+			sql`ALTER TABLE "workspace" ADD CONSTRAINT "refuse_all" CHECK (false)`,
+		);
+		onTestFinished(async () => {
+			await db.execute(
+				sql`ALTER TABLE "workspace" DROP CONSTRAINT "refuse_all"`,
+			);
+		});
+
+		const { cookie } = await openLink(await requestLink("ada@example.com"));
+
+		expect(await userFor(cookie)).toMatchObject({ email: "ada@example.com" });
+		expect(console.error).toHaveBeenCalled();
 	});
 
 	it("reuses the User on a later sign-in", async () => {

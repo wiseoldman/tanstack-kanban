@@ -13,7 +13,8 @@ import { AppSidebar } from "./AppSidebar";
 
 /**
  * The layout every page lives in: the sidebar, the page beside it, and the
- * app's one toaster. `userMenu` fills the slot at the bottom of the sidebar.
+ * app's one toaster. `workspace` fills the slot above the navigation, and
+ * `userMenu` the one at the bottom of the sidebar.
  *
  * On desktop the page sits in a rounded frame and the sidebar collapses to
  * icons with its button. `sidebarOpen` is the state to start in, read from
@@ -23,16 +24,18 @@ import { AppSidebar } from "./AppSidebar";
 export function AppShell({
 	children,
 	userMenu,
+	workspace,
 	sidebarOpen = true,
 }: {
 	children: ReactNode;
 	userMenu?: ReactNode;
+	workspace?: ReactNode;
 	sidebarOpen?: boolean;
 }) {
 	return (
 		<TooltipProvider>
 			<SidebarProvider defaultOpen={sidebarOpen}>
-				<AppSidebar userMenu={userMenu} />
+				<AppSidebar userMenu={userMenu} workspace={workspace} />
 				{/* min-w-0: as a flex item the page would otherwise grow to its
 				    widest content, so a wide Board scrolls the whole document
 				    sideways instead of its own Columns list. The border makes

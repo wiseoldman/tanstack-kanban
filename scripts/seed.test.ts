@@ -17,6 +17,7 @@ import { card } from "../src/features/cards/schema.ts";
 import { cardLabel, label } from "../src/features/labels/schema.ts";
 import { findBuiltinTemplate } from "../src/features/templates/builtin.ts";
 import { readContents } from "../src/features/templates/queries.ts";
+import { workspace } from "../src/features/workspaces/schema.ts";
 import { giveDemoBoards, SEED_USER, seed, seedPreviewTester } from "./seed.ts";
 
 /** The User's Boards, each with what it holds. */
@@ -29,6 +30,20 @@ async function boardsOf(db: Db, ownerId: string) {
 			return { name: b.name, ...contents };
 		}),
 	);
+}
+
+/** The User's Workspaces, and the ids of the ones their Boards are in. */
+async function workspacesOf(db: Db, ownerId: string) {
+	const owned = await db
+		.select()
+		.from(workspace)
+		.where(eq(workspace.ownerId, ownerId));
+	const boards = await listBoards(db, ownerId);
+	return {
+		names: owned.map((w) => w.name),
+		boardsAreIn: new Set(boards.map((b) => b.workspaceId)),
+		ids: new Set(owned.map((w) => w.id)),
+	};
 }
 
 /** How many rows each table that a Board's copy writes to holds. */
@@ -83,6 +98,14 @@ describe("seed", () => {
 		expect(boards).toHaveLength(2);
 		expect(boardFrom(boards, "basic")).toBeDefined();
 		expect(boardFrom(boards, "software-development")).toBeDefined();
+	});
+
+	it("puts the seed User's demo Boards in their Personal Workspace", async () => {
+		await seed(db);
+
+		const { names, boardsAreIn, ids } = await workspacesOf(db, SEED_USER.id);
+		expect(names).toEqual(["Personal"]);
+		expect(boardsAreIn).toEqual(ids);
 	});
 
 	it("gives each demo Board Cards with and without Labels, and exactly one empty Column", async () => {
@@ -298,6 +321,18 @@ describe("seedPreviewTester", () => {
 		const boards = await boardsOf(db, tester?.id ?? "");
 		expect(boardFrom(boards, "basic")).toBeDefined();
 		expect(boardFrom(boards, "software-development")).toBeDefined();
+	});
+
+	it("puts the tester's demo Boards in their Personal Workspace", async () => {
+		await seedPreviewTester(db, "tester@example.test");
+		const [tester] = await usersWith("tester@example.test");
+
+		const { names, boardsAreIn, ids } = await workspacesOf(
+			db,
+			tester?.id ?? "",
+		);
+		expect(names).toEqual(["Personal"]);
+		expect(boardsAreIn).toEqual(ids);
 	});
 
 	it("adds nothing on a second run", async () => {

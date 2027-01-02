@@ -21,7 +21,8 @@ src/
 │   ├── board/              # Boards and their Columns
 │   ├── calendar/           # a Board's calendar view: Cards on their due dates, by month
 │   ├── cards/              # Cards: create, edit, move between Columns (not built yet)
-│   └── shell/              # the layout every signed-in page lives in: sidebar, user menu slot
+│   ├── shell/              # the layout every signed-in page lives in: sidebar, its Workspace and user menu slots
+│   └── workspaces/         # the named spaces Boards and Templates are in
 ├── components/ui/          # shared shadcn components
 ├── lib/                    # small shared helpers (useIsMobile)
 ├── db.ts                   # getDb(), migrateDb(), openMemoryDb()
@@ -55,6 +56,10 @@ sequenceDiagram
 ```
 
 `getRouter()` makes a query client per router (`src/query-client.ts`), so each server request has its own, and passes it to loaders as `context.queryClient`. `/settings` shows the pattern: `settingsQuery` (`src/features/settings/settings.query.ts`) says what to fetch, the loader puts it in the cache and the page reads it from there. What the server fetched is sent with the HTML, so the browser doesn't fetch it again on load. Data is fresh for 30 seconds; after that, opening the page or coming back to the tab refreshes it in the background, and a failed refresh leaves the page as it was. Offline, reads and changes fail at once rather than wait. A rename also runs `router.invalidate()`, because the User menu's name comes from the router. Signing out and Delete account clear the cache (`leaveSignedOut`), and so does the root route when it finds a different User signed in than the one the cache holds (`keepCacheFor`), as after signing in from another tab.
+
+### Workspaces
+
+Every Board and own Template is in a Workspace (`src/features/workspaces`), owned by one User. Sign-up makes a User's "Personal" one, and `defaultWorkspace` makes it on need for a User without. The root route's loader puts the current one in the query cache (`currentWorkspaceQuery`) for the sidebar. A Board or Template with no `workspace_id`, written by code from before Workspaces, counts as in its owner's oldest. Each User has only one so far, so the lists are still by owner.
 
 ### The Boards and Templates lists
 

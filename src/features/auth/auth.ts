@@ -9,6 +9,7 @@ import {
 	displayNameError,
 	fitDisplayName,
 } from "#/features/settings/display-name";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 import { keepPreviewTesterLink } from "./preview-tester";
@@ -83,6 +84,16 @@ export function createAuth({
 								image: isHttpsUrl(user.image) ? user.image : null,
 							},
 						};
+					},
+					// Every User starts with a "Personal" Workspace. A failure
+					// mustn't fail the sign-in, whose link is already used up:
+					// they get it when first needed instead.
+					after: async (user) => {
+						try {
+							await defaultWorkspace(db, user.id);
+						} catch (error) {
+							console.error("Couldn't make a new User's Workspace", error);
+						}
 					},
 				},
 				update: {

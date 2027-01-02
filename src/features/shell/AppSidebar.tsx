@@ -23,7 +23,13 @@ import { navItems } from "./nav-items";
  * The app's navigation. On desktop it collapses to an icon rail; on phones
  * it is a Sheet.
  */
-export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
+export function AppSidebar({
+	userMenu,
+	workspace,
+}: {
+	userMenu?: ReactNode;
+	workspace?: ReactNode;
+}) {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
 	const { setOpenMobile, state, isMobile } = useSidebar();
 	const collapsed = state === "collapsed" && !isMobile;
@@ -51,6 +57,7 @@ export function AppSidebar({ userMenu }: { userMenu?: ReactNode }) {
 				<CollapseButton />
 			</SidebarHeader>
 			<SidebarContent>
+				{workspace && <SidebarGroup className="pb-0">{workspace}</SidebarGroup>}
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<nav aria-label="Main">

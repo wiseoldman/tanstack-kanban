@@ -16,6 +16,7 @@ import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
 import { refuseNullCharacter } from "../errors/null-character.ts";
 import { PlannedError } from "../errors/planned-error.ts";
+import { defaultWorkspace } from "../workspaces/queries.ts";
 import { boardKey, isBoardKey, normalizeBoardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
@@ -97,7 +98,7 @@ export async function findBoard(
 }
 
 /**
- * A new, blank Board owned by the User, with a Board key from its name
+ * A new, blank Board owned by the User, in their Workspace, with a Board key from its name
  * (`withNewBoardKey`). Names are trimmed and may repeat; blank ones, and
  * ones over BOARD_NAME_MAX_LENGTH, throw, and so does one Board more than
  * the User can have (limits.ts).
@@ -109,10 +110,11 @@ export async function createBoard(
 ): Promise<Board> {
 	const name = boardName(values.name);
 	await checkUserHasRoom(db, ownerId, "boards");
+	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const created = await withNewBoardKey(db, ownerId, name, async (key) => {
 		const [inserted] = await db
 			.insert(board)
-			.values({ name, ownerId, key })
+			.values({ name, ownerId, workspaceId, key })
 			.returning();
 		return inserted;
 	});
