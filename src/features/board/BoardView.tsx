@@ -12,8 +12,7 @@ import {
 	parseLabelFilter,
 	serializeLabelFilter,
 } from "#/features/labels/filter";
-import { copyTemplateFn } from "#/features/templates/templates.functions";
-import { useWorkspaces } from "#/features/workspaces/workspace-queries";
+import { useCopyToWorkspace } from "#/features/templates/use-copy-to-workspace";
 
 import {
 	type BoardActions,
@@ -75,8 +74,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
  * `changeKey`, on a Board, puts Edit key there, starting from `boardKey`.
- * A Template has Copy to workspace there while the User has another
- * Workspace than the one shown, which is the Template's.
+ * A Template has Copy to workspace there while the User has a Workspace
+ * other than the Template's.
  */
 export function BoardView({
 	kind,
@@ -140,20 +139,10 @@ export function BoardView({
 		deleteBoard: () => leaveAfter(remove, leave),
 	};
 
-	const { all = [], current } = useWorkspaces();
-	const otherWorkspaces = all.filter((w) => w.id !== current?.id);
-	const copyToWorkspace =
-		"templateId" in holder && otherWorkspaces.length > 0
-			? {
-					workspaces: otherWorkspaces,
-					onCopy: (workspaceId: string) =>
-						saved(() =>
-							copyTemplateFn({
-								data: { templateId: holder.templateId, workspaceId },
-							}),
-						),
-				}
-			: undefined;
+	const copyToWorkspace = useCopyToWorkspace(
+		"templateId" in holder ? holder.templateId : undefined,
+		saved,
+	);
 
 	/** A key that can't be used isn't a failed save: it comes back as why. */
 	async function editKey(
