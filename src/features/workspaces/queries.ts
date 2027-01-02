@@ -10,7 +10,7 @@ import { type Workspace, workspace } from "./schema.ts";
 // Workspaces: another User's behaves exactly like a missing one.
 
 /** The name of the Workspace every User starts with. */
-export const DEFAULT_WORKSPACE_NAME = "Personal";
+const DEFAULT_WORKSPACE_NAME = "Personal";
 
 /**
  * The User's oldest Workspace, making their "Personal" one if they have none:

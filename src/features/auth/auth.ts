@@ -85,10 +85,15 @@ export function createAuth({
 							},
 						};
 					},
-					// Every User starts with a "Personal" Workspace. Should this
-					// fail, they get it when first needed instead.
+					// Every User starts with a "Personal" Workspace. A failure
+					// mustn't fail the sign-in, whose link is already used up:
+					// they get it when first needed instead.
 					after: async (user) => {
-						await defaultWorkspace(db, user.id);
+						try {
+							await defaultWorkspace(db, user.id);
+						} catch (error) {
+							console.error("Couldn't make a new User's Workspace", error);
+						}
 					},
 				},
 				update: {

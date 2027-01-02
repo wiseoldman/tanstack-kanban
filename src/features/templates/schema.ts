@@ -12,7 +12,8 @@ import { user } from "../auth/schema.ts";
 import { workspace } from "../workspaces/schema.ts";
 
 /**
- * A User's own Template (GLOSSARY.md): a name and an owner. Its Columns,
+ * A User's own Template (GLOSSARY.md): a name, an owner and a Workspace,
+ * deleted with either. Its Columns,
  * their Cards and its Labels point at it the way a Board's point at the
  * Board. Deleting the User deletes their Templates, and deleting a Template
  * deletes its contents, never Boards made from it.
