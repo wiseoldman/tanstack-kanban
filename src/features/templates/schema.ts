@@ -9,6 +9,7 @@ import {
 
 // Relative `.ts` import so Node can load this file directly (the seed script).
 import { user } from "../auth/schema.ts";
+import { workspace } from "../workspaces/schema.ts";
 
 /**
  * A User's own Template (GLOSSARY.md): a name and an owner. Its Columns,
@@ -24,6 +25,10 @@ export const template = pgTable(
 		ownerId: text("owner_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
+		/** Like `board.workspace_id`. */
+		workspaceId: uuid("workspace_id").references(() => workspace.id, {
+			onDelete: "cascade",
+		}),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -36,7 +41,10 @@ export const template = pgTable(
 			.defaultNow()
 			.$onUpdate(() => new Date()),
 	},
-	(t) => [index("template_owner_id_idx").on(t.ownerId)],
+	(t) => [
+		index("template_owner_id_idx").on(t.ownerId),
+		index("template_workspace_id_idx").on(t.workspaceId),
+	],
 );
 
 export type Template = typeof template.$inferSelect;

@@ -5,12 +5,16 @@ A personal kanban app: signed-in users organise work as cards moving across the 
 ## Language
 
 **User**:
-A person who signs in. Each **User** owns their own **Boards** and **Templates**, and no one else sees them.
+A person who signs in. Each **User** owns their own **Workspaces**, and with them the **Boards** and **Templates** in those, and no one else sees them.
 _Avoid_: Account, member
 
+**Workspace**:
+A named space owned by one **User** that holds **Boards** and **Templates**. Every **User** has at least one, starting with "Personal". Deleting a **Workspace** deletes what it holds.
+_Avoid_: Team, organisation, folder, account
+
 **Board**:
-A named surface owned by one **User** that holds an ordered set of **Columns** and its own **Labels**.
-_Avoid_: Project, workspace
+A named surface in one of a **User**'s **Workspaces** that holds an ordered set of **Columns** and its own **Labels**.
+_Avoid_: Project
 
 **Archived**:
 A state of a **Board** its **User** has put away: it leaves the Active list of **Boards** for the Archived one, and stays fully editable. A **Board** that isn't archived is active. Archiving can be undone, unlike deleting.
@@ -49,5 +53,5 @@ A named, coloured tag that belongs to one **Board** or **Template** and marks **
 _Avoid_: Tag, category
 
 **Template**:
-A named blueprint of **Columns**, **Cards** and **Labels** that a new **Board** can be created from. The new **Board** gets a copy of it once, and later changes to the **Template** never reach **Boards** already made from it. Some **Templates** are built in and can't be changed; the others belong to a **User**. A **Board** made without a **Template** starts empty.
+A named blueprint of **Columns**, **Cards** and **Labels** that a new **Board** can be created from. The new **Board** gets a copy of it once, and later changes to the **Template** never reach **Boards** already made from it. Some **Templates** are built in and can't be changed; the others belong to a **User** and are in one of their **Workspaces**; built-in ones are in none. A **Board** made without a **Template** starts empty.
 _Avoid_: Preset, layout, board type

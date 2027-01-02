@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Db, openMemoryDb } from "#/db";
+import { workspace } from "#/features/workspaces/schema";
 
 import { type Auth, createAuth, getSessionUser } from "./auth";
 import { latestLinkFor, type OutboxEntry } from "./outbox";
@@ -72,6 +73,15 @@ describe("auth (magic link)", () => {
 			email: "ada.lovelace@example.com",
 			name: "ada.lovelace",
 		});
+	});
+
+	it("gives a new User a Personal Workspace, and no second one later", async () => {
+		const first = await openLink(await requestLink("ada@example.com"));
+		await openLink(await requestLink("ada@example.com"));
+
+		expect(await db.select().from(workspace)).toMatchObject([
+			{ name: "Personal", ownerId: (await userFor(first.cookie))?.id },
+		]);
 	});
 
 	it("reuses the User on a later sign-in", async () => {

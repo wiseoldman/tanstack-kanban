@@ -9,6 +9,7 @@ import {
 	displayNameError,
 	fitDisplayName,
 } from "#/features/settings/display-name";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 
 import { MAGIC_LINK_TTL_SECONDS } from "./link-ttl";
 import { keepPreviewTesterLink } from "./preview-tester";
@@ -83,6 +84,11 @@ export function createAuth({
 								image: isHttpsUrl(user.image) ? user.image : null,
 							},
 						};
+					},
+					// Every User starts with a "Personal" Workspace. Should this
+					// fail, they get it when first needed instead.
+					after: async (user) => {
+						await defaultWorkspace(db, user.id);
 					},
 				},
 				update: {

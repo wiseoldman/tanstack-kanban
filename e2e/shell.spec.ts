@@ -162,6 +162,28 @@ test("Templates and Settings are each the one current item on their pages (#238)
 	}
 });
 
+/** The sidebar's Workspace, above Boards and Templates. */
+const currentWorkspace = (page: Page) =>
+	page.locator('[data-slot="current-workspace"]');
+
+test("the sidebar names the Workspace above the navigation, and the server renders it (#360)", async ({
+	page,
+	isMobile,
+}) => {
+	await inSidebar(page, isMobile, async () => {
+		const workspace = currentWorkspace(page);
+		await expect(workspace.getByText("Personal")).toBeVisible();
+		await expect(workspace.getByText("P", { exact: true })).toBeVisible();
+		const below = (await nav(page).boundingBox())?.y ?? 0;
+		expect((await workspace.boundingBox())?.y).toBeLessThan(below);
+	});
+	// A phone's sheet isn't in the server's HTML.
+	if (!isMobile) {
+		const html = await (await page.request.get("/")).text();
+		expect(html).toContain('data-slot="current-workspace"');
+	}
+});
+
 test.describe("desktop", () => {
 	test.skip(({ isMobile }) => isMobile, "desktop layout only");
 
@@ -240,6 +262,19 @@ test.describe("desktop sidebar collapse", () => {
 		await expandButton(page).click();
 		await expect(sidebar(page)).toHaveAttribute("data-state", "expanded");
 		await expect(collapseButton(page)).toBeVisible();
+	});
+
+	test("the icon rail shows the Workspace's initial (#360)", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		await collapse(page);
+
+		const workspace = currentWorkspace(page);
+		await expect(workspace.getByText("P", { exact: true })).toBeVisible();
+		// The name is kept for screen readers only.
+		const name = await workspace.getByText("Personal").boundingBox();
+		expect(name?.width).toBeLessThanOrEqual(1);
 	});
 
 	test("in the icon rail, Boards is the one current item on a Board (#238)", async ({

@@ -20,6 +20,8 @@ import { AppShell } from "#/features/shell/AppShell";
 import { readSidebarOpen } from "#/features/shell/sidebar-state";
 import { readTheme } from "#/features/theme/read-theme";
 import { ThemedHtml, ThemeProvider } from "#/features/theme/ThemeProvider";
+import { CurrentWorkspace } from "#/features/workspaces/CurrentWorkspace";
+import { currentWorkspaceQuery } from "#/features/workspaces/workspace-queries";
 import { keepCacheFor, leaveSignedOut } from "#/query-client";
 
 import appCss from "../styles.css?url";
@@ -47,6 +49,14 @@ export const Route = createRootRouteWithContext<{
 			theme: readTheme(),
 			activityTab: readActivityTab(),
 		};
+	},
+	// The sidebar's Workspace, so the server renders it. A failure leaves the
+	// sidebar without it rather than taking the page down.
+	loader: async ({ context }) => {
+		if (!context.user) return;
+		await context.queryClient
+			.ensureQueryData(currentWorkspaceQuery)
+			.catch(() => {});
 	},
 	head: () => ({
 		meta: [
@@ -109,6 +119,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 						<AppShell
 							sidebarOpen={sidebarOpen}
 							userMenu={<UserMenu user={user} onSignOut={signOut} />}
+							workspace={<CurrentWorkspace />}
 						>
 							<ActivityTabProvider initial={activityTab}>
 								{children}

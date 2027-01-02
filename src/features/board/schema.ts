@@ -14,6 +14,7 @@ import {
 // Relative `.ts` imports so Node can load this file directly (the seed script).
 import { user } from "../auth/schema.ts";
 import { template } from "../templates/schema.ts";
+import { workspace } from "../workspaces/schema.ts";
 
 /** A named surface owned by one User that holds Columns, and their Cards (GLOSSARY.md). */
 export const board = pgTable(
@@ -25,6 +26,14 @@ export const board = pgTable(
 		ownerId: text("owner_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
+		/**
+		 * The Workspace the Board is in. Deleting it deletes the Board. Null
+		 * only for a Board written by code from before Workspaces (#360), which
+		 * counts as in its owner's oldest one; #365 makes it required.
+		 */
+		workspaceId: uuid("workspace_id").references(() => workspace.id, {
+			onDelete: "cascade",
+		}),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -59,6 +68,7 @@ export const board = pgTable(
 	},
 	(t) => [
 		index("board_owner_id_idx").on(t.ownerId),
+		index("board_workspace_id_idx").on(t.workspaceId),
 		unique("board_owner_id_key_key").on(t.ownerId, t.key),
 	],
 );
