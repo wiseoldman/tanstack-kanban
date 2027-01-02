@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
 import { readView } from "#/features/board/view";
-import { defaultWorkspace } from "#/features/workspaces/queries";
+import { workspaceIdOf } from "#/features/workspaces/queries";
 
 import {
 	createBoardFromTemplate,
@@ -50,9 +50,7 @@ export const getTemplate = createServerFn({ method: "GET" })
 		if (!template) return null;
 		return {
 			template,
-			workspaceId:
-				template.workspaceId ??
-				(await defaultWorkspace(db, context.user.id)).id,
+			workspaceId: await workspaceIdOf(db, context.user.id, template),
 			...(await readView(db, context.user.id, { templateId: template.id })),
 		};
 	});

@@ -129,3 +129,12 @@ export async function inWorkspace(
 	const named = eq(column, workspaceId);
 	return oldest.id === workspaceId ? (or(named, isNull(column)) as SQL) : named;
 }
+
+/** The id of the Workspace a Board or Template of the User's counts as in. */
+export async function workspaceIdOf(
+	db: Db,
+	ownerId: string,
+	row: { workspaceId: string | null },
+): Promise<string> {
+	return row.workspaceId ?? (await defaultWorkspace(db, ownerId)).id;
+}

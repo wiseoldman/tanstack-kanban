@@ -29,6 +29,13 @@ import {
 } from "./workspace-queries";
 import { createWorkspaceFn } from "./workspaces.functions";
 
+declare module "@tanstack/react-router" {
+	interface HistoryState {
+		/** The Workspace to switch to once this navigation goes ahead. */
+		switchTo?: string;
+	}
+}
+
 type Workspaces = NonNullable<ReturnType<typeof useWorkspaces>["all"]>;
 
 /**
@@ -56,32 +63,38 @@ export function WorkspaceSwitcher({
 	const router = useRouter();
 	const queryClient = useQueryClient();
 	const { setOpenMobile } = useSidebar();
+	/** The Workspace picked last: lists that load later don't win over it. */
+	const picked = useRef("");
 
 	async function switchTo(workspaceId: string) {
-		if (
-			workspaceId === queryClient.getQueryData(currentWorkspaceIdQuery.queryKey)
-		)
-			return;
+		picked.current = workspaceId;
+		const held = queryClient.getQueryData(currentWorkspaceIdQuery.queryKey);
+		if (workspaceId === held) return;
 		try {
 			await prepare(workspaceId);
 		} catch {
 			toast.error("Couldn't switch workspace. Try again.");
 			return;
 		}
+		if (picked.current !== workspaceId) return;
+		setOpenMobile(false);
 		const away = pageLeftBySwitching(router.state.location.pathname);
 		if (!away) {
 			switchWorkspace(queryClient, workspaceId);
-			setOpenMobile(false);
 			return;
 		}
 		// Switch once leaving is certain: unsaved text can keep the User here.
+		// The mark tells this navigation from a later one to the same page.
 		const stop = router.subscribe("onBeforeLoad", ({ toLocation }) => {
 			stop();
-			if (toLocation.pathname === away) {
+			if (toLocation.state.switchTo === workspaceId) {
 				switchWorkspace(queryClient, workspaceId);
 			}
 		});
-		await router.navigate({ to: away });
+		await router.navigate({
+			to: away,
+			state: (state) => ({ ...state, switchTo: workspaceId }),
+		});
 	}
 
 	const create = useMutation({

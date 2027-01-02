@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
+import { addColumn } from "./helpers/columns";
 import { waitForHydration } from "./helpers/hydration";
 import { goTo } from "./helpers/navigation";
 
@@ -128,6 +129,42 @@ test("switching on a Board goes to the other Workspace's Boards, and a link back
 	await expectWorkspace(page, "Personal");
 	await goTo(page, "Boards");
 	await expect(main(page).getByRole("link", { name: "Garden" })).toBeVisible();
+});
+
+test("links to a Card and to an own Template switch to their Workspace", async ({
+	page,
+}) => {
+	const garden = await createBoard(page, "Garden");
+	await page.goto(garden);
+	await waitForHydration(page);
+	await addColumn(page, "To do");
+	await page.getByRole("button", { name: "Add card" }).click();
+	await page.getByRole("textbox", { name: "Title" }).fill("Dig");
+	await page.keyboard.press("Enter");
+	await page.getByRole("button", { name: /Dig/ }).click();
+	await expect(page).toHaveURL(/\/cards\//);
+	const card = new URL(page.url()).pathname;
+
+	await page.goto("/templates");
+	await waitForHydration(page);
+	await page.getByRole("button", { name: "New" }).click();
+	const dialog = page.getByRole("dialog", { name: "New template" });
+	await dialog.getByLabel("Name").fill("Chores");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(heading(page, "Chores")).toBeVisible();
+	const template = new URL(page.url()).pathname;
+
+	await createWorkspace(page, "Work");
+	await expect(page).toHaveURL("/templates");
+
+	await page.goto(template);
+	await waitForHydration(page);
+	await expectWorkspace(page, "Personal");
+
+	await switchTo(page, "Work");
+	await page.goto(card);
+	await waitForHydration(page);
+	await expectWorkspace(page, "Personal");
 });
 
 test("a Board made in one tab goes in the Workspace that tab shows", async ({

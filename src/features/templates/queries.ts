@@ -26,9 +26,9 @@ import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
 import { cardLabel, label } from "../labels/schema.ts";
 import {
-	defaultWorkspace,
 	inWorkspace,
 	targetWorkspace,
+	workspaceIdOf,
 } from "../workspaces/queries.ts";
 import { findBuiltinTemplate, type TemplateContents } from "./builtin.ts";
 import { type Template, template } from "./schema.ts";
@@ -197,8 +197,9 @@ export async function makeTemplate(
 	await checkRoomForCopy(db, ownerId, "templates", contents);
 	// The Board's own Workspace; one without is in the User's oldest.
 	const source = await findBoard(db, ownerId, boardId);
-	const workspaceId =
-		source?.workspaceId ?? (await defaultWorkspace(db, ownerId)).id;
+	const workspaceId = await workspaceIdOf(db, ownerId, {
+		workspaceId: source?.workspaceId ?? null,
+	});
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,

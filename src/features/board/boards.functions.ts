@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
-import { defaultWorkspace } from "#/features/workspaces/queries";
+import { workspaceIdOf } from "#/features/workspaces/queries";
 
 import { type Holder, holderInput } from "./holder";
 import {
@@ -57,8 +57,7 @@ export const getBoard = createServerFn({ method: "GET" })
 		if (!board) return null;
 		return {
 			board,
-			workspaceId:
-				board.workspaceId ?? (await defaultWorkspace(db, context.user.id)).id,
+			workspaceId: await workspaceIdOf(db, context.user.id, board),
 			...(await readView(db, context.user.id, { boardId: board.id })),
 		};
 	});
