@@ -27,9 +27,9 @@ export const template = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		/** Like `board.workspace_id`. */
-		workspaceId: uuid("workspace_id").references(() => workspace.id, {
-			onDelete: "cascade",
-		}),
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),

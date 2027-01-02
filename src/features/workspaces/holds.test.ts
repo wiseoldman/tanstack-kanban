@@ -56,24 +56,11 @@ describe("what a Workspace holds", () => {
 		expect(made?.workspaceId).toBe(other?.id);
 	});
 
-	it("makes a Template of a Board with no Workspace in the User's oldest one", async () => {
-		const [source] = await db
-			.insert(board)
-			.values({ name: "Garden", ownerId: "ada", key: "GAR" })
-			.returning();
-
-		const made = await makeTemplate(db, "ada", source?.id ?? "", {
-			name: "Sprint",
-		});
-
-		expect(made?.workspaceId).toBe((await defaultWorkspace(db, "ada")).id);
-	});
-
 	it("deletes its Boards and Templates with it", async () => {
 		const held = await createBoard(db, "ada", { name: "Garden" });
 		await createTemplate(db, "ada", { name: "Sprint" });
 
-		await db.delete(workspace).where(eq(workspace.id, held.workspaceId ?? ""));
+		await db.delete(workspace).where(eq(workspace.id, held.workspaceId));
 
 		expect(await db.select().from(board)).toEqual([]);
 		expect(await db.$count(workspace)).toBe(0);

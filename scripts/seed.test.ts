@@ -17,6 +17,7 @@ import { card } from "../src/features/cards/schema.ts";
 import { cardLabel, label } from "../src/features/labels/schema.ts";
 import { findBuiltinTemplate } from "../src/features/templates/builtin.ts";
 import { readContents } from "../src/features/templates/queries.ts";
+import { defaultWorkspace } from "../src/features/workspaces/queries.ts";
 import { workspace } from "../src/features/workspaces/schema.ts";
 import { giveDemoBoards, SEED_USER, seed, seedPreviewTester } from "./seed.ts";
 
@@ -190,6 +191,7 @@ describe("seed", () => {
 			id: "00000000-0000-4000-8000-000000000001",
 			name: "Getting started",
 			ownerId: SEED_USER.id,
+			workspaceId: (await defaultWorkspace(db, SEED_USER.id)).id,
 			key: "GS",
 		});
 

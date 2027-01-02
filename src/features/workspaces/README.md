@@ -9,7 +9,7 @@ The named spaces a User's Boards and Templates are in (GLOSSARY.md). Each is pri
 - `rename.ts`, `rename.functions.ts`: renaming, from Settings. Names follow the Board name rules.
 - `migrations-testing.ts`: for migration tests.
 
-A User gets "Personal" when they sign up (`../auth/auth.ts`), and everyone from before got it from the migration. `board.workspace_id` and `template.workspace_id` may still be null, for rows written by older code during a deploy: such a row counts as in its owner's oldest Workspace.
+A User gets "Personal" when they sign up (`../auth/auth.ts`), and everyone from before got it from the migration. Every Board and Template is in one: `board.workspace_id` and `template.workspace_id` are required.
 
 ## Which Workspace a page shows
 

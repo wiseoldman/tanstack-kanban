@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
-import { workspaceIdOf } from "#/features/workspaces/queries";
 
 import { type Holder, holderInput } from "./holder";
 import {
@@ -44,7 +43,7 @@ export const getBoards = createServerFn({ method: "GET" })
  * One of the User's Boards with its Columns in order, its Cards (Column by
  * Column, in order, each with the ids of the Labels it carries) and its
  * Labels by name, for the board view, or null when it is missing or someone
- * else's. `workspaceId` is the Workspace it counts as in.
+ * else's. `workspaceId` is the Workspace it is in.
  */
 export const getBoard = createServerFn({ method: "GET" })
 	.middleware([requireUser])
@@ -57,7 +56,7 @@ export const getBoard = createServerFn({ method: "GET" })
 		if (!board) return null;
 		return {
 			board,
-			workspaceId: await workspaceIdOf(db, context.user.id, board),
+			workspaceId: board.workspaceId,
 			...(await readView(db, context.user.id, { boardId: board.id })),
 		};
 	});

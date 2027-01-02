@@ -25,11 +25,7 @@ import { type Board, board, boardColumn } from "../board/schema.ts";
 import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
 import { cardLabel, label } from "../labels/schema.ts";
-import {
-	inWorkspace,
-	targetWorkspace,
-	workspaceIdOf,
-} from "../workspaces/queries.ts";
+import { inWorkspace, targetWorkspace } from "../workspaces/queries.ts";
 import { findBuiltinTemplate, type TemplateContents } from "./builtin.ts";
 import { type Template, template } from "./schema.ts";
 
@@ -51,7 +47,7 @@ export async function listTemplates(
 	const held =
 		workspaceId === undefined
 			? undefined
-			: await inWorkspace(db, ownerId, template.workspaceId, workspaceId);
+			: inWorkspace(template.workspaceId, workspaceId);
 	// Spelled out with the table's name: in a one-table select Drizzle writes
 	// `template.id` as a bare "id", which the subquery would read as its own.
 	const templateId = sql`"template"."id"`;
@@ -195,11 +191,9 @@ export async function makeTemplate(
 	const contents = await readContents(db, ownerId, { boardId });
 	if (!contents) return undefined;
 	await checkRoomForCopy(db, ownerId, "templates", contents);
-	// The Board's own Workspace; one without is in the User's oldest.
 	const source = await findBoard(db, ownerId, boardId);
-	const workspaceId = await workspaceIdOf(db, ownerId, {
-		workspaceId: source?.workspaceId ?? null,
-	});
+	if (!source) return undefined;
+	const { workspaceId } = source;
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,

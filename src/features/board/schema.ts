@@ -26,14 +26,10 @@ export const board = pgTable(
 		ownerId: text("owner_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		/**
-		 * The Workspace the Board is in. Deleting it deletes the Board. Null
-		 * only for a Board written by code from before Workspaces (#360), which
-		 * counts as in its owner's oldest one; #365 makes it required.
-		 */
-		workspaceId: uuid("workspace_id").references(() => workspace.id, {
-			onDelete: "cascade",
-		}),
+		/** The Workspace the Board is in. Deleting it deletes the Board. */
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),

@@ -20,6 +20,7 @@ import {
 	makeTemplate,
 } from "#/features/templates/queries";
 import { template } from "#/features/templates/schema";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 
 import type { Holder } from "./holder";
 import {
@@ -64,17 +65,22 @@ describe("Limits on what a User can create", () => {
 	// These fill a User up with plain inserts, which know no limits, so a test
 	// can also start past one.
 	async function giveBoards(ownerId: string, count: number) {
-		await db
-			.insert(board)
-			.values(
-				numbers(count).map((n) => ({ name: "B", ownerId, key: `Z${n}` })),
-			);
+		const { id: workspaceId } = await defaultWorkspace(db, ownerId);
+		await db.insert(board).values(
+			numbers(count).map((n) => ({
+				name: "B",
+				ownerId,
+				workspaceId,
+				key: `Z${n}`,
+			})),
+		);
 	}
 
 	async function giveTemplates(ownerId: string, count: number) {
+		const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 		await db
 			.insert(template)
-			.values(numbers(count).map(() => ({ name: "T", ownerId })));
+			.values(numbers(count).map(() => ({ name: "T", ownerId, workspaceId })));
 	}
 
 	/** Cards in a Column of a Template of their own; returns that Template's id. */

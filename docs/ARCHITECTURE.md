@@ -59,7 +59,7 @@ sequenceDiagram
 
 ### Workspaces
 
-Every Board and own Template is in a Workspace (`src/features/workspaces`), owned by one User. Sign-up makes a User's "Personal" one, and `defaultWorkspace` makes it on need for a User without. The root route's loader puts the current one in the query cache (`currentWorkspaceQuery`) for the sidebar. A Board or Template with no `workspace_id`, written by code from before Workspaces, counts as in its owner's oldest. Each User has only one so far, so the lists are still by owner.
+Every Board and own Template is in a Workspace (`src/features/workspaces`), owned by one User. Sign-up makes a User's "Personal" one, and `defaultWorkspace` makes it on need for a User without. The root route's loader puts the current one in the query cache (`currentWorkspaceQuery`) for the sidebar. The lists are still by owner.
 
 ### The Boards and Templates lists
 

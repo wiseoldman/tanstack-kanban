@@ -72,7 +72,7 @@ export async function listBoardsWithCardCounts(
 	const held =
 		workspaceId === undefined
 			? undefined
-			: await inWorkspace(db, ownerId, board.workspaceId, workspaceId);
+			: inWorkspace(board.workspaceId, workspaceId);
 	// Left joins keep Boards with no Columns or no Cards, at 0. Grouping by
 	// the primary key lets Postgres select every Board column.
 	return db

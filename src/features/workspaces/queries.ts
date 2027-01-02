@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 // Relative `.ts` imports so Node can load this file directly, like the Board
@@ -18,7 +18,7 @@ const DEFAULT_WORKSPACE_NAME = "Personal";
 /**
  * The User's oldest Workspace, making their "Personal" one if they have none:
  * a User made by code from before Workspaces (#360) gets it when first
- * needed. A Board or Template with no Workspace counts as in this one.
+ * needed.
  */
 export async function defaultWorkspace(
 	db: Db,
@@ -116,25 +116,10 @@ export async function targetWorkspace(
 
 /**
  * Rows whose `column` puts them in this Workspace, for a query already scoped
- * to the owner. A row with none counts as in the owner's oldest.
+ * to the owner.
  */
-export async function inWorkspace(
-	db: Db,
-	ownerId: string,
-	column: PgColumn,
-	workspaceId: string,
-): Promise<SQL> {
-	if (!isUuid(workspaceId)) return sql`false`;
-	const oldest = await defaultWorkspace(db, ownerId);
-	const named = eq(column, workspaceId);
-	return oldest.id === workspaceId ? (or(named, isNull(column)) as SQL) : named;
-}
-
-/** The id of the Workspace a Board or Template of the User's counts as in. */
-export async function workspaceIdOf(
-	db: Db,
-	ownerId: string,
-	row: { workspaceId: string | null },
-): Promise<string> {
-	return row.workspaceId ?? (await defaultWorkspace(db, ownerId)).id;
+export function inWorkspace(column: PgColumn, workspaceId: string): SQL {
+	// The id comes from a cookie or a URL: anything but a UUID would make
+	// Postgres throw.
+	return isUuid(workspaceId) ? eq(column, workspaceId) : sql`false`;
 }

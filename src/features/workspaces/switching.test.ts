@@ -7,7 +7,6 @@ import {
 	createBoard,
 	listBoardsWithCardCounts,
 } from "#/features/board/queries";
-import { board } from "#/features/board/schema";
 import {
 	createBoardFromTemplate,
 	createTemplate,
@@ -81,15 +80,6 @@ describe("more than one Workspace", () => {
 		expect(await boardNames(work)).toEqual(["Sprint 1", "Launch"]);
 		expect(await templateNames(personal)).toEqual(["Chores"]);
 		expect(await templateNames(work)).toEqual(["Retro"]);
-	});
-
-	it("counts a Board with no Workspace as in the oldest", async () => {
-		await db
-			.insert(board)
-			.values({ name: "Garden", ownerId: "ada", key: "GAR" });
-
-		expect(await boardNames(personal)).toEqual(["Garden"]);
-		expect(await boardNames(work)).toEqual([]);
 	});
 
 	it("keeps Board keys unique across a User's Workspaces", async () => {
