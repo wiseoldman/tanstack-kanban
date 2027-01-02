@@ -194,17 +194,54 @@ export async function makeTemplate(
 	const source = await findBoard(db, ownerId, boardId);
 	if (!source) return undefined;
 	const { workspaceId } = source;
+	return writeTemplate(db, { name, ownerId, workspaceId }, contents);
+}
+
+/**
+ * Copy to workspace: a new Template in the Workspace `workspaceId` with the
+ * same name and a copy of the contents of the User's own Template, or
+ * undefined when that is missing or not theirs. A Workspace that is missing
+ * or not theirs throws "Not found", and a copy that would pass a limit
+ * (board/limits.ts) throws; either way nothing is saved. Later changes to
+ * either never reach the other.
+ */
+export async function copyTemplate(
+	db: Db,
+	ownerId: string,
+	templateId: string,
+	values: { workspaceId: string },
+): Promise<Template | undefined> {
+	const source = await findTemplate(db, ownerId, templateId);
+	if (!source) return undefined;
+	const { id: workspaceId } = await targetWorkspace(
+		db,
+		ownerId,
+		values.workspaceId,
+	);
+	const contents = await readContents(db, ownerId, { templateId });
+	if (!contents) return undefined;
+	await checkRoomForCopy(db, ownerId, "templates", contents);
+	const { name } = source;
+	return writeTemplate(db, { name, ownerId, workspaceId }, contents);
+}
+
+/** A new Template with a copy of `contents`, all of it or none. */
+async function writeTemplate(
+	db: Db,
+	values: { name: string; ownerId: string; workspaceId: string },
+	contents: TemplateContents,
+): Promise<Template | undefined> {
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,
 		db
 			.insert(template)
-			.values({ id: templateId, name, ownerId, workspaceId })
+			.values({ id: templateId, ...values })
 			.getSQL(),
 		{ templateId },
 		contents,
 	);
-	return findTemplate(db, ownerId, templateId);
+	return findTemplate(db, values.ownerId, templateId);
 }
 
 /**

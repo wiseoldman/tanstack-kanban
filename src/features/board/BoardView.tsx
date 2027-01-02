@@ -12,6 +12,7 @@ import {
 	parseLabelFilter,
 	serializeLabelFilter,
 } from "#/features/labels/filter";
+import { useCopyToWorkspace } from "#/features/templates/use-copy-to-workspace";
 
 import {
 	type BoardActions,
@@ -73,6 +74,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
  * `changeKey`, on a Board, puts Edit key there, starting from `boardKey`.
+ * A Template has Copy to workspace there while the User has a Workspace
+ * other than the Template's.
  */
 export function BoardView({
 	kind,
@@ -135,6 +138,11 @@ export function BoardView({
 		renameBoard: (next) => saved(() => rename(next)),
 		deleteBoard: () => leaveAfter(remove, leave),
 	};
+
+	const copyToWorkspace = useCopyToWorkspace(
+		"templateId" in holder ? holder.templateId : undefined,
+		saved,
+	);
 
 	/** A key that can't be used isn't a failed save: it comes back as why. */
 	async function editKey(
@@ -255,6 +263,7 @@ export function BoardView({
 			onMonthChange={showMonth}
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
+			copyToWorkspace={copyToWorkspace}
 			onArchive={archive && (() => leaveAfter(archive, leave))}
 			archived={archived}
 			onUnarchive={unarchive && (() => saved(unarchive))}

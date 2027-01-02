@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { LIMITS } from "../src/features/board/limits";
 import { signIn } from "./helpers/auth";
 import { clickUntil } from "./helpers/click";
 import { addColumn } from "./helpers/columns";
@@ -10,8 +11,8 @@ import { serverFnCalls } from "./helpers/server-calls";
 
 // A User's own Templates (#117): New on /templates, editing one in the board
 // view, Make template from a Board, Use template, the New dialog's picker,
-// and deleting. Runs at both viewports; each test signs in as its own new
-// User.
+// deleting, and Copy to workspace (#364). Runs at both viewports; each test
+// signs in as its own new User.
 
 const TEMPLATE_URL = /\/templates\/[0-9a-f-]{36}$/;
 const BOARD_URL = /\/boards\/[0-9a-f-]{36}$/;
@@ -532,6 +533,133 @@ test("on a phone, Board and Template headers keep the name and every button on-s
 	);
 	await expect(page).toHaveURL(BOARD_URL);
 	await fits("Board", ["Filter by label", "Board actions"]);
+});
+
+/** Opens the Workspace switcher; a phone keeps it in the sidebar's sheet. */
+async function openSwitcher(page: Page) {
+	const openMenu = page.getByRole("button", { name: "Open menu" });
+	const switcher = page.locator('[data-slot="current-workspace"]');
+	await expect(openMenu.or(switcher)).toBeVisible();
+	if (await openMenu.isVisible()) await openMenu.click();
+	await clickUntil(switcher, page.getByRole("menu"));
+}
+
+/** Creates a Workspace from the switcher, which switches to it. */
+async function createWorkspace(page: Page, name: string) {
+	await openSwitcher(page);
+	await page.getByRole("menuitem", { name: "Create workspace" }).click();
+	const dialog = page.getByRole("dialog", { name: "Create workspace" });
+	await dialog.getByLabel("Name").fill(name);
+	await dialog.getByRole("button", { name: "Create" }).click();
+	// On a phone, the sidebar's sheet goes too.
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+async function switchTo(page: Page, name: string) {
+	await openSwitcher(page);
+	await page.getByRole("menuitem", { name, exact: true }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+/** The Copy to workspace dialog of the Template called `name`. */
+const copyDialog = (page: Page, name: string) =>
+	page.getByRole("dialog", { name: `Copy ${name} to a workspace` });
+
+test("Copy to workspace gives another Workspace its own copy of a Template", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/templates" });
+	await newTemplate(page, "Sprint");
+	await addColumn(page, "To do");
+	await addColumn(page, "Done");
+	await addCard(page, "To do", "Plan");
+	await addCard(page, "To do", "Ship");
+	await addLabel(page, "Bug");
+	await labelCard(page, "Plan", "Bug");
+	const original = page.url();
+
+	// With one Workspace there is nowhere to copy to.
+	await clickUntil(menuButton(page), page.getByRole("menu"));
+	await expect(
+		page.getByRole("menuitem", { name: "Copy to workspace" }),
+	).toHaveCount(0);
+	await page.keyboard.press("Escape");
+
+	// Creating a Workspace leaves a Template's page for the list.
+	await createWorkspace(page, "Home");
+	await createWorkspace(page, "Work");
+	await page.goto(original);
+	await waitForHydration(page);
+
+	const dialog = copyDialog(page, "Sprint");
+	await pickFromMenu(page, "Copy to workspace", dialog);
+	// The others only, not the Template's own.
+	await expect(dialog.locator("label")).toHaveText(["Home", "Work"]);
+	await dialog.getByRole("radio", { name: "Work" }).check();
+	await dialog.getByRole("button", { name: "Copy" }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByText("Copied “Sprint” to Work.")).toBeVisible();
+	// Still on the original, with the focus back on the menu.
+	await expect(page).toHaveURL(original);
+	await expect(menuButton(page)).toBeFocused();
+
+	await goTo(page, "Templates");
+	await switchTo(page, "Work");
+	await expect(ownTemplates(page).getByRole("link")).toHaveText([
+		/Sprint\s*2 columns · 1 label/,
+	]);
+	await ownTemplates(page).getByRole("link").click();
+	await expect(columnNames(page)).toHaveText(["To do", "Done"]);
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
+	expect(page.url()).not.toBe(original);
+
+	// A change to the copy doesn't reach the original.
+	await addCard(page, "Done", "Only in the copy");
+	await page.goto(original);
+	await expect(cardsIn(page, "To do")).toHaveText(["PlanBug", "Ship"]);
+	await expect(cardsIn(page, "Done")).toHaveCount(0);
+
+	// A built-in Template shows in every Workspace, so it isn't offered.
+	await page.goto("/templates/builtin/basic");
+	await expect(heading(page)).toHaveText("Basic");
+	await expect(
+		page.getByRole("button", { name: "Template actions" }),
+	).toHaveCount(0);
+});
+
+test("a copy past the limit on Templates saves nothing and says which", {
+	tag: "@desktop-only",
+}, async ({ page }) => {
+	await signIn(page, { path: "/templates" });
+	await createWorkspace(page, "Work");
+	await switchTo(page, "Personal");
+	const sent = page.waitForRequest(
+		(request) =>
+			request.method() === "POST" &&
+			(request.postData() ?? "").includes("Placeholder"),
+	);
+	await newTemplate(page, "Placeholder");
+	const request = await sent;
+	// The same request again until the User has as many as they can.
+	for (let n = 1; n < LIMITS.templates; n++) {
+		const response = await page.request.post(request.url(), {
+			headers: await request.allHeaders(),
+			data: request.postData() ?? "",
+		});
+		expect(response.status()).toBe(200);
+	}
+
+	const dialog = copyDialog(page, "Placeholder");
+	await pickFromMenu(page, "Copy to workspace", dialog);
+	await dialog.getByRole("button", { name: "Copy" }).click();
+	await expect(dialog.getByRole("alert")).toHaveText(
+		`You can have at most ${LIMITS.templates} templates.`,
+	);
+
+	await page.keyboard.press("Escape");
+	await goTo(page, "Templates");
+	await switchTo(page, "Work");
+	await expect(page.getByText("None yet.", { exact: false })).toBeVisible();
 });
 
 test("an unknown Template is not found", { tag: "@desktop-only" }, async ({
