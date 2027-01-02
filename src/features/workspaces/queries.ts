@@ -15,7 +15,7 @@ const DEFAULT_WORKSPACE_NAME = "Personal";
 /**
  * The User's oldest Workspace, making their "Personal" one if they have none:
  * a User made by code from before Workspaces (#360) gets it when first
- * needed. A Board or Template with no Workspace counts as in this one.
+ * needed.
  */
 export async function defaultWorkspace(
 	db: Db,

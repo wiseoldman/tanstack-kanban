@@ -178,10 +178,9 @@ export async function makeTemplate(
 	const contents = await readContents(db, ownerId, { boardId });
 	if (!contents) return undefined;
 	await checkRoomForCopy(db, ownerId, "templates", contents);
-	// The Board's own Workspace; one without is in the User's oldest.
 	const source = await findBoard(db, ownerId, boardId);
-	const workspaceId =
-		source?.workspaceId ?? (await defaultWorkspace(db, ownerId)).id;
+	if (!source) return undefined;
+	const { workspaceId } = source;
 	const templateId = crypto.randomUUID();
 	await writeCopy(
 		db,

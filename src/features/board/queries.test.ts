@@ -5,6 +5,7 @@ import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
 import { addCard, listCards } from "#/features/cards/queries";
 import { createTemplate } from "#/features/templates/queries";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 import type { Holder } from "./holder";
 import {
 	addColumn,
@@ -68,11 +69,15 @@ describe("Board queries", () => {
 		// transaction's start time). Twenty rows make a lucky pass on a random
 		// tiebreak about 1 in 20!.
 		const names = Array.from({ length: 20 }, (_, i) => `Board ${i + 1}`);
-		await db
-			.insert(board)
-			.values(
-				names.map((name, i) => ({ name, ownerId: ada, key: `B${i + 1}` })),
-			);
+		const { id: workspaceId } = await defaultWorkspace(db, ada);
+		await db.insert(board).values(
+			names.map((name, i) => ({
+				name,
+				ownerId: ada,
+				workspaceId,
+				key: `B${i + 1}`,
+			})),
+		);
 
 		const boards = await listBoards(db, ada);
 

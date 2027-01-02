@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type Db, MIGRATIONS_FOLDER, openMemoryDb } from "#/db";
 
 import { card } from "#/features/cards/schema";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 import { boardKey } from "./board-key";
 import { board } from "./schema";
 
@@ -227,8 +228,9 @@ describe("Board key and Card number", () => {
 	async function insertKeylessBoard(db: Db) {
 		const id = crypto.randomUUID();
 		await insertAda(db);
+		const { id: workspaceId } = await defaultWorkspace(db, "ada");
 		await db.execute(
-			sql`INSERT INTO "board" ("id", "name", "owner_id") VALUES (${id}, 'Garden', 'ada')`,
+			sql`INSERT INTO "board" ("id", "name", "owner_id", "workspace_id") VALUES (${id}, 'Garden', 'ada', ${workspaceId})`,
 		);
 		return id;
 	}
@@ -236,15 +238,18 @@ describe("Board key and Card number", () => {
 	it("are required: the database refuses a Board without a key", async () => {
 		const db = await openMemoryDb();
 
-		await expect(insertKeylessBoard(db)).rejects.toMatchObject(NOT_NULL);
+		await expect(insertKeylessBoard(db)).rejects.toMatchObject({
+			cause: { ...NOT_NULL.cause, column: "key" },
+		});
 	});
 
 	it("are required: the database refuses a Board's Card without a number", async () => {
 		const db = await openMemoryDb();
 		await insertAda(db);
 		const boardId = crypto.randomUUID();
+		const { id: workspaceId } = await defaultWorkspace(db, "ada");
 		await db.execute(
-			sql`INSERT INTO "board" ("id", "name", "owner_id", "key") VALUES (${boardId}, 'Garden', 'ada', 'GAR')`,
+			sql`INSERT INTO "board" ("id", "name", "owner_id", "workspace_id", "key") VALUES (${boardId}, 'Garden', 'ada', ${workspaceId}, 'GAR')`,
 		);
 		await db.execute(
 			sql`INSERT INTO "board_column" ("id", "board_id", "name", "position") VALUES (${GARDEN_COLUMN}, ${boardId}, 'To do', 'a0')`,
@@ -317,6 +322,8 @@ describe("Board key and Card number", () => {
 			{ title: "Water", boardId: garden, number: 3 },
 			{ title: "Weed", boardId: garden, number: 5 },
 		]);
-		await expect(insertKeylessBoard(db)).rejects.toMatchObject(NOT_NULL);
+		await expect(insertKeylessBoard(db)).rejects.toMatchObject({
+			cause: { ...NOT_NULL.cause, column: "key" },
+		});
 	});
 });
