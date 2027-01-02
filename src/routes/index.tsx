@@ -19,6 +19,10 @@ import {
 	templatesQuery,
 } from "#/features/templates/template-queries";
 import { createBoardFromTemplateFn } from "#/features/templates/templates.functions";
+import {
+	loadCurrentWorkspace,
+	useCurrentWorkspaceId,
+} from "#/features/workspaces/workspace-queries";
 
 /** `?tab=archived` shows the archived Boards; Active, the default, has no param. */
 type BoardsSearch = { tab?: "archived" };
@@ -43,9 +47,10 @@ export const Route = createFileRoute("/")({
 	loaderDeps: ({ search }) => ({ tab: tabOf(search) }),
 	loader: {
 		handler: async ({ context: { queryClient }, deps: { tab } }) => {
+			const workspaceId = await loadCurrentWorkspace(queryClient);
 			await Promise.all([
-				loadBoards(queryClient, tab),
-				offersNew(tab) ? loadTemplates(queryClient) : undefined,
+				loadBoards(queryClient, workspaceId, tab),
+				offersNew(tab) ? loadTemplates(queryClient, workspaceId) : undefined,
 			]);
 		},
 		// On a second visit too, wait for a list that a change made out of date.
@@ -59,9 +64,10 @@ function Home() {
 	const queryClient = useQueryClient();
 	const navigate = Route.useNavigate();
 	const tab = tabOf(Route.useSearch());
-	const boards = useSuspenseQuery(boardsQuery(tab)).data;
+	const workspaceId = useCurrentWorkspaceId();
+	const boards = useSuspenseQuery(boardsQuery(workspaceId, tab)).data;
 	const { data: ownTemplates = [] } = useQuery({
-		...templatesQuery,
+		...templatesQuery(workspaceId),
 		enabled: offersNew(tab),
 	});
 
@@ -74,8 +80,10 @@ function Home() {
 			templateId?: string;
 		}) =>
 			templateId
-				? createBoardFromTemplateFn({ data: { name, templateId } })
-				: createBoardFn({ data: { name } }),
+				? createBoardFromTemplateFn({
+						data: { name, templateId, workspaceId },
+					})
+				: createBoardFn({ data: { name, workspaceId } }),
 		onSuccess: () => refreshBoardLists(queryClient),
 	});
 

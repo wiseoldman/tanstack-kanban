@@ -25,7 +25,11 @@ import { type Board, board, boardColumn } from "../board/schema.ts";
 import { readView } from "../board/view.ts";
 import { card } from "../cards/schema.ts";
 import { cardLabel, label } from "../labels/schema.ts";
-import { defaultWorkspace } from "../workspaces/queries.ts";
+import {
+	defaultWorkspace,
+	inWorkspace,
+	targetWorkspace,
+} from "../workspaces/queries.ts";
 import { findBuiltinTemplate, type TemplateContents } from "./builtin.ts";
 import { type Template, template } from "./schema.ts";
 
@@ -35,11 +39,19 @@ export type TemplateSummary = Template & {
 	labelCount: number;
 };
 
-/** The User's own Templates, newest first, each with how much it holds. */
-export function listTemplates(
+/**
+ * The User's own Templates, newest first, each with how much it holds. With
+ * `workspaceId`, only those in that Workspace.
+ */
+export async function listTemplates(
 	db: Db,
 	ownerId: string,
+	{ workspaceId }: { workspaceId?: string } = {},
 ): Promise<TemplateSummary[]> {
+	const held =
+		workspaceId === undefined
+			? undefined
+			: await inWorkspace(db, ownerId, template.workspaceId, workspaceId);
 	// Spelled out with the table's name: in a one-table select Drizzle writes
 	// `template.id` as a bare "id", which the subquery would read as its own.
 	const templateId = sql`"template"."id"`;
@@ -56,23 +68,28 @@ export function listTemplates(
 				),
 		})
 		.from(template)
-		.where(eq(template.ownerId, ownerId))
+		.where(and(eq(template.ownerId, ownerId), held))
 		.orderBy(desc(template.createdAt), desc(template.createdSeq));
 }
 
 /**
- * A new, empty Template owned by the User. Names follow `createBoard`'s
+ * A new, empty Template owned by the User, in the Workspace `workspaceId`
+ * (their oldest without one; `targetWorkspace`). Names follow `createBoard`'s
  * rules: trimmed, may repeat, and blank or too long throws, and so
  * does one Template more than the User can have (board/limits.ts).
  */
 export async function createTemplate(
 	db: Db,
 	ownerId: string,
-	values: { name: string },
+	values: { name: string; workspaceId?: string },
 ): Promise<Template> {
 	const name = templateName(values.name);
+	const { id: workspaceId } = await targetWorkspace(
+		db,
+		ownerId,
+		values.workspaceId,
+	);
 	await checkUserHasRoom(db, ownerId, "templates");
-	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const [created] = await db
 		.insert(template)
 		.values({ name, ownerId, workspaceId })
@@ -150,14 +167,14 @@ function templateName(raw: string): string {
 export async function createBoardFromTemplate(
 	db: Db,
 	ownerId: string,
-	values: { name: string; templateId: string },
+	values: { name: string; templateId: string; workspaceId?: string },
 ): Promise<Board | undefined> {
 	const builtin = findBuiltinTemplate(values.templateId);
 	const contents = builtin
 		? builtin.contents
 		: await readContents(db, ownerId, { templateId: values.templateId });
 	if (!contents) return undefined;
-	return copyContents(db, ownerId, { name: values.name }, contents);
+	return copyContents(db, ownerId, values, contents);
 }
 
 /**
@@ -235,12 +252,16 @@ export async function readContents(
 export async function copyContents(
 	db: Db,
 	ownerId: string,
-	values: { name: string },
+	values: { name: string; workspaceId?: string },
 	contents: TemplateContents,
 ): Promise<Board> {
 	const name = boardName(values.name);
+	const { id: workspaceId } = await targetWorkspace(
+		db,
+		ownerId,
+		values.workspaceId,
+	);
 	await checkRoomForCopy(db, ownerId, "boards", contents);
-	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const boardId = crypto.randomUUID();
 	const lastCardNumber = contents.columns.reduce(
 		(sum, column) => sum + column.cards.length,

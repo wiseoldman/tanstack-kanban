@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
+import { defaultWorkspace } from "#/features/workspaces/queries";
 
 import { type Holder, holderInput } from "./holder";
 import {
@@ -27,24 +28,23 @@ import { readView } from "./view";
 
 /**
  * The User's active Boards, or with `archived` their archived ones, newest
- * first, each with its Card count, for the `/` loader.
+ * first, each with its Card count, in one Workspace, for the `/` loader.
  */
 export const getBoards = createServerFn({ method: "GET" })
 	.middleware([requireUser])
-	.validator((input: { archived?: boolean } | undefined) => ({
-		archived: input?.archived === true,
+	.validator((input: { workspaceId: string; archived?: boolean }) => ({
+		workspaceId: String(input.workspaceId),
+		archived: input.archived === true,
 	}))
 	.handler(async ({ context, data }) =>
-		listBoardsWithCardCounts(await getDb(), context.user.id, {
-			archived: data.archived,
-		}),
+		listBoardsWithCardCounts(await getDb(), context.user.id, data),
 	);
 
 /**
  * One of the User's Boards with its Columns in order, its Cards (Column by
  * Column, in order, each with the ids of the Labels it carries) and its
  * Labels by name, for the board view, or null when it is missing or someone
- * else's.
+ * else's. `workspaceId` is the Workspace it counts as in.
  */
 export const getBoard = createServerFn({ method: "GET" })
 	.middleware([requireUser])
@@ -57,16 +57,21 @@ export const getBoard = createServerFn({ method: "GET" })
 		if (!board) return null;
 		return {
 			board,
+			workspaceId:
+				board.workspaceId ?? (await defaultWorkspace(db, context.user.id)).id,
 			...(await readView(db, context.user.id, { boardId: board.id })),
 		};
 	});
 
-/** Creates a blank Board for the User from the New dialog. */
+/** Creates a blank Board in the Workspace the New dialog's page shows. */
 export const createBoardFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { name: string }) => ({ name: String(input.name) }))
+	.validator((input: { name: string; workspaceId: string }) => ({
+		name: String(input.name),
+		workspaceId: String(input.workspaceId),
+	}))
 	.handler(async ({ context, data }) =>
-		createBoard(await getDb(), context.user.id, { name: data.name }),
+		createBoard(await getDb(), context.user.id, data),
 	);
 
 /** Renames the Board; the name follows the New dialog's rules. */
