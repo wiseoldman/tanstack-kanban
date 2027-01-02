@@ -16,7 +16,7 @@ import type { Db } from "../../db.ts";
 import { card } from "../cards/schema.ts";
 import { refuseNullCharacter } from "../errors/null-character.ts";
 import { PlannedError } from "../errors/planned-error.ts";
-import { defaultWorkspace } from "../workspaces/queries.ts";
+import { inWorkspace, targetWorkspace } from "../workspaces/queries.ts";
 import { boardKey, isBoardKey, normalizeBoardKey } from "./board-key.ts";
 import { BOARD_NAME_MAX_LENGTH, COLUMN_NAME_MAX_LENGTH } from "./board-name.ts";
 import {
@@ -58,13 +58,21 @@ export type BoardWithCardCount = Board & { cardCount: number };
 
 /**
  * The User's active Boards, or with `archived` their archived ones, newest
- * first, each with its Card count, for `/`.
+ * first, each with its Card count, for `/`. With `workspaceId`, only those in
+ * that Workspace.
  */
-export function listBoardsWithCardCounts(
+export async function listBoardsWithCardCounts(
 	db: Db,
 	ownerId: string,
-	{ archived = false }: { archived?: boolean } = {},
+	{
+		archived = false,
+		workspaceId,
+	}: { archived?: boolean; workspaceId?: string } = {},
 ): Promise<BoardWithCardCount[]> {
+	const held =
+		workspaceId === undefined
+			? undefined
+			: inWorkspace(board.workspaceId, workspaceId);
 	// Left joins keep Boards with no Columns or no Cards, at 0. Grouping by
 	// the primary key lets Postgres select every Board column.
 	return db
@@ -75,6 +83,7 @@ export function listBoardsWithCardCounts(
 		.where(
 			and(
 				eq(board.ownerId, ownerId),
+				held,
 				archived ? isNotNull(board.archivedAt) : isNull(board.archivedAt),
 			),
 		)
@@ -98,7 +107,8 @@ export async function findBoard(
 }
 
 /**
- * A new, blank Board owned by the User, in their Workspace, with a Board key from its name
+ * A new, blank Board owned by the User, in the Workspace `workspaceId` (their
+ * oldest without one; `targetWorkspace`), with a Board key from its name
  * (`withNewBoardKey`). Names are trimmed and may repeat; blank ones, and
  * ones over BOARD_NAME_MAX_LENGTH, throw, and so does one Board more than
  * the User can have (limits.ts).
@@ -106,11 +116,15 @@ export async function findBoard(
 export async function createBoard(
 	db: Db,
 	ownerId: string,
-	values: Pick<NewBoard, "name">,
+	values: Pick<NewBoard, "name"> & { workspaceId?: string },
 ): Promise<Board> {
 	const name = boardName(values.name);
+	const { id: workspaceId } = await targetWorkspace(
+		db,
+		ownerId,
+		values.workspaceId,
+	);
 	await checkUserHasRoom(db, ownerId, "boards");
-	const { id: workspaceId } = await defaultWorkspace(db, ownerId);
 	const created = await withNewBoardKey(db, ownerId, name, async (key) => {
 		const [inserted] = await db
 			.insert(board)
