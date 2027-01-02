@@ -7,18 +7,30 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 
 import { authClient } from "#/features/auth/auth-client";
 import type { ProviderId } from "#/features/auth/providers";
-import { SettingsPage } from "#/features/settings/SettingsPage";
+import {
+	SettingsPage,
+	type SettingsTab,
+} from "#/features/settings/SettingsPage";
 import {
 	deleteUserFn,
 	renameUserFn,
 	unlinkProviderFn,
 } from "#/features/settings/settings.functions";
 import { settingsQuery } from "#/features/settings/settings.query";
+import { renameWorkspaceFn } from "#/features/workspaces/rename.functions";
+import {
+	useWorkspaces,
+	workspacesQuery,
+} from "#/features/workspaces/workspace-queries";
 import { leaveSignedOut } from "#/query-client";
+
+/** `?tab=workspace` shows the Workspace tab; Account, the default, has no param. */
+type SettingsSearch = { tab?: "workspace"; error?: string };
 
 export const Route = createFileRoute("/settings")({
 	// A provider's link comes back here, with `error` when it didn't link.
-	validateSearch: (search: Record<string, unknown>): { error?: string } => ({
+	validateSearch: (search: Record<string, unknown>): SettingsSearch => ({
+		tab: search.tab === "workspace" ? "workspace" : undefined,
 		error: typeof search.error === "string" ? search.error : undefined,
 	}),
 	// Fetches only what isn't cached yet. The page refreshes older data itself,
@@ -32,7 +44,10 @@ export const Route = createFileRoute("/settings")({
 
 function Settings() {
 	const { settings, configured } = useSuspenseQuery(settingsQuery).data;
-	const { error } = Route.useSearch();
+	const { tab = "account", error } = Route.useSearch();
+	const navigate = Route.useNavigate();
+	// The root loader has put the list in the cache, as for the sidebar.
+	const { current: workspace } = useWorkspaces();
 	const router = useRouter();
 	const queryClient = useQueryClient();
 
@@ -44,6 +59,14 @@ function Settings() {
 		// The router keeps the signed-in User, so it refreshes too: the User
 		// menu shows the new name.
 		onSuccess: () => Promise.all([refreshSettings(), router.invalidate()]),
+	});
+
+	const renameWorkspace = useMutation({
+		mutationFn: (data: { workspaceId: string; name: string }) =>
+			renameWorkspaceFn({ data }),
+		// The sidebar reads the same list, so it shows the new name.
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey }),
 	});
 
 	const unlink = useMutation({
@@ -70,6 +93,17 @@ function Settings() {
 
 	return (
 		<SettingsPage
+			tab={tab}
+			onTabChange={(next: SettingsTab) =>
+				void navigate({
+					search: next === "workspace" ? { tab: next } : {},
+				})
+			}
+			workspace={workspace}
+			onRenameWorkspace={async (name) => {
+				if (!workspace) return;
+				await renameWorkspace.mutateAsync({ workspaceId: workspace.id, name });
+			}}
 			settings={settings}
 			configured={configured}
 			// Better Auth's codes (email_doesn't_match and the like) all mean

@@ -6,6 +6,7 @@ The named spaces a User's Boards and Templates are in (GLOSSARY.md). Each is pri
 - `queries.ts`: `listWorkspaces`, `createWorkspace`, `findWorkspace`, `defaultWorkspace` (the User's oldest, made as "Personal" if they have none), and for Board and Template queries `targetWorkspace` (where a new one goes) and `inWorkspace` (which a list shows). All are scoped to the owner. There is no limit on how many a User has; limits and Board keys are per User, across them all.
 - `workspaces.functions.ts`, `workspace-queries.ts`: the list, and which one this tab shows.
 - `WorkspaceSwitcher.tsx`: the switcher above the sidebar's navigation, and `RememberWorkspace`.
+- `rename.ts`, `rename.functions.ts`: renaming, from Settings. Names follow the Board name rules.
 - `migrations-testing.ts`: for migration tests.
 
 A User gets "Personal" when they sign up (`../auth/auth.ts`), and everyone from before got it from the migration. Every Board and Template is in one: `board.workspace_id` and `template.workspace_id` are required.

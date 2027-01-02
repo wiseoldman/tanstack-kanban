@@ -14,7 +14,9 @@ import {
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { PROVIDER_IDS, type ProviderId } from "#/features/auth/providers";
+import { BOARD_NAME_MAX_LENGTH } from "#/features/board/board-name";
 
 import { DISPLAY_NAME_MAX_LENGTH, displayNameError } from "./display-name";
 import type { Settings } from "./queries";
@@ -29,9 +31,13 @@ function messageOf(cause: unknown): string {
 	return cause instanceof Error ? cause.message : String(cause);
 }
 
+/** The tabs of `/settings`. */
+export type SettingsTab = "account" | "workspace";
+
 /** What the page does; each rejects with a message to show when it fails. */
 export interface SettingsActions {
 	onRename: (name: string) => Promise<void>;
+	onRenameWorkspace: (name: string) => Promise<void>;
 	/** Starts linking: on success the browser leaves for the provider. */
 	onLink: (provider: ProviderId) => Promise<void>;
 	onUnlink: (provider: ProviderId) => Promise<void>;
@@ -40,11 +46,17 @@ export interface SettingsActions {
 }
 
 /**
- * `/settings`: the signed-in User's display name, email, linked sign-ins and
+ * `/settings`, with `tab` chosen; picking a tab asks `onTabChange` to show it.
+ * Account is the signed-in User's display name, email, linked sign-ins and
  * Delete account. `configured` are the providers this deploy offers.
- * `linkFailed`: a provider's link came back without linking.
+ * `linkFailed`: a provider's link came back without linking. Workspace renames
+ * the current Workspace; without `workspace` it says it couldn't load.
  */
 export function SettingsPage({
+	tab,
+	onTabChange,
+	workspace,
+	onRenameWorkspace,
 	settings,
 	configured,
 	linkFailed = false,
@@ -53,29 +65,72 @@ export function SettingsPage({
 	onUnlink,
 	onDelete,
 }: {
+	tab: SettingsTab;
+	onTabChange: (tab: SettingsTab) => void;
+	workspace?: { id: string; name: string };
 	settings: Settings;
 	configured: readonly ProviderId[];
 	linkFailed?: boolean;
 } & SettingsActions) {
 	return (
 		<ListPage title="Settings">
-			<Profile
-				name={settings.name}
-				email={settings.email}
-				onRename={onRename}
-			/>
-			<LinkedSignIns
-				linked={settings.providers}
-				configured={configured}
-				initialError={
-					linkFailed
-						? `That sign-in couldn't be linked. Link one that uses ${settings.email} and isn't linked to another account.`
-						: null
-				}
-				onLink={onLink}
-				onUnlink={onUnlink}
-			/>
-			<DeleteUser email={settings.email} onDelete={onDelete} />
+			<Tabs
+				value={tab}
+				onValueChange={(value) => onTabChange(value as SettingsTab)}
+				className="gap-6"
+			>
+				{/* Thumb-sized on phones, like the Boards tabs. */}
+				<TabsList
+					aria-label="Settings to show"
+					className="group-data-horizontal/tabs:h-11 md:group-data-horizontal/tabs:h-8"
+				>
+					<TabsTrigger value="account" className="px-4 md:px-3">
+						Account
+					</TabsTrigger>
+					<TabsTrigger value="workspace" className="px-4 md:px-3">
+						Workspace
+					</TabsTrigger>
+				</TabsList>
+				{/* The gap ListPage puts between sections. */}
+				<TabsContent value="account" className="space-y-10 text-base">
+					<Profile
+						name={settings.name}
+						email={settings.email}
+						onRename={onRename}
+					/>
+					<LinkedSignIns
+						linked={settings.providers}
+						configured={configured}
+						initialError={
+							linkFailed
+								? `That sign-in couldn't be linked. Link one that uses ${settings.email} and isn't linked to another account.`
+								: null
+						}
+						onLink={onLink}
+						onUnlink={onUnlink}
+					/>
+					<DeleteUser email={settings.email} onDelete={onDelete} />
+				</TabsContent>
+				<TabsContent value="workspace" className="text-base">
+					<ListSection title="General">
+						{workspace === undefined ? (
+							<p role="alert" className="text-destructive text-sm">
+								Couldn't load the Workspace. Reload the page to try again.
+							</p>
+						) : (
+							<NameForm
+								// Another Workspace starts the field afresh.
+								key={workspace.id}
+								label="Workspace name"
+								name={workspace.name}
+								maxLength={BOARD_NAME_MAX_LENGTH}
+								autoComplete="off"
+								onSave={onRenameWorkspace}
+							/>
+						)}
+					</ListSection>
+				</TabsContent>
+			</Tabs>
 		</ListPage>
 	);
 }
@@ -123,7 +178,7 @@ function DeleteUser({
 	return (
 		<ListSection
 			title="Delete account"
-			description="Deletes your boards, your templates and your sign-ins for good, and signs you out. Signing in again with the same email starts a new, empty account."
+			description="Deletes your Workspaces with their boards and templates, and your sign-ins, for good, and signs you out. Signing in again with the same email starts a new, empty account."
 		>
 			<AlertDialog open={open} onOpenChange={changeOpen}>
 				<AlertDialogTrigger asChild>
@@ -134,8 +189,8 @@ function DeleteUser({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Delete your account?</AlertDialogTitle>
 							<AlertDialogDescription>
-								Your boards, templates and sign-ins are deleted for good. This
-								can't be undone.
+								Your Workspaces, boards, templates and sign-ins are deleted for
+								good. This can't be undone.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="space-y-2">
@@ -181,6 +236,44 @@ function Profile({
 	email: string;
 	onRename: (name: string) => Promise<void>;
 }) {
+	return (
+		<ListSection title="Profile">
+			<NameForm
+				label="Display name"
+				name={name}
+				maxLength={DISPLAY_NAME_MAX_LENGTH}
+				autoComplete="name"
+				isValid={(draft) => displayNameError(draft) === null}
+				onSave={onRename}
+			/>
+			{/* Not a box: the email can't be changed here, so it reads as text. */}
+			<dl className="mt-6 space-y-2">
+				<dt className="font-medium text-sm leading-none">Email</dt>
+				<dd className="break-words text-sm">{email}</dd>
+			</dl>
+		</ListSection>
+	);
+}
+
+/**
+ * A name with Save, which is on once the trimmed field holds a different name
+ * that `isValid` takes. `onSave` gets it trimmed.
+ */
+function NameForm({
+	label,
+	name,
+	maxLength,
+	autoComplete,
+	isValid = (draft) => draft !== "",
+	onSave,
+}: {
+	label: string;
+	name: string;
+	maxLength: number;
+	autoComplete: string;
+	isValid?: (draft: string) => boolean;
+	onSave: (name: string) => Promise<void>;
+}) {
 	const nameId = useId();
 	const [draft, setDraft] = useState(name);
 	const [previousName, setPreviousName] = useState(name);
@@ -197,8 +290,7 @@ function Profile({
 		}
 	}
 	const trimmed = draft.trim();
-	const canSave =
-		!saving && trimmed !== name && displayNameError(trimmed) === null;
+	const canSave = !saving && trimmed !== name && isValid(trimmed);
 
 	async function save(event: FormEvent) {
 		event.preventDefault();
@@ -207,7 +299,7 @@ function Profile({
 		setSaved(false);
 		setError(null);
 		try {
-			await onRename(trimmed);
+			await onSave(trimmed);
 			setDraft(trimmed);
 			setSaved(true);
 		} catch (cause) {
@@ -218,44 +310,37 @@ function Profile({
 	}
 
 	return (
-		<ListSection title="Profile">
-			{/* A name is short: the field stays a name's width, not the page's. */}
-			<form onSubmit={save} className="max-w-md">
-				<div className="space-y-2">
-					<Label htmlFor={nameId}>Display name</Label>
-					<div className="flex gap-2">
-						<Input
-							id={nameId}
-							value={draft}
-							maxLength={DISPLAY_NAME_MAX_LENGTH}
-							autoComplete="name"
-							onChange={(event) => {
-								setDraft(event.target.value);
-								setSaved(false);
-							}}
-						/>
-						<Button type="submit" disabled={!canSave}>
-							Save
-						</Button>
-					</div>
-					{saved && (
-						<p role="status" className="text-muted-foreground text-sm">
-							Saved.
-						</p>
-					)}
-					{error && (
-						<p role="alert" className="text-destructive text-sm">
-							{error}
-						</p>
-					)}
+		// A name is short: the field stays a name's width, not the page's.
+		<form onSubmit={save} className="max-w-md">
+			<div className="space-y-2">
+				<Label htmlFor={nameId}>{label}</Label>
+				<div className="flex gap-2">
+					<Input
+						id={nameId}
+						value={draft}
+						maxLength={maxLength}
+						autoComplete={autoComplete}
+						onChange={(event) => {
+							setDraft(event.target.value);
+							setSaved(false);
+						}}
+					/>
+					<Button type="submit" disabled={!canSave}>
+						Save
+					</Button>
 				</div>
-			</form>
-			{/* Not a box: the email can't be changed here, so it reads as text. */}
-			<dl className="mt-6 space-y-2">
-				<dt className="font-medium text-sm leading-none">Email</dt>
-				<dd className="break-words text-sm">{email}</dd>
-			</dl>
-		</ListSection>
+				{saved && (
+					<p role="status" className="text-muted-foreground text-sm">
+						Saved.
+					</p>
+				)}
+				{error && (
+					<p role="alert" className="text-destructive text-sm">
+						{error}
+					</p>
+				)}
+			</div>
+		</form>
 	);
 }
 
