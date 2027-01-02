@@ -15,6 +15,7 @@ import { useView } from "#/features/board/instant-changes";
 import { usePageTitle } from "#/features/board/use-page-title";
 import { refreshTemplateList } from "#/features/templates/template-queries";
 import { makeTemplateFn } from "#/features/templates/templates.functions";
+import { showWorkspace } from "#/features/workspaces/workspace-queries";
 
 /** The page's title, by the Board's name; without one, it wasn't found. */
 const titleOf = (name: string | undefined) =>
@@ -23,11 +24,17 @@ const titleOf = (name: string | undefined) =>
 export const Route = createFileRoute("/boards/$boardId")({
 	validateSearch: validateBoardSearch,
 	loader: {
-		handler: async ({ context: { queryClient }, params: { boardId } }) => {
+		handler: async ({
+			context: { queryClient },
+			params: { boardId },
+			preload,
+		}) => {
 			const view = await loadQuery(queryClient, boardQuery(boardId));
 			// Another User's Board comes back null too, so it is a 404 just like a
 			// missing one, never a 403 that would give away that it exists.
 			if (!view) throw notFound();
+			// Not on hover: only a visit switches to the Board's Workspace.
+			if (!preload) await showWorkspace(queryClient, view.workspaceId);
 			return { name: view.board.name };
 		},
 		// As on `/`: never show the Board from before a change.

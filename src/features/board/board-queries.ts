@@ -13,11 +13,15 @@ import type { Holder } from "./holder";
 /** The start of both lists' keys. */
 const BOARD_LISTS_KEY = ["boards", "list"];
 
-/** The User's Boards in one tab of `/`; Active and Archived are cached apart. */
-export const boardsQuery = (tab: BoardsTab) =>
+/**
+ * The User's Boards in one Workspace and tab of `/`; each Workspace, and
+ * Active and Archived, are cached apart.
+ */
+export const boardsQuery = (workspaceId: string, tab: BoardsTab) =>
 	queryOptions({
-		queryKey: [...BOARD_LISTS_KEY, tab],
-		queryFn: () => getBoards({ data: { archived: tab === "archived" } }),
+		queryKey: [...BOARD_LISTS_KEY, workspaceId, tab],
+		queryFn: () =>
+			getBoards({ data: { workspaceId, archived: tab === "archived" } }),
 	});
 
 /**
@@ -48,15 +52,16 @@ export function loadQuery<T, Key extends QueryKey>(
 	return queryClient.fetchQuery({ ...query, staleTime: Infinity });
 }
 
-/** `loadQuery` for the Boards in one tab of `/`. */
+/** `loadQuery` for the Boards in one Workspace and tab of `/`. */
 export async function loadBoards(
 	queryClient: QueryClient,
+	workspaceId: string,
 	tab: BoardsTab,
 ): Promise<void> {
-	await loadQuery(queryClient, boardsQuery(tab));
+	await loadQuery(queryClient, boardsQuery(workspaceId, tab));
 }
 
-/** Call after any change that shows on `/`: refreshes Active and Archived. */
+/** Call after any change that shows on `/`: refreshes every Workspace's lists. */
 export function refreshBoardLists(queryClient: QueryClient): Promise<void> {
 	return refresh(queryClient, BOARD_LISTS_KEY);
 }
