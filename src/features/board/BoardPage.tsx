@@ -4,6 +4,7 @@ import {
 	ArchiveRestoreIcon,
 	BookmarkPlusIcon,
 	CalendarDaysIcon,
+	CopyIcon,
 	CopyPlusIcon,
 	EllipsisIcon,
 	KeyRoundIcon,
@@ -52,6 +53,7 @@ import type { LabelView } from "#/features/labels/LabelChip";
 import { LabelFilter } from "#/features/labels/LabelFilter";
 import { LabelsPanel } from "#/features/labels/LabelsPanel";
 import type { LabelColor } from "#/features/labels/label-text";
+import { CopyTemplateDialog } from "#/features/templates/CopyTemplateDialog";
 import {
 	MakeTemplateDialog,
 	UseTemplateMenuDialog,
@@ -169,13 +171,15 @@ type MenuDialog =
 	| "edit-key"
 	| "make-template"
 	| "use-template"
+	| "copy-to-workspace"
 	| "delete";
 
 /**
  * `/boards/<id>` and `/templates/<id>`. The header is the name, which
  * renames on click, then an actions menu ("⋯") with Add column, the
  * Labels panel, Edit key on a Board (given `onEditKey`), Make template on a Board (given `onMakeTemplate`) or Use
- * template on a Template (given `onUseTemplate`), Archive board (given
+ * template on a Template (given `onUseTemplate`), Copy to workspace on a
+ * Template (given `copyToWorkspace`), Archive board (given
  * `onArchive`) or Unarchive board (given `onUnarchive`), both with no
  * confirmation since they can be undone, and Delete. An `archived` Board has
  * an Archived badge beside its name. A Board's
@@ -215,6 +219,7 @@ export function BoardPage({
 	onMonthChange = () => {},
 	onMakeTemplate,
 	onUseTemplate,
+	copyToWorkspace,
 	onArchive,
 	archived = false,
 	onUnarchive,
@@ -252,6 +257,14 @@ export function BoardPage({
 	onMakeTemplate?: (name: string) => Promise<void>;
 	/** Makes a Board from the Template, with this name; offered when given. */
 	onUseTemplate?: (name: string) => Promise<void>;
+	/**
+	 * Copies the Template to one of these other Workspaces of the User's;
+	 * offered when given.
+	 */
+	copyToWorkspace?: Pick<
+		ComponentProps<typeof CopyTemplateDialog>,
+		"workspaces" | "onCopy"
+	>;
 	/** Archives the Board, then leaves the page; offered when given. */
 	onArchive?: () => Promise<void>;
 	/** The Board is archived, so it shows the Archived badge. */
@@ -519,6 +532,14 @@ export function BoardPage({
 									Use template
 								</DropdownMenuItem>
 							)}
+							{copyToWorkspace && (
+								<DropdownMenuItem
+									onSelect={() => setMenuDialog("copy-to-workspace")}
+								>
+									<CopyIcon aria-hidden="true" />
+									Copy to workspace
+								</DropdownMenuItem>
+							)}
 							{onArchive && (
 								<DropdownMenuItem onSelect={archive}>
 									<ArchiveIcon aria-hidden="true" />
@@ -569,6 +590,13 @@ export function BoardPage({
 						{...menuDialogProps("use-template")}
 						templateName={board.name}
 						onUse={onUseTemplate}
+					/>
+				)}
+				{copyToWorkspace && (
+					<CopyTemplateDialog
+						{...menuDialogProps("copy-to-workspace")}
+						templateName={board.name}
+						{...copyToWorkspace}
 					/>
 				)}
 				<ConfirmDelete

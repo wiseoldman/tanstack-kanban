@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openMemoryDb } from "#/db";
 import { user } from "#/features/auth/schema";
 import type { Holder } from "#/features/board/holder";
+import { LIMITS, limitError } from "#/features/board/limits";
 import {
 	addColumn,
 	createBoard,
@@ -30,16 +31,22 @@ import {
 	updateLabel,
 } from "#/features/labels/queries";
 import { label } from "#/features/labels/schema";
+import {
+	createWorkspace,
+	defaultWorkspace,
+} from "#/features/workspaces/queries";
 
 import type { TemplateContents } from "./builtin";
 import {
 	copyContents,
+	copyTemplate,
 	createBoardFromTemplate,
 	createTemplate,
 	deleteTemplate,
 	findTemplate,
 	listTemplates,
 	makeTemplate,
+	readContents,
 	renameTemplate,
 } from "./queries";
 import { template } from "./schema";
@@ -727,5 +734,140 @@ describe("Columns and Labels belong to exactly one Board or Template", () => {
 		await expect(
 			db.insert(label).values({ name: "Bug", color: "red" }),
 		).rejects.toThrow();
+	});
+});
+
+describe("Copying a Template to another Workspace", () => {
+	let db: Db;
+	let ada: string;
+	let personal: string;
+	let work: string;
+
+	beforeEach(async () => {
+		db = await openMemoryDb();
+		ada = await addUser(db, "ada");
+		personal = (await defaultWorkspace(db, ada)).id;
+		work = (await createWorkspace(db, ada, { name: "Work" })).id;
+	});
+
+	/** A Template in Personal with two Columns, two Labels and three Cards. */
+	async function sprint() {
+		const board = await copyContents(
+			db,
+			ada,
+			{ name: "Source" },
+			{
+				labels: [
+					{ id: "bug", name: "Bug", color: "red" },
+					{ id: "chore", name: "Chore", color: "blue" },
+				],
+				columns: [
+					{
+						name: "To do",
+						cards: [
+							{ title: "Plan", description: "**Why**", labelIds: ["bug"] },
+							{ title: "Ship", labelIds: ["bug", "chore"] },
+						],
+					},
+					{ name: "Done", cards: [{ title: "Start" }] },
+				],
+			},
+		);
+		const made = await makeTemplate(db, ada, board.id, { name: "Sprint" });
+		if (!made) throw new Error("No Board to make a Template from");
+		return made;
+	}
+
+	/** What a Template holds, without the Label ids, which differ per copy. */
+	async function held(templateId: string) {
+		const contents = await readContents(db, ada, { templateId });
+		if (!contents) throw new Error("No such Template");
+		const names = new Map(contents.labels.map((l) => [l.id, l.name]));
+		return {
+			labels: contents.labels.map(({ name, color }) => ({ name, color })),
+			columns: contents.columns.map((column) => ({
+				name: column.name,
+				cards: column.cards.map(({ title, description, labelIds }) => ({
+					title,
+					description,
+					labels: (labelIds ?? []).map((id) => names.get(id)).sort(),
+				})),
+			})),
+		};
+	}
+
+	const namesIn = async (workspaceId: string) =>
+		(await listTemplates(db, ada, { workspaceId })).map((t) => t.name);
+
+	it("puts a Template with the same name and contents in that Workspace", async () => {
+		const original = await sprint();
+
+		const copy = await copyTemplate(db, ada, original.id, {
+			workspaceId: work,
+		});
+
+		expect(copy).toMatchObject({ name: "Sprint", workspaceId: work });
+		expect(copy?.id).not.toBe(original.id);
+		expect(await held(copy?.id ?? "")).toEqual(await held(original.id));
+		expect(await namesIn(personal)).toEqual(["Sprint"]);
+		expect(await namesIn(work)).toEqual(["Sprint"]);
+	});
+
+	it("leaves the two independent", async () => {
+		const original = await sprint();
+		const copy = await copyTemplate(db, ada, original.id, {
+			workspaceId: work,
+		});
+		const holder = { templateId: copy?.id ?? "" };
+		const before = await held(original.id);
+
+		const [column] = await listColumns(db, ada, holder);
+		await deleteColumn(db, ada, column?.id ?? "");
+		await renameTemplate(db, ada, holder.templateId, { name: "Other" });
+
+		expect(await held(original.id)).toEqual(before);
+		expect(await namesIn(personal)).toEqual(["Sprint"]);
+	});
+
+	it("is undefined for a missing Template and another User's", async () => {
+		const original = await sprint();
+		const eve = await addUser(db, "eve");
+		const theirs = (await defaultWorkspace(db, eve)).id;
+
+		for (const templateId of [crypto.randomUUID(), "not-an-id", "basic"]) {
+			expect(
+				await copyTemplate(db, ada, templateId, { workspaceId: work }),
+			).toBeUndefined();
+		}
+		expect(
+			await copyTemplate(db, eve, original.id, { workspaceId: theirs }),
+		).toBeUndefined();
+	});
+
+	it("treats another User's Workspace like a missing one", async () => {
+		const original = await sprint();
+		const eve = await addUser(db, "eve");
+		const theirs = (await defaultWorkspace(db, eve)).id;
+
+		for (const workspaceId of [theirs, crypto.randomUUID(), "not-an-id"]) {
+			await expect(
+				copyTemplate(db, ada, original.id, { workspaceId }),
+			).rejects.toThrow("Not found");
+		}
+		expect(await listTemplates(db, eve)).toEqual([]);
+		expect(await listTemplates(db, ada)).toHaveLength(1);
+	});
+
+	it("saves nothing at the limit on Templates, and says which", async () => {
+		const original = await sprint();
+		for (let n = 1; n < LIMITS.templates; n++) {
+			await createTemplate(db, ada, { name: `T${n}` });
+		}
+
+		await expect(
+			copyTemplate(db, ada, original.id, { workspaceId: work }),
+		).rejects.toThrow(limitError("templates").message);
+
+		expect(await namesIn(work)).toEqual([]);
 	});
 });

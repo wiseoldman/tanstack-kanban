@@ -12,6 +12,8 @@ import {
 	parseLabelFilter,
 	serializeLabelFilter,
 } from "#/features/labels/filter";
+import { copyTemplateFn } from "#/features/templates/templates.functions";
+import { useWorkspaces } from "#/features/workspaces/workspace-queries";
 
 import {
 	type BoardActions,
@@ -73,6 +75,8 @@ type PageProps = ComponentProps<typeof BoardPage>;
  * active Board, puts Archive board there. An `archived` Board shows the
  * Archived badge, and `unarchive` puts Unarchive board in the menu.
  * `changeKey`, on a Board, puts Edit key there, starting from `boardKey`.
+ * A Template has Copy to workspace there while the User has another
+ * Workspace than the one shown, which is the Template's.
  */
 export function BoardView({
 	kind,
@@ -135,6 +139,21 @@ export function BoardView({
 		renameBoard: (next) => saved(() => rename(next)),
 		deleteBoard: () => leaveAfter(remove, leave),
 	};
+
+	const { all = [], current } = useWorkspaces();
+	const otherWorkspaces = all.filter((w) => w.id !== current?.id);
+	const copyToWorkspace =
+		"templateId" in holder && otherWorkspaces.length > 0
+			? {
+					workspaces: otherWorkspaces,
+					onCopy: (workspaceId: string) =>
+						saved(() =>
+							copyTemplateFn({
+								data: { templateId: holder.templateId, workspaceId },
+							}),
+						),
+				}
+			: undefined;
 
 	/** A key that can't be used isn't a failed save: it comes back as why. */
 	async function editKey(
@@ -255,6 +274,7 @@ export function BoardView({
 			onMonthChange={showMonth}
 			onMakeTemplate={makeTemplate}
 			onUseTemplate={makeBoard}
+			copyToWorkspace={copyToWorkspace}
 			onArchive={archive && (() => leaveAfter(archive, leave))}
 			archived={archived}
 			onUnarchive={unarchive && (() => saved(unarchive))}

@@ -5,6 +5,7 @@ import { requireUser } from "#/features/auth/auth.functions";
 import { readView } from "#/features/board/view";
 
 import {
+	copyTemplate,
 	createBoardFromTemplate,
 	createTemplate,
 	deleteTemplate,
@@ -107,6 +108,22 @@ export const makeTemplateFn = createServerFn({ method: "POST" })
 			await makeTemplate(await getDb(), context.user.id, data.boardId, {
 				name: data.name,
 			}),
+		),
+	);
+
+/**
+ * Copy to workspace: a copy of the User's own Template in another of their
+ * Workspaces.
+ */
+export const copyTemplateFn = createServerFn({ method: "POST" })
+	.middleware([requireUser])
+	.validator((input: { templateId: string; workspaceId: string }) => ({
+		templateId: String(input.templateId),
+		workspaceId: String(input.workspaceId),
+	}))
+	.handler(async ({ context, data }) =>
+		found(
+			await copyTemplate(await getDb(), context.user.id, data.templateId, data),
 		),
 	);
 
