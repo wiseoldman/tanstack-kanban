@@ -16,6 +16,8 @@ function renderPage({
 	linkFailed?: boolean;
 } = {}) {
 	const handlers = {
+		onTabChange: vi.fn((_tab: SettingsTab) => {}),
+		onRenameWorkspace: vi.fn(async (_name: string) => {}),
 		onRename: vi.fn(async (_name: string) => {}),
 		onLink: vi.fn(async (_provider: ProviderId) => {}),
 		onUnlink: vi.fn(async (_provider: ProviderId) => {}),
@@ -23,6 +25,7 @@ function renderPage({
 	};
 	render(
 		<SettingsPage
+			tab="account"
 			settings={{ name: "Ada", email: "ada@example.com", providers }}
 			configured={configured}
 			linkFailed={linkFailed}
@@ -136,6 +139,9 @@ describe("SettingsPage profile", () => {
 	describe("when the name is changed elsewhere", () => {
 		const page = (name: string) => (
 			<SettingsPage
+				tab="account"
+				onTabChange={() => {}}
+				onRenameWorkspace={async () => {}}
 				settings={{ name, email: "ada@example.com", providers: [] }}
 				configured={[]}
 				onRename={async () => {}}

@@ -37,6 +37,7 @@ export type SettingsTab = "account" | "workspace";
 /** What the page does; each rejects with a message to show when it fails. */
 export interface SettingsActions {
 	onRename: (name: string) => Promise<void>;
+	onRenameWorkspace: (name: string) => Promise<void>;
 	/** Starts linking: on success the browser leaves for the provider. */
 	onLink: (provider: ProviderId) => Promise<void>;
 	onUnlink: (provider: ProviderId) => Promise<void>;
@@ -52,10 +53,10 @@ export interface SettingsActions {
  * the current Workspace; without `workspace` it says it couldn't load.
  */
 export function SettingsPage({
-	tab = "account",
-	onTabChange = () => {},
+	tab,
+	onTabChange,
 	workspace,
-	onRenameWorkspace = async () => {},
+	onRenameWorkspace,
 	settings,
 	configured,
 	linkFailed = false,
@@ -64,10 +65,9 @@ export function SettingsPage({
 	onUnlink,
 	onDelete,
 }: {
-	tab?: SettingsTab;
-	onTabChange?: (tab: SettingsTab) => void;
+	tab: SettingsTab;
+	onTabChange: (tab: SettingsTab) => void;
 	workspace?: { id: string; name: string };
-	onRenameWorkspace?: (name: string) => Promise<void>;
 	settings: Settings;
 	configured: readonly ProviderId[];
 	linkFailed?: boolean;
