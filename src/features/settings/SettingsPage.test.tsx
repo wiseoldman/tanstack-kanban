@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ProviderId } from "#/features/auth/providers";
 
-import { SettingsPage } from "./SettingsPage";
+import { SettingsPage, type SettingsTab } from "./SettingsPage";
 
 function renderPage({
 	providers = [],
@@ -241,6 +241,70 @@ describe("SettingsPage delete account", () => {
 
 		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 			"Couldn't delete. Try again.",
+		);
+	});
+});
+
+describe("SettingsPage tabs", () => {
+	function renderTab(tab: SettingsTab) {
+		const handlers = {
+			onTabChange: vi.fn((_tab: SettingsTab) => {}),
+			onRenameWorkspace: vi.fn(async (_name: string) => {}),
+		};
+		render(
+			<SettingsPage
+				tab={tab}
+				workspace={{ id: "w1", name: "Personal" }}
+				settings={{ name: "Ada", email: "ada@example.com", providers: [] }}
+				configured={[]}
+				onRename={async () => {}}
+				onLink={async () => {}}
+				onUnlink={async () => {}}
+				onDelete={async () => {}}
+				{...handlers}
+			/>,
+		);
+		return handlers;
+	}
+
+	it("shows Account by default, and asks to show Workspace", async () => {
+		const { onTabChange } = renderTab("account");
+
+		expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		expect(screen.getByLabelText("Display name")).toBeInTheDocument();
+		expect(screen.queryByLabelText("Workspace name")).toBeNull();
+		await userEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+
+		expect(onTabChange).toHaveBeenCalledExactlyOnceWith("workspace");
+	});
+
+	it("renames the Workspace, trimmed, on its tab", async () => {
+		const { onRenameWorkspace } = renderTab("workspace");
+		const name = screen.getByLabelText("Workspace name");
+		expect(name).toHaveValue("Personal");
+		expect(name).toHaveAttribute("maxlength", "40");
+		expect(screen.queryByLabelText("Display name")).toBeNull();
+
+		await userEvent.clear(name);
+		await userEvent.type(name, "  Work  {Enter}");
+
+		expect(onRenameWorkspace).toHaveBeenCalledExactlyOnceWith("Work");
+		expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+	});
+
+	it("says Delete account deletes the Workspaces too", async () => {
+		renderTab("account");
+
+		expect(screen.getByText(/^Deletes your Workspaces/)).toBeInTheDocument();
+		await userEvent.click(
+			screen.getByRole("button", { name: "Delete account" }),
+		);
+
+		expect(screen.getByRole("alertdialog")).toHaveTextContent(
+			"Your Workspaces, boards, templates and sign-ins are deleted for good.",
 		);
 	});
 });

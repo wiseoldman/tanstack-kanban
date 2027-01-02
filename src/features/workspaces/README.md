@@ -5,6 +5,7 @@ The named spaces a User's Boards and Templates are in (GLOSSARY.md). Each is pri
 - `schema.ts`: the `workspace` table. `board` and `template` point at it, and deleting a Workspace deletes both.
 - `queries.ts`: `defaultWorkspace` (the User's oldest, made as "Personal" if they have none) and `findWorkspace`. Both are scoped to the owner.
 - `workspaces.functions.ts`, `workspace-queries.ts`: what the sidebar reads.
+- `rename.ts`, `rename.functions.ts`: renaming, from Settings. Names follow the Board name rules.
 - `CurrentWorkspace.tsx`: the Workspace shown above the sidebar's navigation.
 - `migrations-testing.ts`: for migration tests.
 
