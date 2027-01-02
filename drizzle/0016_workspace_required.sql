@@ -11,7 +11,9 @@ SELECT md5('workspace:' || "owner_id")::uuid, 'Personal', "owner_id" FROM (
 ) AS "missing"
 WHERE NOT EXISTS (
 	SELECT 1 FROM "workspace" WHERE "workspace"."owner_id" = "missing"."owner_id"
-);--> statement-breakpoint
+)
+-- The running app may make the same one meanwhile.
+ON CONFLICT ("id") DO NOTHING;--> statement-breakpoint
 UPDATE "board" SET "workspace_id" = (
 	SELECT "id" FROM "workspace" WHERE "workspace"."owner_id" = "board"."owner_id"
 	ORDER BY "created_at", "created_seq" LIMIT 1
