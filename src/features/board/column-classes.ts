@@ -30,10 +30,10 @@ export const COLUMN_CLASSES =
 /**
  * The part of a Column holding its Cards, between its header and its Add
  * card: it scrolls up and down when they don't fit. A Card's 2px focus ring
- * sticks out past it, so `py-0.5` leaves room for it, and `-my-0.5` takes
- * that room back from the layout. No scroll anchoring: a dropped Card moves
- * in the markup, and the browser would scroll to keep the Cards it passed
- * where they were, leaving the dropped one out of sight.
+ * sticks out past it, so the list inside leaves room for it (CardList), and
+ * `-my-0.5` takes that room back from the layout. No scroll anchoring: a
+ * dropped Card moves in the markup, and the browser would scroll to keep the
+ * Cards it passed where they were, leaving the dropped one out of sight.
  */
 export const COLUMN_CARDS_CLASSES =
-	"-my-0.5 min-h-0 overflow-y-auto py-0.5 [overflow-anchor:none]";
+	"-my-0.5 min-h-0 overflow-y-auto [overflow-anchor:none]";

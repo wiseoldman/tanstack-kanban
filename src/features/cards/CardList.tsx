@@ -98,9 +98,13 @@ export function CardList({
 			items={cards.map((card) => card.id)}
 			strategy={verticalListSortingStrategy}
 		>
+			{/* A Card gliding to a new place is moved there by a transform,
+			    which the Column's scroller would count as more to scroll, and
+			    show a scrollbar for. Clipping up and down here keeps it out of
+			    that; py-0.5 leaves room for a Card's focus ring. */}
 			<ol
 				aria-label={`Cards in ${columnName}`}
-				className="flex min-h-2 flex-col gap-2 px-2"
+				className="flex min-h-2 flex-col gap-2 overflow-y-clip px-2 py-0.5"
 			>
 				{cards.map((card) => (
 					<CardItem
