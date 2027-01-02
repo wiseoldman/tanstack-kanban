@@ -13,10 +13,17 @@ import {
 	templatesQuery,
 } from "#/features/templates/template-queries";
 import { createTemplateFn } from "#/features/templates/templates.functions";
+import {
+	loadCurrentWorkspace,
+	useCurrentWorkspaceId,
+} from "#/features/workspaces/workspace-queries";
 
 export const Route = createFileRoute("/templates")({
 	loader: {
-		handler: ({ context }) => loadTemplates(context.queryClient),
+		handler: async ({ context: { queryClient } }) => {
+			const workspaceId = await loadCurrentWorkspace(queryClient);
+			await loadTemplates(queryClient, workspaceId);
+		},
 		// As on `/`: never show the list from before a change.
 		staleReloadMode: "blocking",
 	},
@@ -34,15 +41,17 @@ function Templates() {
 	const listShows = useChildMatches().length === 0;
 	// Off while a Template is open, so its page never refetches the list. Still
 	// read here then, which keeps it cached: coming back doesn't run the loader.
+	const workspaceId = useCurrentWorkspaceId();
 	const { data: own = [] } = useQuery({
-		...templatesQuery,
+		...templatesQuery(workspaceId),
 		enabled: listShows,
 	});
 	const router = useRouter();
 	const queryClient = useQueryClient();
 
 	const create = useMutation({
-		mutationFn: (name: string) => createTemplateFn({ data: { name } }),
+		mutationFn: (name: string) =>
+			createTemplateFn({ data: { name, workspaceId } }),
 		// Not waited for: New leaves this page.
 		onSuccess: () => void refreshTemplateList(queryClient),
 	});

@@ -1,6 +1,5 @@
 import {
 	useMutation,
-	useQuery,
 	useQueryClient,
 	useSuspenseQuery,
 } from "@tanstack/react-query";
@@ -19,7 +18,10 @@ import {
 } from "#/features/settings/settings.functions";
 import { settingsQuery } from "#/features/settings/settings.query";
 import { renameWorkspaceFn } from "#/features/workspaces/rename.functions";
-import { currentWorkspaceQuery } from "#/features/workspaces/workspace-queries";
+import {
+	useWorkspaces,
+	workspacesQuery,
+} from "#/features/workspaces/workspace-queries";
 import { leaveSignedOut } from "#/query-client";
 
 /** `?tab=workspace` shows the Workspace tab; Account, the default, has no param. */
@@ -44,8 +46,8 @@ function Settings() {
 	const { settings, configured } = useSuspenseQuery(settingsQuery).data;
 	const { tab = "account", error } = Route.useSearch();
 	const navigate = Route.useNavigate();
-	// The root loader has put it in the cache, as for the sidebar.
-	const { data: workspace } = useQuery(currentWorkspaceQuery);
+	// The root loader has put the list in the cache, as for the sidebar.
+	const { current: workspace } = useWorkspaces();
 	const router = useRouter();
 	const queryClient = useQueryClient();
 
@@ -62,9 +64,9 @@ function Settings() {
 	const renameWorkspace = useMutation({
 		mutationFn: (data: { workspaceId: string; name: string }) =>
 			renameWorkspaceFn({ data }),
-		// Every cached Workspace read, so the sidebar shows the new name.
+		// The sidebar reads the same list, so it shows the new name.
 		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: ["workspaces"] }),
+			queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey }),
 	});
 
 	const unlink = useMutation({

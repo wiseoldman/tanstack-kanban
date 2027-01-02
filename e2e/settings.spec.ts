@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { linkFor, newEmail, requestLink, signIn } from "./helpers/auth";
+import { clickUntil } from "./helpers/click";
 import { waitForHydration } from "./helpers/hydration";
 import { returnToTab } from "./helpers/navigation";
 import { serverFnCalls } from "./helpers/server-calls";
@@ -280,4 +281,34 @@ test("Back returns to the tab that was showing", async ({ page }) => {
 	await expect(page).toHaveURL(/\/settings$/);
 	await page.goForward();
 	await expect(workspace).toBeVisible();
+});
+
+test("the Workspace tab renames the Workspace the switcher shows", async ({
+	page,
+}) => {
+	await signIn(page, { path: "/settings?tab=workspace" });
+	await waitForHydration(page);
+	const field = page.getByLabel("Workspace name");
+	const switcher = await currentWorkspace(page);
+
+	await clickUntil(switcher, page.getByRole("menu"));
+	await page.getByRole("menuitem", { name: "Create workspace" }).click();
+	const dialog = page.getByRole("dialog", { name: "Create workspace" });
+	await dialog.getByLabel("Name").fill("Side project");
+	await dialog.getByRole("button", { name: "Create" }).click();
+	await expect(field).toHaveValue("Side project");
+	// The switch closes the phone's sheet too; typing before that is lost.
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	await field.fill("Day job");
+	await page.getByRole("button", { name: "Save" }).click();
+
+	await expect(page.getByRole("status")).toHaveText("Saved.");
+	await expect(await currentWorkspace(page)).toHaveAttribute(
+		"title",
+		"Day job",
+	);
+	await clickUntil(switcher, page.getByRole("menu"));
+	await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+	await expect(field).toHaveValue("Personal");
 });

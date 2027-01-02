@@ -6,12 +6,16 @@ import { loadQuery, refreshBoardLists } from "#/features/board/board-queries";
 import { useView } from "#/features/board/instant-changes";
 import { usePageTitle } from "#/features/board/use-page-title";
 import { TemplateNotFound } from "#/features/templates/TemplateNotFound";
-import { templateQuery } from "#/features/templates/template-queries";
+import {
+	loadTemplates,
+	templateQuery,
+} from "#/features/templates/template-queries";
 import {
 	createBoardFromTemplateFn,
 	deleteTemplateFn,
 	renameTemplateFn,
 } from "#/features/templates/templates.functions";
+import { showWorkspace } from "#/features/workspaces/workspace-queries";
 
 /** The page's title, by the Template's name; without one, it wasn't found. */
 const titleOf = (name: string | undefined) =>
@@ -22,10 +26,20 @@ const titleOf = (name: string | undefined) =>
 export const Route = createFileRoute("/templates/$templateId")({
 	validateSearch: validateBoardSearch,
 	loader: {
-		handler: async ({ context: { queryClient }, params: { templateId } }) => {
+		handler: async ({
+			context: { queryClient },
+			params: { templateId },
+			preload,
+		}) => {
 			const view = await loadQuery(queryClient, templateQuery(templateId));
 			// Another User's Template is a 404 too, like a missing one.
 			if (!view) throw notFound();
+			// Not on hover: only a visit switches to the Template's Workspace.
+			if (!preload) {
+				await showWorkspace(queryClient, view.workspaceId);
+				// For going back, which doesn't run the list's loader.
+				await loadTemplates(queryClient, view.workspaceId).catch(() => {});
+			}
 			return { name: view.template.name };
 		},
 		// As on `/`: never show the Template from before a change.
@@ -49,7 +63,9 @@ function TemplateRoute() {
 	/** Use template opens the new Board. */
 	const makeBoard = useMutation({
 		mutationFn: (name: string) =>
-			createBoardFromTemplateFn({ data: { name, templateId } }),
+			createBoardFromTemplateFn({
+				data: { name, templateId, workspaceId: view?.workspaceId ?? "" },
+			}),
 		onSuccess: async (board) => {
 			await refreshBoardLists(queryClient);
 			await router.navigate({

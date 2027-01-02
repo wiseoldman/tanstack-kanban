@@ -7,6 +7,7 @@ import { findBuiltinTemplate } from "#/features/templates/builtin";
 import { TemplateNotFound } from "#/features/templates/TemplateNotFound";
 import { createBoardFromTemplateFn } from "#/features/templates/templates.functions";
 import { UseTemplateDialog } from "#/features/templates/UseTemplateDialog";
+import { useCurrentWorkspaceId } from "#/features/workspaces/workspace-queries";
 
 export const Route = createFileRoute("/templates/builtin/$templateId")({
 	// Built-in Templates live in code, so there is nothing to fetch.
@@ -32,10 +33,11 @@ function BuiltinTemplatePreview() {
 	const template = Route.useLoaderData();
 	const router = useRouter();
 	const queryClient = useQueryClient();
+	const workspaceId = useCurrentWorkspaceId();
 
 	async function use(name: string) {
 		const board = await createBoardFromTemplateFn({
-			data: { name, templateId: template.id },
+			data: { name, templateId: template.id, workspaceId },
 		});
 		await refreshBoardLists(queryClient);
 		await router.navigate({

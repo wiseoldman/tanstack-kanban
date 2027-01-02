@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getDb } from "#/db";
 import { requireUser } from "#/features/auth/auth.functions";
 import { readView } from "#/features/board/view";
+import { workspaceIdOf } from "#/features/workspaces/queries";
 
 import {
 	createBoardFromTemplate,
@@ -20,16 +21,23 @@ import {
 // Columns, Cards and Labels change through the same server functions as a
 // Board's.
 
-/** The User's own Templates, newest first, for `/templates` and the New dialog. */
+/**
+ * The User's own Templates in one Workspace, newest first, for `/templates`
+ * and the New dialog.
+ */
 export const getTemplates = createServerFn({ method: "GET" })
 	.middleware([requireUser])
-	.handler(async ({ context }) =>
-		listTemplates(await getDb(), context.user.id),
+	.validator((input: { workspaceId: string }) => ({
+		workspaceId: String(input.workspaceId),
+	}))
+	.handler(async ({ context, data }) =>
+		listTemplates(await getDb(), context.user.id, data),
 	);
 
 /**
  * One of the User's own Templates with what the board view shows of it (see
- * `readView`), or null when it is missing or someone else's.
+ * `readView`), or null when it is missing or someone else's. `workspaceId`
+ * is the Workspace it counts as in.
  */
 export const getTemplate = createServerFn({ method: "GET" })
 	.middleware([requireUser])
@@ -42,6 +50,7 @@ export const getTemplate = createServerFn({ method: "GET" })
 		if (!template) return null;
 		return {
 			template,
+			workspaceId: await workspaceIdOf(db, context.user.id, template),
 			...(await readView(db, context.user.id, { templateId: template.id })),
 		};
 	});
@@ -49,9 +58,12 @@ export const getTemplate = createServerFn({ method: "GET" })
 /** Creates an empty Template for the User from New on the Templates page. */
 export const createTemplateFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { name: string }) => ({ name: String(input.name) }))
+	.validator((input: { name: string; workspaceId: string }) => ({
+		name: String(input.name),
+		workspaceId: String(input.workspaceId),
+	}))
 	.handler(async ({ context, data }) =>
-		createTemplate(await getDb(), context.user.id, { name: data.name }),
+		createTemplate(await getDb(), context.user.id, data),
 	);
 
 /** Renames the Template; the name follows the New dialog's rules. */
@@ -106,10 +118,13 @@ export const makeTemplateFn = createServerFn({ method: "POST" })
  */
 export const createBoardFromTemplateFn = createServerFn({ method: "POST" })
 	.middleware([requireUser])
-	.validator((input: { name: string; templateId: string }) => ({
-		name: String(input.name),
-		templateId: String(input.templateId),
-	}))
+	.validator(
+		(input: { name: string; templateId: string; workspaceId: string }) => ({
+			name: String(input.name),
+			templateId: String(input.templateId),
+			workspaceId: String(input.workspaceId),
+		}),
+	)
 	.handler(async ({ context, data }) =>
 		found(await createBoardFromTemplate(await getDb(), context.user.id, data)),
 	);

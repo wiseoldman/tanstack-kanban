@@ -34,14 +34,14 @@ describe("loadBoards", () => {
 		);
 
 		for (let visit = 0; visit < 2; visit++) {
-			await loadBoards(client, "active");
-			await loadBoards(client, "archived");
+			await loadBoards(client, "w1", "active");
+			await loadBoards(client, "w1", "archived");
 		}
 
-		expect(client.getQueryData(boardsQuery("active").queryKey)).toEqual(
+		expect(client.getQueryData(boardsQuery("w1", "active").queryKey)).toEqual(
 			named("Current"),
 		);
-		expect(client.getQueryData(boardsQuery("archived").queryKey)).toEqual(
+		expect(client.getQueryData(boardsQuery("w1", "archived").queryKey)).toEqual(
 			named("Old"),
 		);
 		expect(server).toHaveBeenCalledTimes(2);
@@ -52,18 +52,18 @@ describe("refreshBoardLists", () => {
 	it("makes the next visit to either list wait for the new one", async () => {
 		const client = createQueryClient();
 		server.mockResolvedValue(named("Before"));
-		await loadBoards(client, "active");
-		await loadBoards(client, "archived");
+		await loadBoards(client, "w1", "active");
+		await loadBoards(client, "w1", "archived");
 
 		await refreshBoardLists(client);
 		server.mockResolvedValue(named("After"));
-		await loadBoards(client, "active");
-		await loadBoards(client, "archived");
+		await loadBoards(client, "w1", "active");
+		await loadBoards(client, "w1", "archived");
 
-		expect(client.getQueryData(boardsQuery("active").queryKey)).toEqual(
+		expect(client.getQueryData(boardsQuery("w1", "active").queryKey)).toEqual(
 			named("After"),
 		);
-		expect(client.getQueryData(boardsQuery("archived").queryKey)).toEqual(
+		expect(client.getQueryData(boardsQuery("w1", "archived").queryKey)).toEqual(
 			named("After"),
 		);
 	});
@@ -71,7 +71,7 @@ describe("refreshBoardLists", () => {
 	it("doesn't fetch a list no page is showing", async () => {
 		const client = createQueryClient();
 		server.mockResolvedValue(named("Before"));
-		await loadBoards(client, "active");
+		await loadBoards(client, "w1", "active");
 
 		await refreshBoardLists(client);
 
@@ -86,7 +86,7 @@ describe("refreshBoardLists", () => {
 				answer = resolve;
 			}),
 		);
-		const visit = loadBoards(client, "active");
+		const visit = loadBoards(client, "w1", "active");
 		await vi.waitFor(() => expect(server).toHaveBeenCalled());
 
 		await refreshBoardLists(client);
@@ -95,8 +95,8 @@ describe("refreshBoardLists", () => {
 		server.mockResolvedValue(named("After"));
 
 		await vi.waitFor(async () => {
-			await loadBoards(client, "active");
-			expect(client.getQueryData(boardsQuery("active").queryKey)).toEqual(
+			await loadBoards(client, "w1", "active");
+			expect(client.getQueryData(boardsQuery("w1", "active").queryKey)).toEqual(
 				named("After"),
 			);
 		});

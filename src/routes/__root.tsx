@@ -16,12 +16,17 @@ import { getCurrentUser } from "#/features/auth/auth.functions";
 import { authClient } from "#/features/auth/auth-client";
 import { guard } from "#/features/auth/guard";
 import { UserMenu } from "#/features/auth/UserMenu";
+import { loadBoards } from "#/features/board/board-queries";
 import { AppShell } from "#/features/shell/AppShell";
 import { readSidebarOpen } from "#/features/shell/sidebar-state";
+import { loadTemplates } from "#/features/templates/template-queries";
 import { readTheme } from "#/features/theme/read-theme";
 import { ThemedHtml, ThemeProvider } from "#/features/theme/ThemeProvider";
-import { CurrentWorkspace } from "#/features/workspaces/CurrentWorkspace";
-import { currentWorkspaceQuery } from "#/features/workspaces/workspace-queries";
+import {
+	RememberWorkspace,
+	WorkspaceSwitcher,
+} from "#/features/workspaces/WorkspaceSwitcher";
+import { loadCurrentWorkspace } from "#/features/workspaces/workspace-queries";
 import { keepCacheFor, leaveSignedOut } from "#/query-client";
 
 import appCss from "../styles.css?url";
@@ -54,9 +59,7 @@ export const Route = createRootRouteWithContext<{
 	// sidebar without it rather than taking the page down.
 	loader: async ({ context }) => {
 		if (!context.user) return;
-		await context.queryClient
-			.ensureQueryData(currentWorkspaceQuery)
-			.catch(() => {});
+		await loadCurrentWorkspace(context.queryClient).catch(() => {});
 	},
 	head: () => ({
 		meta: [
@@ -102,6 +105,15 @@ function RootDocument({ children }: { children: ReactNode }) {
 	const router = useRouter();
 	const { queryClient } = router.options.context;
 
+	/** The lists a switch shows, loaded before it. */
+	function prepareWorkspace(workspaceId: string) {
+		return Promise.all([
+			loadBoards(queryClient, workspaceId, "active"),
+			loadBoards(queryClient, workspaceId, "archived"),
+			loadTemplates(queryClient, workspaceId),
+		]);
+	}
+
 	async function signOut() {
 		await authClient().signOut();
 		await leaveSignedOut(router, queryClient);
@@ -119,8 +131,9 @@ function RootDocument({ children }: { children: ReactNode }) {
 						<AppShell
 							sidebarOpen={sidebarOpen}
 							userMenu={<UserMenu user={user} onSignOut={signOut} />}
-							workspace={<CurrentWorkspace />}
+							workspace={<WorkspaceSwitcher prepare={prepareWorkspace} />}
 						>
+							<RememberWorkspace />
 							<ActivityTabProvider initial={activityTab}>
 								{children}
 							</ActivityTabProvider>
